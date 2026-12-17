@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box,
@@ -143,7 +144,7 @@ const BuyerForm = ({ onSuccess, initialData }) => {
       
       if (initialData) {
         // Update existing buyer
-        await axios.put(`${import.meta.env.VITE_API_URL}/api/buyers/${initialData._id}`, dataToSubmit);
+        await axiosInstance.put(`/buyers/${initialData._id}`, dataToSubmit);
         toast({
           title: 'Buyer updated',
           description: 'Buyer information has been updated successfully',
@@ -153,7 +154,7 @@ const BuyerForm = ({ onSuccess, initialData }) => {
         });
       } else {
         // Create new buyer
-        await axios.post(`${import.meta.env.VITE_API_URL}/api/buyers`, dataToSubmit);
+        await axiosInstance.post(`/buyers`, dataToSubmit);
         toast({
           title: 'Buyer created',
           description: 'New buyer has been added successfully',

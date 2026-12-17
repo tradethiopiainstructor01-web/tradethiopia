@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect, useCallback, Component, useMemo } from 'react';
 import {
   Box, 
@@ -617,8 +618,8 @@ const TradexTVDashboard = () => {
     };
 
     setIsSavingFollowup(true);
-    axios
-      .post(`${import.meta.env.VITE_API_URL}/api/tradex-followups`, payload)
+    axiosInstance
+      .post(`/tradex-followups`, payload)
       .catch((err) => {
         console.error('Failed to create follow-up', err);
       })

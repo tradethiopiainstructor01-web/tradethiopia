@@ -1,5 +1,6 @@
 
 import { Input, VStack, Box, Container, Heading, Button, useColorModeValue, useToast, Select } from '@chakra-ui/react';
+import axiosInstance from '../services/axiosInstance';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 
@@ -18,7 +19,7 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
         const fetchUserData = async () => {
             if (userId) {
                 try {
-                    const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/users/${userId}`);
+                    const response = await axiosInstance.get(`/users/${userId}`);
                 const userData = response.data.user;
                 setNewUser({
                     name: userData.username,
@@ -44,7 +45,7 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
 
     const handleSubmit = async () => {
         try {
-            const url = userId ? `${import.meta.env.VITE_API_URL}/api/users/${userId}` : `${import.meta.env.VITE_API_URL}/api/users`;
+            const url = userId ? `/users/${userId}` : '/users';
             const method = userId ? 'put' : 'post';
     
             // Set the default status based on the selected role
@@ -66,7 +67,7 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
     
             console.log("Data being sent:", dataToSend); // Log the data being sent
     
-            const response = await axios[method](url, dataToSend);
+            const response = await axiosInstance[method](url, dataToSend);
             
             if (response.data.success) {
                 toast({

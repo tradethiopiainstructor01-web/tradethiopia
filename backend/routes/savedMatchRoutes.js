@@ -8,7 +8,11 @@ const {
   clearAllMatches
 } = require('../controllers/savedMatchController');
 
+const { protect } = require('../middleware/auth');
+const { managersOnly } = require('../middleware/recordAccess');
+
 const router = express.Router();
+router.use(protect);
 
 // Save a match
 router.post('/', saveMatch);
@@ -23,7 +27,7 @@ router.get('/:id', getSavedMatchById);
 router.put('/:id', updateSavedMatch);
 
 // Delete a saved match
-router.delete('/:id', deleteSavedMatch);
+router.delete('/:id', managersOnly, deleteSavedMatch);
 
 // Clear all matches (mark as archived)
 router.post('/clear', clearAllMatches);

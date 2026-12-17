@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box,
@@ -28,7 +29,7 @@ const AnalyticsGraphs = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/followup`);
+      const response = await axiosInstance.get(`/followup`);
       console.log("Response Data:", response.data); // Log the response data
       
       // The API returns {success: true, data: [...]} structure

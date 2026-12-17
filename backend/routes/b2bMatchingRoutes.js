@@ -12,7 +12,11 @@ const {
   getLeadInternationalRecords
 } = require('../controllers/leadInternationalController');
 
+const { protect } = require('../middleware/auth');
+const { managersOnly } = require('../middleware/recordAccess');
+
 const router = express.Router();
+router.use(protect);
 
 // Get matches for buyers and sellers
 router.post('/match', matchBuyersAndSellers);
@@ -27,7 +31,7 @@ router.get('/match/seller/:sellerId', getTopMatchesForSeller);
 router.get('/lead-international', getLeadInternationalRecords);
 router.post('/lead-international', createLeadInternationalRecord);
 router.put('/lead-international/:id', updateLeadInternationalRecord);
-router.delete('/lead-international/:id', deleteLeadInternationalRecord);
-router.post('/lead-international/import', importLeadInternationalRecords);
+router.delete('/lead-international/:id', managersOnly, deleteLeadInternationalRecord);
+router.post('/lead-international/import', managersOnly, importLeadInternationalRecords);
 
 module.exports = router;

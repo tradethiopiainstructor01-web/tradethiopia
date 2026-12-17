@@ -517,7 +517,13 @@ const B2BDashboard = () => {
         toast({ title: 'Buyer deleted', status: 'success', duration: 2500, isClosable: true });
         fetchData();
       } catch (err) {
-        setBuyers((prev) => prev.filter((b) => b._id !== id));
+        toast({
+          title: 'Could not delete buyer',
+          description: err.response?.data?.message || err.message,
+          status: 'error',
+          duration: 4000,
+          isClosable: true,
+        });
       }
     }
   };

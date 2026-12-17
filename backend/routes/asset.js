@@ -1,7 +1,12 @@
 const express = require('express');
 const Asset = require('../models/Asset.js');
 
+const { protect } = require('../middleware/auth');
+const { hrOnly } = require('../middleware/documentAccess');
+
 const router = express.Router();
+router.use(protect);
+router.use((req, res, next) => (req.method === 'GET' ? next() : hrOnly(req, res, next)));
 
 // Create a new asset
 router.post('/', async (req, res) => {

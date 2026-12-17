@@ -1,3 +1,4 @@
+import axiosInstance from '../../services/axiosInstance';
 import React, { useState, useEffect, useMemo } from "react";
 import axios from "axios";
 import Layout from "./Layout";
@@ -505,7 +506,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/followups`);
+      const response = await axiosInstance.get(`/followups`);
       if (Array.isArray(response.data)) {
         const normalized = response.data.map((item) => ({
           ...item,
@@ -562,7 +563,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       // If no data from SalesCustomer, try Followup collection
       if (!hasSalesCustomerData) {
         try {
-          const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/followups`, {
+          const response = await axiosInstance.get(`/followups`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
           });
           
@@ -1779,12 +1780,12 @@ useEffect(() => {
       const serviceProvided = providedServices.join(", ");
       const serviceNotProvided = notProvidedServices.join(", ");
 
-      const response = await axios.patch(`${import.meta.env.VITE_API_URL}/api/followups/${id}/services`, {
+      const response = await axiosInstance.patch(`/followups/${id}/services`, {
         serviceProvided,
         serviceNotProvided,
       });
 
-      const dataResponse = await axios.get(`${import.meta.env.VITE_API_URL}/api/followups`);
+      const dataResponse = await axiosInstance.get(`/followups`);
       setData(dataResponse.data);
 
       setUpdatedServiceProvided("");
@@ -1873,7 +1874,7 @@ useEffect(() => {
   const handleIncrementAttempt = async (type) => {
     if (!activityTarget) return;
     try {
-      const res = await axios.patch(`${import.meta.env.VITE_API_URL}/api/followups/${activityTarget._id}/attempts`, { type });
+      const res = await axiosInstance.patch(`/followups/${activityTarget._id}/attempts`, { type });
       const updated = res.data;
       updateLocalFollowup(activityTarget._id, () => updated);
       setActivityTarget(updated);
@@ -1895,7 +1896,7 @@ useEffect(() => {
   const handleSavePriority = async () => {
     if (!activityTarget) return;
     try {
-      const res = await axios.patch(`${import.meta.env.VITE_API_URL}/api/followups/${activityTarget._id}/priority`, {
+      const res = await axiosInstance.patch(`/followups/${activityTarget._id}/priority`, {
         priority: activityPriority,
       });
       const updated = res.data;
@@ -1919,7 +1920,7 @@ useEffect(() => {
   const handleAddCommunication = async () => {
     if (!activityTarget || !activityChannel) return;
     try {
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/followups/${activityTarget._id}/communications`, {
+      const res = await axiosInstance.post(`/followups/${activityTarget._id}/communications`, {
         channel: activityChannel,
         note: activityNote,
       });
@@ -2030,7 +2031,7 @@ useEffect(() => {
     }
     setIsBulkSending(true);
     try {
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/followups/bulk-email`, {
+      await axiosInstance.post(`/followups/bulk-email`, {
         ids: selectedFollowupIds,
         subject: bulkSubject,
         body: bulkBody,
@@ -2066,7 +2067,7 @@ useEffect(() => {
     setConversationOpen(true);
     setConversationLoading(true);
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/followups/${client._id}/messages`);
+      const res = await axiosInstance.get(`/followups/${client._id}/messages`);
       setConversationMessages(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       toast({
@@ -2083,7 +2084,7 @@ useEffect(() => {
   const sendConversationMessage = async () => {
     if (!conversationTarget || !conversationText.trim()) return;
     try {
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/followups/${conversationTarget._id}/messages`, {
+      const res = await axiosInstance.post(`/followups/${conversationTarget._id}/messages`, {
         body: conversationText,
         sender: currentUserId || "Agent",
       });
@@ -2115,7 +2116,7 @@ useEffect(() => {
     }
 
     try {
-      const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/followups/${selectedClient._id}/notes`, { text: note });
+      const response = await axiosInstance.post(`/followups/${selectedClient._id}/notes`, { text: note });
       if (response.status === 200 || response.status === 201) {
         toast({
           title: "Note added",
@@ -2150,7 +2151,7 @@ useEffect(() => {
 
   const handleUpdateLastCalled = async () => {
     try {
-      const response = await axios.patch(`${import.meta.env.VITE_API_URL}/api/followups/${selectedClient._id}/lastCalled`);
+      const response = await axiosInstance.patch(`/followups/${selectedClient._id}/lastCalled`);
       const updatedTime = response.data.lastCalled;
       alert("Last called time updated successfully.");
       setSelectedClient((prev) => ({ ...prev, lastCalled: updatedTime }));
@@ -2181,11 +2182,11 @@ useEffect(() => {
   const handleDeleteCustomer = async (id) => {
     if (!window.confirm("Are you sure you want to delete this customer?")) return;
     try {
-      await axios.delete(`${import.meta.env.VITE_API_URL}/api/followups/${id}`);
+      await axiosInstance.delete(`/followups/${id}`);
       alert("Customer deleted successfully.");
       fetchData();
     } catch (err) {
-      alert("Failed to delete customer.");
+      alert(err.response?.data?.message || "Failed to delete customer.");
     }
   };
 

@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import { useEffect, useState, useMemo } from 'react';
 import {
   List,
@@ -39,7 +40,7 @@ const AssetList = ({ readOnly = false, intangibleOnly = false }) => {
 
   const fetchAssetsData = async () => {
     try {
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/assets`);
+      const response = await axiosInstance.get(`/assets`);
       const assetsData = response.data && response.data.data ? response.data.data : [];
       setAssets(assetsData);
     } catch (error) {
@@ -56,7 +57,7 @@ const AssetList = ({ readOnly = false, intangibleOnly = false }) => {
     const confirmDelete = window.confirm("Are you sure you want to delete this asset?");
     if (confirmDelete) {
       try {
-        await axios.delete(`${import.meta.env.VITE_API_URL}/api/assets/${id}`);
+        await axiosInstance.delete(`/assets/${id}`);
         fetchAssetsData();
       } catch (error) {
         console.error("Error deleting asset:", error.response?.data || error.message);
@@ -67,7 +68,7 @@ const AssetList = ({ readOnly = false, intangibleOnly = false }) => {
   const handleUpdateAsset = async () => {
     if (readOnly) return;
     try {
-      await axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${selectedAsset._id}`, selectedAsset);
+      await axiosInstance.put(`/assets/${selectedAsset._id}`, selectedAsset);
       fetchAssetsData();
       onClose();
     } catch (error) {

@@ -197,7 +197,8 @@ const createuser = async (req, res) => {
             salary: salary !== undefined && salary !== null ? Number(salary) : undefined
         });
         await newUser.save();
-        res.status(201).json({ success: true, data: newUser });
+        const { password: _hash, ...createdUser } = newUser.toObject();
+        res.status(201).json({ success: true, data: createdUser });
 
     } catch (error) {
         console.error("Error in creating user:", error.message);
@@ -489,7 +490,8 @@ const getUserCounts = async (req, res) => {
 // Update user information based on user input
 const updateUserInfo = async (req, res) => {
     const { id } = req.params;
-    const userUpdates = req.body;
+    // Passwords change only through updateuser, which hashes them.
+    const { password: _ignored, ...userUpdates } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
         return res.status(404).json({ success: false, message: "Invalid user ID" });
@@ -502,7 +504,7 @@ const updateUserInfo = async (req, res) => {
         }
         
         // Update user based on new information
-        const updatedUser = await User.findByIdAndUpdate(id, userUpdates, { new: true });
+        const updatedUser = await User.findByIdAndUpdate(id, userUpdates, { new: true }).select('-password');
 
         if (!updatedUser) {
             return res.status(404).json({ success: false, message: "User not found" });
