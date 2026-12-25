@@ -4,6 +4,57 @@ const ITReport = require('../models/ITReport');
 const Notification = require('../models/Notification');
 const User = require('../models/user.model');
 const { emitToUsers } = require('../services/chatSocketService');
+const { nextIssueKey } = require('../services/itIssueKeys');
+
+const ISSUE_TYPES = ['task', 'story', 'bug', 'epic', 'improvement'];
+
+// Send notifications after the response so edits feel instant; a failed
+// notification is logged instead of failing (or slowing) the user's change.
+const safeNotify = (fn, ...args) => Promise.resolve()
+  .then(() => fn(...args))
+  .catch((error) => console.error(`${fn.name} failed:`, error.message));
+
+// Normalise the Jira-style issue fields sent by the client so empty form
+// values don't end up as '' ObjectIds or NaN numbers.
+const normalizeIssueFields = (data = {}) => {
+  ['project', 'sprint', 'epic'].forEach((field) => {
+    if (data[field] === '' || data[field] === 'null' || data[field] === 'backlog') data[field] = null;
+  });
+  ['storyPoints', 'estimateHours'].forEach((field) => {
+    if (data[field] === undefined) return;
+    if (data[field] === '' || data[field] === null) {
+      data[field] = null;
+      return;
+    }
+    const num = Number(data[field]);
+    data[field] = Number.isFinite(num) && num >= 0 ? num : null;
+  });
+  if (data.issueType !== undefined && !ISSUE_TYPES.includes(data.issueType)) {
+    data.issueType = 'task';
+  }
+  if (data.workCategory !== undefined && !ITTask.schema.path('workCategory').enumValues.includes(data.workCategory)) {
+    data.workCategory = '';
+  }
+  if (data.labels !== undefined) {
+    const raw = Array.isArray(data.labels) ? data.labels : String(data.labels || '').split(',');
+    data.labels = [...new Set(raw.map((l) => String(l).trim().toLowerCase().replace(/\s+/g, '-')).filter(Boolean))].slice(0, 20);
+  }
+  if (data.subtasks !== undefined && Array.isArray(data.subtasks)) {
+    data.subtasks = data.subtasks
+      .filter((st) => st && String(st.title || '').trim())
+      .map((st) => ({ ...st, title: String(st.title).trim(), done: Boolean(st.done) }));
+  }
+  if (data.watchers !== undefined && !Array.isArray(data.watchers)) {
+    data.watchers = [data.watchers].filter(Boolean);
+  }
+  // Fields managed by dedicated endpoints / the server only.
+  delete data.issueKey;
+  delete data.issueNumber;
+  delete data.workLogs;
+  delete data.links;
+  delete data.resolvedAt;
+  return data;
+};
 
 const getUserDisplayName = (user) => (
   user?.fullName
@@ -759,6 +810,14 @@ const createTask = async (req, res) => {
       data.progressPercent = Math.max(0, Math.min(100, Number(data.progressPercent) || 0));
     }
     
+    normalizeIssueFields(data);
+    if (data.taskKind !== 'quick' && data.project) {
+      const keyInfo = await nextIssueKey(data.project);
+      if (keyInfo) Object.assign(data, keyInfo);
+    }
+    if (data.rank === undefined) data.rank = Date.now();
+    if (data.issueType === 'epic') data.epic = null;
+
     const task = new ITTask({ ...data, createdBy: req.user && req.user.id });
     appendAudit(task, req, 'task_created', {
       to: {
@@ -769,7 +828,7 @@ const createTask = async (req, res) => {
       note: 'Task created',
     });
     await task.save();
-    await notifyOnTaskCreation(task, req);
+    void safeNotify(notifyOnTaskCreation, task, req);
     
     const taskObj = task.toObject ? task.toObject() : task;
     taskObj.comments = filterTaskCommentsForUser(taskObj, req.user);
@@ -785,10 +844,9 @@ const getTasks = async (req, res) => {
   try {
     const filter = {};
     if (req.query.projectType) filter.projectType = req.query.projectType;
-    const tasks = await ITTask.find(buildTaskAccessFilter(req, filter)).sort({ createdAt: -1 });
-    
-    const sanitized = tasks.map((task) => {
-      const taskObj = task.toObject ? task.toObject() : task;
+    const tasks = await ITTask.find(buildTaskAccessFilter(req, filter)).sort({ createdAt: -1 }).lean();
+
+    const sanitized = tasks.map((taskObj) => {
       taskObj.comments = filterTaskCommentsForUser(taskObj, req.user);
       return taskObj;
     });
@@ -872,6 +930,21 @@ const updateTask = async (req, res) => {
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
+    normalizeIssueFields(updateData);
+    if (updateData.epic && String(updateData.epic) === String(task._id)) {
+      updateData.epic = null;
+    }
+    if (updateData.project !== undefined && String(updateData.project || '') !== String(task.project || '')) {
+      if (updateData.project && task.taskKind !== 'quick') {
+        const keyInfo = await nextIssueKey(updateData.project);
+        if (keyInfo) Object.assign(updateData, keyInfo);
+      } else {
+        updateData.issueKey = '';
+        updateData.issueNumber = undefined;
+      }
+      if (updateData.sprint === undefined) updateData.sprint = null;
+    }
+
     const previousSnapshot = {
       status: task.status,
       workflowStatus: task.workflowStatus,
@@ -879,6 +952,11 @@ const updateTask = async (req, res) => {
       assignedTo: task.assignedTo,
       featureCount: task.featureCount,
       progressPercent: task.progressPercent,
+      issueType: task.issueType,
+      storyPoints: task.storyPoints,
+      priority: task.priority,
+      sprint: task.sprint,
+      endDate: task.endDate,
     };
 
     if (updateData.status === 'done' && !updateData.workflowStatus) {
@@ -910,16 +988,21 @@ const updateTask = async (req, res) => {
         assignedTo: task.assignedTo,
         featureCount: task.featureCount,
         progressPercent: task.progressPercent,
+        issueType: task.issueType,
+        storyPoints: task.storyPoints,
+        priority: task.priority,
+        sprint: task.sprint,
+        endDate: task.endDate,
       },
       note: updateData.auditNote || updateData.note || '',
     });
     const updated = await task.save();
 
     if (assignmentChanged) {
-      await notifyOnTaskAssignment(updated, req, previousSnapshot);
+      void safeNotify(notifyOnTaskAssignment, updated, req, previousSnapshot);
     }
     if (upgradeChanged) {
-      await notifyOnTaskUpgrade(updated, req, {
+      void safeNotify(notifyOnTaskUpgrade, updated, req, {
         title: 'IT task updated',
         text: `IT task updated: ${getTaskTitle(updated)}.`,
       });
@@ -1027,7 +1110,7 @@ const addTaskComment = async (req, res) => {
     task.comments.push(comment);
     appendAudit(task, req, 'comment_added', { note: body, metadata: { audience } });
     await task.save();
-    await notifyTaskCommentParticipants(task, comment, req);
+    void safeNotify(notifyTaskCommentParticipants, task, comment, req);
     
     const taskObj = task.toObject ? task.toObject() : task;
     taskObj.comments = filterTaskCommentsForUser(taskObj, req.user);
@@ -1079,7 +1162,7 @@ const approveTask = async (req, res) => {
     });
 
     await task.save();
-    await notifyOnTaskUpgrade(task, req, {
+    void safeNotify(notifyOnTaskUpgrade, task, req, {
       title: decision === 'approved' ? 'Task approved' : 'Task approval update',
       text: `${decision === 'approved' ? 'Task approved' : 'Task approval updated'}: ${getTaskTitle(task)}.`,
       metadata: {
@@ -1358,12 +1441,11 @@ const getReports = async (req, res) => {
     if (req.query.projectType) q.projectType = req.query.projectType;
     const reportDocs = await ITReport.find(q)
       .populate('taskRef') // include original task details (platform/category/client, etc.)
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     // Ensure external task categories (and internal platforms) are always available
-    const reports = reportDocs.map((doc) => {
-      const report = doc.toObject();
-
+    const reports = reportDocs.map((report) => {
       if (report.projectType === 'external') {
         if (!report.taskDetails || !report.taskDetails.trim()) {
           report.taskDetails =
@@ -2090,8 +2172,130 @@ const staffRejectSupport = async (req, res) => {
   }
 };
 
+const bulkUpdateTasks = async (req, res) => {
+  try {
+    const { ids, action, payload = {} } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'No tasks selected' });
+    }
+    if (!['delete', 'workflowStatus', 'reassign', 'move', 'category'].includes(action)) {
+      return res.status(400).json({ success: false, message: 'Invalid bulk action' });
+    }
+
+    const tasks = await ITTask.find({ _id: { $in: ids } });
+    const results = { succeeded: [], failed: [] };
+
+    for (const task of tasks) {
+      try {
+        if (!canAccessTask(task, req)) {
+          results.failed.push({ id: String(task._id), message: 'No access' });
+          continue;
+        }
+
+        if (action === 'delete') {
+          const userRole = normalizeRole(req.user?.role);
+          const isManager =
+            isItManagerRole(userRole) ||
+            isCsManagerRole(userRole) ||
+            ['admin', 'supervisor', 'leader', 'ceo', 'coo', 'manager', 'salesmanager'].includes(userRole) ||
+            userRole.includes('manager');
+          const isSender = isTaskOwnerOrRequester(task, req.user);
+          if (req.user && !isManager && !isSender) {
+            results.failed.push({ id: String(task._id), message: 'Permission denied' });
+            continue;
+          }
+          appendAudit(task, req, 'deleted', { taskName: task.taskName });
+          await ITTask.findByIdAndDelete(task._id);
+          results.succeeded.push(String(task._id));
+          continue;
+        }
+
+        if (action === 'workflowStatus') {
+          const workflowStatus = String(payload.workflowStatus || '').trim();
+          if (!WORKFLOW_STATUS.includes(workflowStatus)) {
+            results.failed.push({ id: String(task._id), message: 'Invalid workflow status' });
+            continue;
+          }
+          const previousWorkflow = task.workflowStatus;
+          const previousStatus = task.status;
+          task.workflowStatus = workflowStatus;
+          if (workflowStatus === 'in_progress') task.status = 'ongoing';
+          if (workflowStatus === 'submitted') {
+            task.status = 'ongoing';
+            task.approvalStatus = 'pending_approval';
+          }
+          if (workflowStatus === 'approved') task.approvalStatus = 'approved';
+          if (workflowStatus === 'rejected') task.approvalStatus = 'rejected';
+          if (workflowStatus === 'completed') {
+            task.status = 'done';
+            task.featureCount = task.featureCount || 1;
+          }
+          appendAudit(task, req, 'workflow_changed', {
+            from: { workflowStatus: previousWorkflow, status: previousStatus },
+            to: { workflowStatus: task.workflowStatus, status: task.status },
+            note: 'Bulk action',
+          });
+          await task.save();
+          results.succeeded.push(String(task._id));
+          continue;
+        }
+
+        if (action === 'reassign') {
+          const previous = { taskLeader: task.taskLeader, assignedTo: task.assignedTo };
+          if (payload.assignedTo !== undefined) {
+            task.assignedTo = Array.isArray(payload.assignedTo) ? payload.assignedTo : [payload.assignedTo].filter(Boolean);
+          }
+          if (task.workflowStatus === 'pending' && task.assignedTo.length) {
+            task.workflowStatus = 'assigned';
+          }
+          appendAudit(task, req, 'task_reassigned', { from: previous, to: { assignedTo: task.assignedTo }, note: 'Bulk action' });
+          await task.save();
+          results.succeeded.push(String(task._id));
+          continue;
+        }
+
+        if (action === 'category') {
+          const next = ITTask.schema.path('workCategory').enumValues.includes(payload.workCategory) ? payload.workCategory : '';
+          appendAudit(task, req, 'category_changed', { from: task.workCategory || '', to: next, note: 'Bulk action' });
+          task.workCategory = next;
+          await task.save();
+          results.succeeded.push(String(task._id));
+          continue;
+        }
+
+        if (action === 'move') {
+          const previous = { project: task.project, sprint: task.sprint };
+          const nextProject = payload.project || null;
+          if (String(nextProject || '') !== String(task.project || '')) {
+            if (nextProject && task.taskKind !== 'quick') {
+              const keyInfo = await nextIssueKey(nextProject);
+              if (keyInfo) Object.assign(task, keyInfo);
+            } else {
+              task.issueKey = '';
+            }
+          }
+          task.project = nextProject;
+          task.sprint = payload.sprint || null;
+          appendAudit(task, req, 'task_moved', { from: previous, to: { project: task.project, sprint: task.sprint }, note: 'Bulk action' });
+          await task.save();
+          results.succeeded.push(String(task._id));
+        }
+      } catch (innerError) {
+        results.failed.push({ id: String(task._id), message: innerError.message });
+      }
+    }
+
+    res.json({ success: true, data: results });
+  } catch (error) {
+    console.error('bulkUpdateTasks error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
+  _helpers: { notifyOnTaskAssignment, safeNotify, appendAudit, canAccessTask, filterTaskCommentsForUser, getUserDisplayName, isItManagerRole, normalizeRole },
   createTask,
+  bulkUpdateTasks,
   getTasks,
   getTaskById,
   updateTask,

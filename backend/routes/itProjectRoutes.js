@@ -1,0 +1,111 @@
+const express = require('express');
+const router = express.Router();
+const multer = require('multer');
+const itProjectController = require('../controllers/itProject.controller');
+const docsController = require('../controllers/itProjectDocs.controller');
+const githubController = require('../controllers/itGithub.controller');
+const vaultController = require('../controllers/itVault.controller');
+
+const ALLOWED_DOC_TYPES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain',
+  'text/csv',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/zip',
+  'application/x-zip-compressed',
+]);
+const docUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => (ALLOWED_DOC_TYPES.has(file.mimetype)
+    ? cb(null, true)
+    : cb(new Error('Allowed: PDF, Word, Excel, PowerPoint, text/CSV, images, ZIP.'))),
+});
+const singleDoc = (req, res, next) => docUpload.single('file')(req, res, (error) => {
+  if (!error) return next();
+  return res.status(400).json({
+    success: false,
+    message: error.code === 'LIMIT_FILE_SIZE' ? 'Files must be 20 MB or smaller.' : error.message,
+  });
+});
+const jwt = require('jsonwebtoken');
+const User = require('../models/user.model');
+const { isClosedAccount } = require('../middleware/auth');
+
+const optionalAuth = async (req, res, next) => {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.split(' ')[1] : null;
+  if (!token) return next();
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id);
+    req.user = isClosedAccount(user) ? undefined : user;
+  } catch (error) {
+    console.warn('IT project optional auth failed:', error.message);
+  }
+  next();
+};
+
+router.use(optionalAuth);
+
+// GitHub connection (company org + one encrypted token) and team accounts.
+router.get('/github/status', githubController.getStatus);
+router.put('/github/settings', githubController.saveSettings);
+router.delete('/github/settings', githubController.disconnect);
+router.get('/github/identities', githubController.listIdentities);
+router.put('/github/identities', githubController.saveIdentity);
+router.get('/github/repos', githubController.listOrgRepos);
+
+router.get('/', itProjectController.getProjects);
+router.post('/', itProjectController.createProject);
+router.put('/:id', itProjectController.updateProject);
+router.delete('/:id', itProjectController.deleteProject);
+
+router.get('/:id/sprints', itProjectController.getSprints);
+router.post('/:id/sprints', itProjectController.createSprint);
+router.put('/sprints/:sprintId', itProjectController.updateSprint);
+router.post('/sprints/:sprintId/start', itProjectController.startSprint);
+router.post('/sprints/:sprintId/complete', itProjectController.completeSprint);
+router.put('/:id/rank', itProjectController.rankTasks);
+
+router.get('/:id/documents', docsController.listDocuments);
+router.post('/:id/documents', singleDoc, docsController.uploadDocument);
+router.delete('/:id/documents/:docId', docsController.deleteDocument);
+router.post('/:id/links', docsController.addLink);
+router.delete('/:id/links/:linkId', docsController.removeLink);
+router.delete('/sprints/:sprintId', itProjectController.deleteSprint);
+
+// Project repository
+router.post('/:id/repo/create', githubController.createRepo);
+router.put('/:id/repo', githubController.linkRepo);
+router.delete('/:id/repo', githubController.unlinkRepo);
+router.get('/:id/repo/overview', githubController.getOverview);
+router.get('/:id/repo/dependencies', githubController.getDependencies);
+router.post('/:id/repo/collaborators', githubController.addCollaborator);
+router.delete('/:id/repo/collaborators/:login', githubController.removeCollaborator);
+router.delete('/:id/repo/invitations/:invitationId', githubController.cancelInvitation);
+
+// Locked guidelines
+router.get('/:id/guidelines', vaultController.getGuidelines);
+router.put('/:id/guidelines', vaultController.saveGuidelines);
+
+// Environment vault (values: IT Manager only, every reveal logged)
+router.get('/:id/env', vaultController.listEnvVars);
+router.post('/:id/env', vaultController.addEnvVar);
+router.post('/:id/env/import', vaultController.importEnv);
+router.get('/:id/env/export', vaultController.exportEnv);
+router.get('/:id/env/log', vaultController.getAccessLog);
+router.put('/:id/env/:varId', vaultController.updateEnvVar);
+router.delete('/:id/env/:varId', vaultController.deleteEnvVar);
+router.post('/:id/env/:varId/reveal', vaultController.revealEnvVar);
+
+module.exports = router;

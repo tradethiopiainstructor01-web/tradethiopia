@@ -1,520 +1,341 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useUserStore } from '../../../store/user';
-import { isReportLeader } from '../../../utils/departmentReports';
 import {
   Avatar,
   Badge,
   Box,
   Button,
-  Divider,
   Flex,
-  Heading,
   HStack,
   Icon,
   IconButton,
   Text,
   Tooltip,
-  useColorMode,
-  useColorModeValue,
   VStack,
 } from '@chakra-ui/react';
 import {
-  FiGrid,
-  FiFolder,
-  FiTool,
-  FiBell,
-  FiTarget,
-  FiActivity,
-  FiFileText,
-  FiEdit3,
-  FiMessageSquare,
-  FiUser,
-  FiShield,
-  FiUsers,
-  FiPlus,
-  FiMoon,
-  FiSun,
-  FiLogOut,
+  FiBarChart2,
+  FiCheckCircle,
   FiChevronLeft,
-  FiChevronRight,
-  FiLayers,
-  FiTrendingUp,
-  FiCpu,
-  FiCode,
-  FiZap,
-  FiUserCheck,
-  FiUploadCloud,
   FiClipboard,
+  FiFileText,
+  FiFolder,
+  FiGrid,
+  FiLogOut,
+  FiMenu,
+  FiPlus,
+  FiUser,
+  FiUsers,
 } from 'react-icons/fi';
 
-const SidebarButton = ({ label, icon: IconComponent, isActive, onClick, tooltip, isCollapsed, badge }) => {
-  // Vibrant, tailored color tokens
-  const activeBg = useColorModeValue(
-    'linear-gradient(90deg, rgba(37, 99, 235, 0.12) 0%, rgba(6, 182, 212, 0.08) 100%)',
-    'linear-gradient(90deg, rgba(56, 189, 248, 0.18) 0%, rgba(14, 165, 233, 0.08) 100%)'
-  );
-  const activeColor = useColorModeValue('blue.600', 'cyan.300');
-  const inactiveColor = useColorModeValue('gray.600', 'gray.400');
-  const hoverBg = useColorModeValue('rgba(241, 245, 249, 0.95)', 'rgba(255, 255, 255, 0.06)');
-  const iconBgActive = useColorModeValue('blue.500', 'cyan.400');
-  const iconColorActive = useColorModeValue('white', 'gray.900');
-  const iconBgHover = useColorModeValue('gray.200', 'whiteAlpha.200');
+/* ─── Classic Forest-Green Palette (exact match to HR Sidebar) ─── */
+const SIDEBAR_BG = '#1a2e22';
+const SIDEBAR_PANEL = '#142319';
+const ACTIVE_BG = '#2d6a4f';
+const ACTIVE_TEXT = '#ffffff';
+const SECTION_LABEL = 'rgba(255,255,255,0.35)';
+const NAV_TEXT = 'rgba(255,255,255,0.65)';
+const NAV_HOVER_BG = 'rgba(255,255,255,0.08)';
+const BTN_HOVER_BG = '#3a7d5c';
 
+const SectionLabel = ({ label, isCollapsed }) => {
+  if (isCollapsed) return <Box my={2} mx={2} h="1px" bg="rgba(255,255,255,0.08)" />;
   return (
-    <Tooltip label={tooltip || label} placement="right" hasArrow isDisabled={!isCollapsed}>
-      <Button
+    <Text
+      px={4}
+      pt={4}
+      pb={1.5}
+      fontSize="10px"
+      fontWeight="700"
+      textTransform="uppercase"
+      letterSpacing="0.12em"
+      color={SECTION_LABEL}
+    >
+      {label}
+    </Text>
+  );
+};
+
+function SidebarItem({ label, icon: IconComponent, isActive, onClick, isCollapsed, badgeCount, badgeColor = 'blue' }) {
+  return (
+    <Tooltip label={label} placement="right" hasArrow isDisabled={!isCollapsed}>
+      <Flex
+        as="button"
+        type="button"
         onClick={onClick}
-        justifyContent={isCollapsed ? 'center' : 'flex-start'}
-        variant="ghost"
-        color={isActive ? activeColor : inactiveColor}
-        fontWeight={isActive ? '750' : '600'}
-        fontSize="xs"
-        bg={isActive ? activeBg : 'transparent'}
-        border="1px solid"
-        borderColor={isActive ? useColorModeValue('blue.200', 'cyan.800') : 'transparent'}
-        borderRadius="xl"
-        h="40px"
-        w="100%"
-        px={isCollapsed ? 0 : 2.5}
-        position="relative"
-        boxShadow={isActive ? useColorModeValue('0 2px 10px rgba(37, 99, 235, 0.1)', '0 2px 12px rgba(6, 182, 212, 0.15)') : 'none'}
-        transition="all 0.2s cubic-bezier(0.4, 0, 0.2, 1)"
-        _hover={{
-          bg: isActive ? activeBg : hoverBg,
-          color: activeColor,
-          transform: isCollapsed ? 'scale(1.08)' : 'translateX(3px)',
-        }}
-        _active={{
-          transform: 'scale(0.98)',
-        }}
+        align="center"
+        justify={isCollapsed ? 'center' : 'space-between'}
+        px={isCollapsed ? 0 : 3}
+        py={2}
+        mx={isCollapsed ? 1 : 2}
+        w={isCollapsed ? 'calc(100% - 8px)' : 'calc(100% - 16px)'}
+        borderRadius="lg"
+        bg={isActive ? ACTIVE_BG : 'transparent'}
+        color={isActive ? ACTIVE_TEXT : NAV_TEXT}
+        fontWeight={isActive ? '700' : '500'}
+        fontSize="13px"
+        transition="all 0.15s ease"
+        _hover={{ bg: isActive ? ACTIVE_BG : NAV_HOVER_BG, color: ACTIVE_TEXT }}
+        cursor="pointer"
       >
-        {/* Active Pill Indicator Bar on Left */}
-        {isActive && !isCollapsed && (
-          <Box
-            position="absolute"
-            left="0"
-            top="20%"
-            bottom="20%"
-            w="3.5px"
-            borderRadius="0 4px 4px 0"
-            bgGradient="linear(to-b, blue.500, cyan.400)"
-            boxShadow="0 0 8px rgba(6, 182, 212, 0.6)"
-          />
-        )}
-
-        <HStack spacing={2.5} w="full" justify={isCollapsed ? 'center' : 'flex-start'}>
-          {/* Enhanced Icon Container with Soft Glow */}
-          <Flex
-            boxSize="28px"
-            borderRadius="lg"
-            align="center"
-            justify="center"
-            bg={isActive ? iconBgActive : 'transparent'}
-            color={isActive ? iconColorActive : inactiveColor}
-            boxShadow={isActive ? '0 2px 8px rgba(6, 182, 212, 0.35)' : 'none'}
-            position="relative"
-            transition="all 0.2s ease"
-            _groupHover={{
-              bg: isActive ? iconBgActive : iconBgHover,
-            }}
-          >
-            <Icon
-              as={IconComponent}
-              boxSize={4}
-            />
-            {Boolean(badge) && (
-              <Badge
-                colorScheme="red"
-                borderRadius="full"
-                position="absolute"
-                top="-5px"
-                right="-7px"
-                minW="16px"
-                h="16px"
-                px={1}
-                display="flex"
-                alignItems="center"
-                justifyContent="center"
-                fontSize="9px"
-                fontWeight="extrabold"
-                boxShadow="0 0 8px rgba(239, 68, 68, 0.7)"
-              >
-                {badge}
-              </Badge>
-            )}
-          </Flex>
-
-          {!isCollapsed && (
-            <Text isTruncated letterSpacing="0.01em">
-              {label}
-            </Text>
-          )}
+        <HStack spacing={3} minW={0} justify={isCollapsed ? 'center' : 'flex-start'}>
+          <Icon as={IconComponent} boxSize="17px" flexShrink={0} />
+          {!isCollapsed && <Text noOfLines={1}>{label}</Text>}
         </HStack>
-      </Button>
+        {!isCollapsed && badgeCount > 0 && (
+          <Badge
+            colorScheme={badgeColor}
+            borderRadius="full"
+            fontSize="10px"
+            px={1.5}
+            variant={isActive ? 'solid' : 'subtle'}
+          >
+            {badgeCount}
+          </Badge>
+        )}
+      </Flex>
     </Tooltip>
   );
-};
-
-const SidebarSection = ({ title, icon: SectionIcon, children, isCollapsed }) => {
-  const labelColor = useColorModeValue('gray.400', 'gray.500');
-  const dividerColor = useColorModeValue('gray.200', 'whiteAlpha.100');
-
-  return (
-    <Box mb={1}>
-      <HStack spacing={2} mb={1.5} px={isCollapsed ? 0 : 2.5} justify={isCollapsed ? 'center' : 'flex-start'}>
-        <Divider borderColor={dividerColor} display={isCollapsed ? 'block' : 'none'} />
-        {!isCollapsed && (
-          <HStack spacing={1.5}>
-            {SectionIcon && (
-              <Icon as={SectionIcon} boxSize={3} color={useColorModeValue('blue.500', 'cyan.400')} />
-            )}
-            <Text
-              fontSize="10px"
-              fontWeight="800"
-              color={labelColor}
-              textTransform="uppercase"
-              letterSpacing="0.08em"
-            >
-              {title}
-            </Text>
-          </HStack>
-        )}
-      </HStack>
-      <VStack spacing={1} align="stretch">
-        {children}
-      </VStack>
-    </Box>
-  );
-};
+}
 
 export default function ITSidebar({
   activeSection,
   setActiveSection,
-  setModalOpen,
+  onNewProject,
   handleLogout,
-  permissions,
-  reminderCount = 0,
   isCollapsed = false,
   setIsCollapsed,
+  badges = {},
+  currentUser,
+  personaLabel,
 }) {
-  const navigate = useNavigate();
-  const currentUser = useUserStore((state) => state.currentUser);
-  const { colorMode, toggleColorMode } = useColorMode();
-  const borderColor = useColorModeValue('rgba(226, 232, 240, 0.8)', 'rgba(30, 41, 59, 0.8)');
-  const sidebarBg = useColorModeValue(
-    'linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(248, 250, 252, 0.96) 100%)',
-    'linear-gradient(180deg, rgba(11, 19, 38, 0.96) 0%, rgba(8, 14, 28, 0.98) 100%)'
-  );
-  const brandBg = useColorModeValue(
-    'linear-gradient(135deg, #091e42 0%, #0c356a 50%, #026aa7 100%)',
-    'linear-gradient(135deg, #06182c 0%, #0d2847 50%, #0b3d68 100%)'
-  );
-  const panelShadow = useColorModeValue(
-    '4px 0 24px rgba(15, 23, 42, 0.05)',
-    '4px 0 30px rgba(0, 0, 0, 0.4)'
-  );
+  const userPhoto = currentUser?.photoUrl || currentUser?.photo || currentUser?.photoURL;
+  const safePhoto =
+    userPhoto &&
+    typeof userPhoto === 'string' &&
+    userPhoto.trim() !== '' &&
+    userPhoto !== 'null' &&
+    userPhoto !== 'undefined'
+      ? userPhoto
+      : undefined;
+  const displayName = currentUser?.fullName || currentUser?.username || 'IT Workspace';
 
   return (
     <Box
-      as="aside"
-      w={{ base: '76px', lg: isCollapsed ? '78px' : '240px' }}
-      minW={{ base: '76px', lg: isCollapsed ? '78px' : '240px' }}
-      bg={sidebarBg}
-      borderRight="1px solid"
-      borderColor={borderColor}
-      p={{ base: 2.5, lg: isCollapsed ? 2.5 : 3.5 }}
+      as="nav"
+      w={{ base: '60px', lg: isCollapsed ? '60px' : '220px' }}
+      minW={{ base: '60px', lg: isCollapsed ? '60px' : '220px' }}
+      h="100vh"
       position="fixed"
-      top={0}
       left={0}
-      bottom={0}
-      h="100dvh"
+      top={0}
+      bg={SIDEBAR_BG}
+      transition="width 0.25s cubic-bezier(0.4, 0, 0.2, 1)"
       zIndex={25}
-      backdropFilter="blur(20px)"
-      transition="width 0.24s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.24s cubic-bezier(0.4, 0, 0.2, 1)"
-      boxShadow={panelShadow}
-      flexShrink={0}
-      alignSelf="flex-start"
-      overflow="hidden"
+      overflowY="auto"
+      overflowX="hidden"
+      display="flex"
+      flexDirection="column"
+      css={{
+        '&::-webkit-scrollbar': { width: '4px' },
+        '&::-webkit-scrollbar-track': { background: 'transparent' },
+        '&::-webkit-scrollbar-thumb': { background: 'rgba(255,255,255,0.12)', borderRadius: '4px' },
+      }}
     >
-      <VStack spacing={3.5} align="stretch" h="full">
-        {/* Brand Command Header with Cyber Shield */}
-        <Box
-          bg={brandBg}
-          color="white"
-          borderRadius="2xl"
-          p={{ base: 2, lg: isCollapsed ? 2.5 : 3 }}
-          position="relative"
-          overflow="hidden"
-          boxShadow="0 10px 24px rgba(9, 30, 66, 0.3)"
-          border="1px solid"
-          borderColor="whiteAlpha.150"
+      {/* ─── Header / User Block & Collapse Toggle (matches HR Sidebar) ─── */}
+      <Flex
+        align="center"
+        justify={{ base: 'center', lg: isCollapsed ? 'center' : 'space-between' }}
+        px={{ base: 2, lg: isCollapsed ? 2 : 4 }}
+        py={3.5}
+        borderBottom="1px solid rgba(255,255,255,0.06)"
+        gap={2}
+      >
+        <HStack
+          spacing={2.5}
+          minW={0}
+          cursor="pointer"
+          onClick={() => setActiveSection('profile')}
+          _hover={{ opacity: 0.9 }}
         >
-          {/* Subtle Grid Accent Pattern */}
-          <Box
-            position="absolute"
-            inset={0}
-            opacity={0.15}
-            bgImage="radial-gradient(circle, rgba(255,255,255,0.4) 1px, transparent 1px)"
-            bgSize="12px 12px"
-            pointerEvents="none"
+          <Avatar
+            w="34px"
+            h="34px"
+            name={displayName}
+            src={safePhoto}
+            ignoreFallback={!safePhoto}
+            bg={ACTIVE_BG}
+            color="white"
+            fontSize="xs"
+            flexShrink={0}
           />
-
-          <Flex align="center" justify={isCollapsed ? 'center' : 'space-between'} position="relative">
-            <HStack spacing={2.5}>
-              <Flex
-                boxSize="36px"
-                borderRadius="xl"
-                bgGradient="linear(to-br, cyan.400, blue.600)"
-                color="white"
-                align="center"
-                justify="center"
-                boxShadow="0 0 16px rgba(6, 182, 212, 0.5)"
-              >
-                <Icon as={FiCode} boxSize={5} />
-              </Flex>
-              {!isCollapsed && (
-                <Box>
-                  <HStack spacing={1.5}>
-                    <Heading size="xs" fontWeight="800" letterSpacing="0.02em">
-                      IT Ops
-                    </Heading>
-                    <Badge colorScheme="cyan" fontSize="9px" px={1.5} py={0} borderRadius="full">
-                      v2.0
-                    </Badge>
-                  </HStack>
-                  <Text fontSize="10px" color="whiteAlpha.700" fontWeight="medium">
-                    Engine Active 🟢
-                  </Text>
-                </Box>
-              )}
-            </HStack>
-
-            {!isCollapsed && (
-              <IconButton
-                aria-label="Collapse sidebar"
-                icon={<FiChevronLeft />}
-                size="xs"
-                variant="ghost"
-                color="whiteAlpha.800"
-                _hover={{ bg: 'whiteAlpha.200', color: 'white' }}
-                borderRadius="lg"
-                display={{ base: 'none', lg: 'inline-flex' }}
-                onClick={() => setIsCollapsed?.((v) => !v)}
-              />
-            )}
-          </Flex>
-
-          {isCollapsed && (
-            <IconButton
-              aria-label="Expand sidebar"
-              icon={<FiChevronRight />}
-              size="2xs"
-              variant="ghost"
-              color="whiteAlpha.800"
-              _hover={{ bg: 'whiteAlpha.200', color: 'white' }}
-              borderRadius="full"
-              position="absolute"
-              bottom="2px"
-              right="2px"
-              display={{ base: 'none', lg: 'inline-flex' }}
-              onClick={() => setIsCollapsed?.((v) => !v)}
-            />
+          {!isCollapsed && (
+            <Box minW={0} display={{ base: 'none', lg: 'block' }}>
+              <Text fontSize="13px" fontWeight="700" color="white" noOfLines={1} lineHeight="1.2">
+                {displayName}
+              </Text>
+              <Text fontSize="10px" color={SECTION_LABEL} noOfLines={1} mt={0.5}>
+                {personaLabel || 'IT Department'}
+              </Text>
+            </Box>
           )}
-        </Box>
+        </HStack>
 
-        {/* Scrollable Navigation Groups */}
-        <VStack
-          spacing={3}
-          align="stretch"
-          overflowY="auto"
-          pr={0.5}
-          flex="1"
-          minH={0}
-          css={{
-            '&::-webkit-scrollbar': { width: '4px' },
-            '&::-webkit-scrollbar-track': { background: 'transparent' },
-            '&::-webkit-scrollbar-thumb': { background: 'rgba(160, 174, 192, 0.3)', borderRadius: '4px' },
-          }}
-        >
-          <SidebarSection title="Command" icon={FiLayers} isCollapsed={isCollapsed}>
-            <SidebarButton
-              label="Overview"
-              icon={FiGrid}
-              isActive={activeSection === 'dashboard'}
-              onClick={() => setActiveSection('dashboard')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarButton
-              label="Projects"
-              icon={FiFolder}
-              isActive={activeSection === 'projects'}
-              onClick={() => setActiveSection('projects')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarButton
-              label="Tickets"
-              icon={FiTool}
-              isActive={activeSection === 'tickets'}
-              onClick={() => setActiveSection('tickets')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarButton
-              label="Reminders"
-              icon={FiBell}
-              isActive={activeSection === 'reminders'}
-              onClick={() => setActiveSection('reminders')}
-              isCollapsed={isCollapsed}
-              badge={reminderCount}
-            />
-          </SidebarSection>
+        <IconButton
+          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          icon={<Icon as={isCollapsed ? FiMenu : FiChevronLeft} boxSize={4} />}
+          size="xs"
+          variant="ghost"
+          color="whiteAlpha.700"
+          _hover={{ bg: NAV_HOVER_BG, color: 'white' }}
+          display={{ base: 'none', lg: 'inline-flex' }}
+          onClick={() => setIsCollapsed?.((v) => !v)}
+        />
+      </Flex>
 
-          <SidebarSection title="Insights" icon={FiActivity} isCollapsed={isCollapsed}>
-            <SidebarButton
-              label="KPI"
-              icon={FiTarget}
-              isActive={activeSection === 'kpi'}
-              onClick={() => setActiveSection('kpi')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarButton
-              label="Performance"
-              icon={FiTrendingUp}
-              isActive={activeSection === 'performance'}
-              onClick={() => setActiveSection('performance')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarButton
-              label="Reports"
-              icon={FiFileText}
-              isActive={activeSection === 'reports'}
-              onClick={() => setActiveSection('reports')}
-              isCollapsed={isCollapsed}
-            />
-            {isReportLeader(currentUser) && (
-              <SidebarButton label="Report to COO" icon={FiFileText} onClick={() => navigate('/department-report')} isCollapsed={isCollapsed} />
-            )}
-          </SidebarSection>
-
-          <SidebarSection title="Workspace" icon={FiZap} isCollapsed={isCollapsed}>
-            <SidebarButton
-              label="Notes"
-              icon={FiEdit3}
-              isActive={activeSection === 'notes'}
-              onClick={() => setActiveSection('notes')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarButton
-              label="Notice Board"
-              icon={FiMessageSquare}
-              isActive={activeSection === 'notice-board'}
-              onClick={() => setActiveSection('notice-board')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarButton
-              label="Profile"
-              icon={FiUser}
-              isActive={activeSection === 'profile'}
-              onClick={() => setActiveSection('profile')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarButton
-              label="Upload Documents"
-              icon={FiUploadCloud}
-              isActive={activeSection === 'upload-documents'}
-              onClick={() => setActiveSection('upload-documents')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarButton
-              label="Employee Requests"
-              icon={FiClipboard}
-              isActive={activeSection === 'employee-requests'}
-              onClick={() => setActiveSection('employee-requests')}
-              isCollapsed={isCollapsed}
-            />
-          </SidebarSection>
-
-          {permissions?.canManageUsers && (
-            <SidebarSection title="Administration" icon={FiShield} isCollapsed={isCollapsed}>
-              <SidebarButton
-                label="Admin"
-                icon={FiShield}
-                isActive={activeSection === 'admin'}
-                onClick={() => setActiveSection('admin')}
-                isCollapsed={isCollapsed}
-              />
-              <SidebarButton
-                label="User Management"
-                icon={FiUsers}
-                isActive={activeSection === 'admin-users'}
-                onClick={() => setActiveSection('admin-users')}
-                isCollapsed={isCollapsed}
-              />
-            </SidebarSection>
-          )}
-        </VStack>
-
-        <Divider borderColor={borderColor} />
-
-        {/* Action Controls & Footer */}
-        <VStack spacing={2} pt={0.5}>
+      {/* ─── Quick New Project CTA ─── */}
+      <Box px={isCollapsed ? 1.5 : 3} pt={3.5} pb={1}>
+        <Tooltip label="New project" placement="right" hasArrow isDisabled={!isCollapsed}>
           <Button
             leftIcon={<FiPlus />}
-            bgGradient="linear(to-r, blue.500, cyan.400)"
-            color="white"
-            _hover={{
-              bgGradient: 'linear(to-r, blue.600, cyan.500)',
-              boxShadow: '0 8px 20px rgba(6, 182, 212, 0.35)',
-              transform: 'translateY(-1px)',
-            }}
-            _active={{ transform: 'scale(0.98)' }}
             w="full"
-            borderRadius="xl"
             size="sm"
-            fontWeight="bold"
+            bg={ACTIVE_BG}
+            color="white"
+            borderRadius="lg"
             fontSize="xs"
-            onClick={() => setModalOpen(true)}
-            isDisabled={!permissions?.canCreateTasks}
+            fontWeight="700"
             justifyContent={isCollapsed ? 'center' : 'flex-start'}
-            px={isCollapsed ? 0 : 3.5}
-            boxShadow="0 4px 14px rgba(37, 99, 235, 0.25)"
-            transition="all 0.2s ease"
+            iconSpacing={isCollapsed ? 0 : 2}
+            px={isCollapsed ? 0 : 3}
+            _hover={{ bg: BTN_HOVER_BG }}
+            onClick={onNewProject}
           >
-            {!isCollapsed && <Text>New Task</Text>}
+            {!isCollapsed && <Text display={{ base: 'none', lg: 'inline' }}>New project</Text>}
           </Button>
+        </Tooltip>
+      </Box>
 
-          <HStack spacing={2} w="full">
-            <IconButton
-              aria-label="Toggle color mode"
-              icon={colorMode === 'light' ? <FiMoon /> : <FiSun />}
-              onClick={toggleColorMode}
-              variant="outline"
-              borderColor={borderColor}
-              _hover={{ bg: useColorModeValue('gray.100', 'whiteAlpha.100') }}
-              borderRadius="xl"
-              size="sm"
-              flex={1}
-            />
+      {/* ─── Navigation Sections ─── */}
+      <VStack spacing={0.5} align="stretch" flex="1" pb={4}>
+        <SectionLabel label="Workspace" isCollapsed={isCollapsed} />
+        <SidebarItem
+          label="Overview"
+          icon={FiGrid}
+          isActive={activeSection === 'dashboard'}
+          onClick={() => setActiveSection('dashboard')}
+          isCollapsed={isCollapsed}
+          badgeCount={badges.dashboard?.count || 0}
+          badgeColor={badges.dashboard?.color || 'red'}
+        />
+        <SidebarItem
+          label="Your work"
+          icon={FiCheckCircle}
+          isActive={activeSection === 'mywork'}
+          onClick={() => setActiveSection('mywork')}
+          isCollapsed={isCollapsed}
+          badgeCount={badges.mywork?.count || 0}
+          badgeColor={badges.mywork?.color || 'blue'}
+        />
+        <SidebarItem
+          label="Projects"
+          icon={FiFolder}
+          isActive={activeSection === 'projects'}
+          onClick={() => setActiveSection('projects')}
+          isCollapsed={isCollapsed}
+          badgeCount={badges.projects?.count || 0}
+          badgeColor="green"
+        />
 
-            <Button
-              leftIcon={<FiLogOut />}
-              colorScheme="red"
-              variant="ghost"
-              size="sm"
-              borderRadius="xl"
-              onClick={handleLogout}
-              flex={isCollapsed ? 'none' : 2}
-              w={isCollapsed ? 'full' : 'auto'}
-              justifyContent="center"
-              fontSize="xs"
-              _hover={{ bg: useColorModeValue('red.50', 'rgba(239, 68, 68, 0.15)') }}
-            >
-              {!isCollapsed && <Text>Logout</Text>}
-            </Button>
-          </HStack>
-        </VStack>
+        <SectionLabel label="Operations" isCollapsed={isCollapsed} />
+        <SidebarItem
+          label="Team"
+          icon={FiUsers}
+          isActive={activeSection === 'team'}
+          onClick={() => setActiveSection('team')}
+          isCollapsed={isCollapsed}
+        />
+        <SidebarItem
+          label="Department KPIs"
+          icon={FiBarChart2}
+          isActive={activeSection === 'kpis'}
+          onClick={() => setActiveSection('kpis')}
+          isCollapsed={isCollapsed}
+          badgeCount={badges.kpis?.count || 0}
+          badgeColor={badges.kpis?.color || 'orange'}
+        />
+        <SidebarItem
+          label="Reports"
+          icon={FiFileText}
+          isActive={activeSection === 'reports'}
+          onClick={() => setActiveSection('reports')}
+          isCollapsed={isCollapsed}
+        />
+
+        <SectionLabel label="Account" isCollapsed={isCollapsed} />
+        <SidebarItem
+          label="Profile"
+          icon={FiUser}
+          isActive={activeSection === 'profile'}
+          onClick={() => setActiveSection('profile')}
+          isCollapsed={isCollapsed}
+        />
+        <SidebarItem
+          label="Employee Requests"
+          icon={FiClipboard}
+          isActive={activeSection === 'employee-requests'}
+          onClick={() => setActiveSection('employee-requests')}
+          isCollapsed={isCollapsed}
+        />
       </VStack>
+
+      {/* ─── Bottom Workspace Card (mirrors HR Support Card) ─── */}
+      {!isCollapsed ? (
+        <Box
+          mx={3}
+          mb={4}
+          p={3}
+          bg={SIDEBAR_PANEL}
+          borderRadius="xl"
+          border="1px solid rgba(255,255,255,0.06)"
+          display={{ base: 'none', lg: 'block' }}
+        >
+          <Text fontSize="xs" fontWeight="700" color="white" mb={0.5}>
+            IT Command
+          </Text>
+          <Text fontSize="10px" color={SECTION_LABEL} mb={2.5}>
+            Signed in as {currentUser?.role || 'IT'}
+          </Text>
+          <Button
+            w="full"
+            size="xs"
+            variant="outline"
+            borderColor="rgba(255,255,255,0.14)"
+            color="whiteAlpha.800"
+            borderRadius="lg"
+            fontSize="11px"
+            fontWeight="600"
+            leftIcon={<FiLogOut />}
+            _hover={{ bg: 'rgba(239, 68, 68, 0.16)', borderColor: 'red.400', color: 'red.200' }}
+            onClick={handleLogout}
+          >
+            Sign out
+          </Button>
+        </Box>
+      ) : (
+        <Flex justify="center" pb={4}>
+          <Tooltip label="Sign out" placement="right" hasArrow>
+            <IconButton
+              aria-label="Sign out"
+              icon={<FiLogOut />}
+              size="sm"
+              variant="ghost"
+              color="whiteAlpha.700"
+              _hover={{ bg: 'rgba(239, 68, 68, 0.16)', color: 'red.300' }}
+              onClick={handleLogout}
+            />
+          </Tooltip>
+        </Flex>
+      )}
     </Box>
   );
 }
-
