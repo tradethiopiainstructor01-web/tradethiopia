@@ -48,6 +48,7 @@ import FollowupCustomerTable from './FollowupCustomerTable';
 import PackageSalesTable from './PackageSalesTable';
 import PackageSalesTab from './PackageSalesTab';
 import { getAllCustomers, createCustomer, updateCustomer, deleteCustomer } from '../../services/customerService';
+import { serverMessage } from '../../utils/saleDate';
 import { fetchExternalCourses as fetchCoursesApi } from '../../services/api';
 import axios from '../../services/axiosInstance';
 
@@ -251,7 +252,7 @@ const FollowupPage = () => {
       setCustomers((previous) => previous.filter((customer) => customer.id !== temporaryId));
       toast({
         title: "Error adding customer",
-        description: err.message || "Failed to add customer",
+        description: serverMessage(err, "Failed to add customer"),
         status: "error",
         duration: 3000,
         isClosable: true,
@@ -301,7 +302,7 @@ const FollowupPage = () => {
       if (previousCustomers) setCustomers(previousCustomers);
       toast({
         title: "Error updating customer",
-        description: err.message || "Failed to update customer",
+        description: serverMessage(err, "Failed to update customer"),
         status: "error",
         duration: 3000,
         isClosable: true,

@@ -8,7 +8,22 @@ const commissionSchema = new mongoose.Schema({
 
 const WORKFLOW_STATUSES = ['New', 'Pending Assignment', 'Assigned', 'In Progress', 'Closed'];
 
+// One entry per thing that happened to a record, so managers can see follow-up.
+const activitySchema = new mongoose.Schema({
+  at: { type: Date, default: Date.now },
+  by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  byName: { type: String, default: '' },
+  type: { type: String, enum: ['created', 'updated', 'email', 'sms', 'comment', 'assigned'], required: true },
+  changes: [{ _id: false, field: String, from: String, to: String }],
+  note: { type: String, default: '' }
+}, { _id: false });
+
 const salesCustomerSchema = new mongoose.Schema({
+  activities: { type: [activitySchema], default: [] },
+  lastFollowupAt: { type: Date },
+  completedAt: { type: Date },
+  // The day the sale happened, as the agent entered it. completedAt is when it was entered.
+  saleDate: { type: Date },
   agentId: {
     type: String,
     default: null,

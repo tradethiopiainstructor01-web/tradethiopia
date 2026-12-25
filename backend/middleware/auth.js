@@ -1,6 +1,10 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
 
+// People HR has marked as resigned may not use the system any more.
+const CLOSED_MESSAGE = 'This account is closed because the person has resigned. Contact HR if this is a mistake.';
+const isClosedAccount = (user) => Boolean(user?.resignedAt);
+
 const protect = async (req, res, next) => {
     let token;
 
@@ -23,6 +27,10 @@ const protect = async (req, res, next) => {
         if (!req.user) {
             return res.status(401).json({ success: false, message: "Not authorized, user not found" });
         }
+        // A login from before HR recorded the resignation stops working at once.
+        if (isClosedAccount(req.user)) {
+            return res.status(401).json({ success: false, message: CLOSED_MESSAGE });
+        }
         
         next();
     } catch (error) {
@@ -31,5 +39,7 @@ const protect = async (req, res, next) => {
 };
 
 module.exports = {
-  protect
+  protect,
+  isClosedAccount,
+  CLOSED_MESSAGE
 };

@@ -5,6 +5,7 @@ const Commission = require('../models/Commission');
 const PayrollHistory = require('../models/PayrollHistory');
 const User = require('../models/user.model');
 const SalesCustomer = require('../models/SalesCustomer');
+const { WITHOUT_PHOTOS } = require('../utils/salesFields');
 const PackageSale = require('../models/PackageSale');
 const { resolveSaleCommission } = require('../utils/commission');
 const asyncHandler = require('express-async-handler');
@@ -321,7 +322,7 @@ const resolveCommissionForPeriod = async (
     SalesCustomer.find({
       coursePrice: { $gt: 0 },
       ...buildMonthlyActivityDateFilter(start, end)
-    }).lean(),
+    }).select(WITHOUT_PHOTOS).lean(),
     PackageSale.find({
       agentId: { $exists: true, $ne: null },
       packageType: { $exists: true, $nin: [null, ''] },
@@ -555,7 +556,7 @@ const getPayrollList = async (req, res) => {
       SalesCustomer.find({
         coursePrice: { $gt: 0 },
         ...buildMonthlyActivityDateFilter(monthStart, monthEnd)
-      }),
+      }).select(WITHOUT_PHOTOS),
       PackageSale.find({
         agentId: { $exists: true, $ne: null },
         packageType: { $exists: true, $nin: [null, ''] },
@@ -1032,7 +1033,7 @@ const finalizePayrollForFinance = asyncHandler(async (req, res) => {
       $gte: startDate,
       $lte: endDate
     }
-  }).lean();
+  }).select(WITHOUT_PHOTOS).lean();
 
   const { commissionDetails, totals } = buildCommissionSnapshot(sales);
 
@@ -1361,7 +1362,7 @@ const getSalesDataForCommission = async (req, res) => {
     }
     
     // Get sales for this agent with filters
-    let sales = await SalesCustomer.find(filter)
+    let sales = await SalesCustomer.find(filter).select(WITHOUT_PHOTOS)
       .sort({ date: -1 });
     
     // Filter out sales that have already been paid in previous finalized payrolls

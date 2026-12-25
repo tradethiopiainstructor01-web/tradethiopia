@@ -13,6 +13,7 @@ const {
     getEmployeeDetails
 } = require('../controllers/user.controller.js');
 const { protect } = require('../middleware/auth');
+const { markResigned, undoResignation } = require('../controllers/resignationController');
 const { authorize } = require('../middleware/roleAuth');
 const personalInfo = require('../controllers/employeePersonalInfoController');
 const { canCreateUser, createTargetGuard } = require('../middleware/userAccess');
@@ -50,6 +51,10 @@ router.patch("/:id/personal-information/decision", protect, personalInfo.hrDecis
 
 // Complete profile and documents are restricted to HR.
 router.get("/:id/details", protect, authorize('HR', 'hr', 'admin'), getEmployeeDetails);
+
+// HR records or undoes a resignation. The general update cannot change it.
+router.put("/:id/resignation", protect, authorize('HR', 'hr', 'admin'), markResigned);
+router.delete("/:id/resignation", protect, authorize('HR', 'hr', 'admin'), undoResignation);
 
 // Update user by ID route
 router.put("/:id", protect, guardTarget({ allowSelf: true }), updateuser);

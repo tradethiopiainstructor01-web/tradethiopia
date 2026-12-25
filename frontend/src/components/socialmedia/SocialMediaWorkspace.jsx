@@ -60,6 +60,7 @@ import {
 } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
 import { useUserStore } from "../../store/user";
+import { REPORT_PATH, isReportLeader } from "../../utils/departmentReports";
 import AssetList from "../AssetList";
 import NotesLauncher from "../notes/NotesLauncher";
 import RequestPage from "../../pages/RequestPage";
@@ -102,6 +103,7 @@ const navGroups = [
     label: "Collaboration",
     items: [
       { key: "requests", label: "Requests", icon: FiClipboard },
+      { key: "cooReport", label: "Report to COO", icon: FiFileText, path: REPORT_PATH },
       { key: "warnings", label: "My Warnings", icon: FiAlertTriangle },
     ],
   },
@@ -194,6 +196,7 @@ function SidebarNav({
   toggleColorMode,
   onLogout,
 }) {
+  const navigate = useNavigate();
   const sidebarBg = "linear-gradient(180deg, #050505 0%, #0A0A0A 54%, #111827 100%)";
   const borderColor = "rgba(255,255,255,0.08)";
   const muted = "rgba(255,255,255,0.56)";
@@ -290,7 +293,7 @@ function SidebarNav({
                 </Text>
               ) : null}
               <VStack align="stretch" spacing={1}>
-                {group.items.map((item) => {
+                {group.items.filter((item) => item.path !== REPORT_PATH || isReportLeader(currentUser)).map((item) => {
                   const isActive = activeSection === item.key;
                   const navButton = (
                     <Button
@@ -309,7 +312,7 @@ function SidebarNav({
                       _hover={{ bg: isActive ? activeBg : hoverBg, color: "white" }}
                       _focusVisible={{ boxShadow: "0 0 0 2px rgba(59,130,246,0.2)" }}
                       transition="all 0.15s ease"
-                      onClick={() => onSelect(item.key)}
+                      onClick={() => (item.path ? navigate(item.path) : onSelect(item.key))}
                       aria-current={isActive ? "page" : undefined}
                     >
                       {collapsed ? (

@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const User = require('../models/user.model.js');
+const { guardAccountUpdate } = require('./resignationController');
+const { isClosedAccount, CLOSED_MESSAGE } = require('../middleware/auth');
 const jwt = require('jsonwebtoken');
 
 const escapeRegex = (value = '') => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -75,6 +77,12 @@ const loginUser = async (req, res) => {
         const isMatch = await user.matchPassword(password);
         if (!isMatch) {
             return res.status(401).json({ success: false, message: "Invalid email or password" });
+        }
+
+        // Checked after the password, so it tells nothing to someone guessing.
+        // 403, not 401: the login page shows the reason instead of reloading.
+        if (isClosedAccount(user)) {
+            return res.status(403).json({ success: false, message: CLOSED_MESSAGE });
         }
 
         // Generate a token
@@ -225,7 +233,7 @@ const getuser = async (req, res) => {
         // Directory consumers receive summary data only. Sensitive HR fields
         // are available through the protected /:id/details endpoint.
         const users = await User.find({}).select(
-            '_id username email role status fullName jobTitle photo guarantorFile phone gender education location digitalId managerId employmentType hireDate salary infoStatus trainingStatus examStatus examBypass createdAt updatedAt'
+            '_id username email role status fullName jobTitle photo guarantorFile phone gender education location digitalId managerId employmentType hireDate resignedAt resignationNote salary infoStatus trainingStatus examStatus examBypass createdAt updatedAt'
         );
         const Document = mongoose.models.Document || require('../models/Document');
         const documents = await Document.find({}).select('userId employeeName').lean();
@@ -304,6 +312,8 @@ const getuser = async (req, res) => {
                 email: userObj.email,
                 role: userObj.role,
                 status: userObj.status,
+                resignedAt: userObj.resignedAt || null,
+                resignationNote: userObj.resignationNote || '',
                 fullName: userObj.fullName,
                 jobTitle: userObj.jobTitle,
                 digitalId: userObj.digitalId,
@@ -421,7 +431,8 @@ const updateuser = async (req, res) => {
             delete userUpdates.password;
         }
         // Update user and return the updated user
-        const updatedUser = await User.findByIdAndUpdate(id, userUpdates, { new: true, runValidators: true }).select('-password');
+        const guarded = await guardAccountUpdate(id, userUpdates, req.user);
+        const updatedUser = await User.findByIdAndUpdate(id, guarded, { new: true, runValidators: true }).select('-password');
         if (!updatedUser) {
             return res.status(404).json({ success: false, message: "User not found" });
         }
@@ -504,7 +515,8 @@ const updateUserInfo = async (req, res) => {
         }
         
         // Update user based on new information
-        const updatedUser = await User.findByIdAndUpdate(id, userUpdates, { new: true }).select('-password');
+        const guarded = await guardAccountUpdate(id, userUpdates, req.user);
+        const updatedUser = await User.findByIdAndUpdate(id, guarded, { new: true }).select('-password');
 
         if (!updatedUser) {
             return res.status(404).json({ success: false, message: "User not found" });

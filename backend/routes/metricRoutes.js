@@ -12,7 +12,7 @@ router.get('/social-actuals', metricController.listSocial);
 router.post('/social-actuals', metricController.upsertSocial);
 router.get('/social-weekly-kpis', metricController.listSocialWeeklyKpis);
 router.post('/social-weekly-kpis', metricController.upsertSocialWeeklyKpi);
-router.get('/coo-dashboard/kpis', protect, getKpis);
+router.get('/coo-dashboard/kpis', protect, authorize('COO', 'CEO', 'admin'), getKpis);
 router.put('/coo-dashboard/kpi-target', protect, authorize('COO', 'CEO', 'admin'), upsertKpiTarget);
 
 module.exports = router;

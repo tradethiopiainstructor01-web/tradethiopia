@@ -29,6 +29,7 @@ import {
   Checkbox
 } from '@chakra-ui/react';
 import { AddIcon, EditIcon, DeleteIcon, CheckIcon, CloseIcon, InfoIcon, SettingsIcon, DragHandleIcon } from '@chakra-ui/icons';
+import { todayInEthiopia, earliestSaleDate, saleDateProblem } from '../../utils/saleDate';
 import {
   Drawer,
   DrawerBody,
@@ -114,6 +115,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd }
   const [editValue, setEditValue] = useState('');
   const [isStatusWarningOpen, setIsStatusWarningOpen] = useState(false);
   const [pendingStatusChange, setPendingStatusChange] = useState(null);
+  const [saleDate, setSaleDate] = useState(todayInEthiopia);
   const [addingRow, setAddingRow] = useState(false);
   const newCustomerRef = useRef(createEmptyCustomer());
   const [updatedCustomers, setUpdatedCustomers] = useState(new Set());
@@ -314,11 +316,13 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd }
 
       if (editingCell.field === 'followupStatus' && value === 'Completed' && forcedValue === null) {
         setPendingStatusChange({ customer, value });
+        setSaleDate(todayInEthiopia());
         setIsStatusWarningOpen(true);
         return;
       }
 
       const updated = { ...customer, [editingCell.field]: value };
+      if (editingCell.field === 'followupStatus' && value === 'Completed') updated.saleDate = saleDate;
 
       // If course selection changed, sync courseId/price
       if (editingCell.field === 'contactTitle') {
@@ -373,7 +377,10 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd }
   };
 
   const confirmStatusChange = () => {
-    if (pendingStatusChange) {
+    if (saleDateProblem(saleDate)) return;
+    if (pendingStatusChange?.isNew) {
+      handleAddNewCustomer(saleDate);
+    } else if (pendingStatusChange) {
       handleSave(pendingStatusChange.customer, pendingStatusChange.value);
     }
     setPendingStatusChange(null);
@@ -416,11 +423,19 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd }
     }
   };
 
-  const handleAddNewCustomer = () => {
+  const handleAddNewCustomer = (confirmedSaleDate = null) => {
     const newCustomer = newCustomerRef.current;
+    // A completed sale needs its sale date first, asked in the same box as an edit.
+    if (newCustomer.followupStatus === 'Completed' && !confirmedSaleDate) {
+      setPendingStatusChange({ isNew: true });
+      setSaleDate(todayInEthiopia());
+      setIsStatusWarningOpen(true);
+      return;
+    }
     // If the new customer has a "Completed" status, calculate commission
     let customerToAdd = { ...newCustomer };
-    
+    if (confirmedSaleDate) customerToAdd.saleDate = confirmedSaleDate;
+
     if (newCustomer.contactTitle) {
       const courseDetails = getCourseDetails(newCustomer.contactTitle);
       if (courseDetails) {
@@ -724,7 +739,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd }
               colorScheme="green"
               size="xs"
               mr={1}
-              onClick={handleAddNewCustomer}
+              onClick={() => handleAddNewCustomer()}
               aria-label="Save customer"
             />
             <IconButton
@@ -1303,12 +1318,32 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd }
             <AlertDialogBody>
               Marking this follow-up as <strong>Completed</strong> will finalize the sale.
               Please ensure all notes and payments are recorded before proceeding.
+              <Box mt={4}>
+                <Text as="label" htmlFor="sale-date" fontWeight="semibold" fontSize="sm">
+                  Sale date
+                </Text>
+                <Text fontSize="xs" color="gray.500" mb={1}>
+                  The day the customer bought. Change it if the sale was made on an earlier day.
+                </Text>
+                <Input
+                  id="sale-date"
+                  type="date"
+                  value={saleDate}
+                  min={earliestSaleDate()}
+                  max={todayInEthiopia()}
+                  onChange={(e) => setSaleDate(e.target.value)}
+                  isInvalid={Boolean(saleDateProblem(saleDate))}
+                />
+                {saleDateProblem(saleDate) && (
+                  <Text fontSize="xs" color="red.500" mt={1}>{saleDateProblem(saleDate)}</Text>
+                )}
+              </Box>
             </AlertDialogBody>
             <AlertDialogFooter>
               <Button ref={warningCancelRef} onClick={cancelStatusWarning}>
                 Cancel
               </Button>
-              <Button colorScheme="red" onClick={confirmStatusChange} ml={3}>
+              <Button colorScheme="red" onClick={confirmStatusChange} ml={3} isDisabled={Boolean(saleDateProblem(saleDate))}>
                 Confirm Completed
               </Button>
             </AlertDialogFooter>

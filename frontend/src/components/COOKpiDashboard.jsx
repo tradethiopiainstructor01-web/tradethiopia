@@ -34,11 +34,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { FiLogOut } from 'react-icons/fi';
-import { useNavigate } from 'react-router-dom';
 import CompletedSalesTable from './salesmanager/CompletedSalesTable';
 import axiosInstance from '../services/axiosInstance';
-import { useUserStore } from '../store/user';
 
 const PRIMARY = '#185FA5';
 const TARGET_GRAY = '#8A94A6';
@@ -149,11 +146,11 @@ const sortPeriods = (periods, timeRange) => [...periods].sort((a, b) => {
 
 const getTrend = (points) => {
   const last = points.filter((point) => Number.isFinite(point.achievement)).slice(-3);
-  if (last.length < 3) return { symbol: 'â†’', label: 'Stable' };
+  if (last.length < 3) return { symbol: '\u2192', label: 'Stable' };
   const delta = last[2].achievement - last[0].achievement;
-  if (delta > 4) return { symbol: 'â†‘', label: 'Improving' };
-  if (delta < -4) return { symbol: 'â†“', label: 'Declining' };
-  return { symbol: 'â†’', label: 'Stable' };
+  if (delta > 4) return { symbol: '\u2191', label: 'Improving' };
+  if (delta < -4) return { symbol: '\u2193', label: 'Declining' };
+  return { symbol: '\u2192', label: 'Stable' };
 };
 
 const buildSparkPoints = (points, width = 132, height = 34) => {
@@ -239,9 +236,13 @@ const EditableTargetCell = ({ kpi, point, onSave, border, text, muted }) => {
   );
 };
 
+const NoTargets = ({ height, color }) => (
+  <Flex h={height} align="center" justify="center" textAlign="center" px={4}>
+    <Text fontSize="13px" color={color}>No targets set for this selection. Enter targets in the table below to see scores.</Text>
+  </Flex>
+);
+
 const COOKpiDashboard = () => {
-  const navigate = useNavigate();
-  const clearUser = useUserStore((state) => state.clearUser);
   const toast = useToast();
   const [kpiDefs, setKpiDefs] = useState([]);
   const [monthlyRows, setMonthlyRows] = useState([]);
@@ -282,11 +283,6 @@ const COOKpiDashboard = () => {
   const text = useColorModeValue('#0F172A', '#F8FAFC');
   const muted = useColorModeValue('#64748B', '#A6B3C3');
   const softHover = useColorModeValue('#EFF6FF', '#162033');
-
-  const handleLogout = () => {
-    clearUser();
-    navigate('/login', { replace: true });
-  };
 
   const saveKpiTarget = async (kpi, point, target) => {
     const granularity = point.granularity || (String(point.period).includes('-W') ? 'week' : 'month');
@@ -651,19 +647,20 @@ const COOKpiDashboard = () => {
   const chartUnit = selectedCard ? selectedCard.kpi.unit || selectedCard.kpi.format : '% achievement';
 
   return (
-    <Box minH="100vh" bg={pageBg} px={{ base: 3, md: 9 }} py={{ base: 4, md: 10 }}>
+    <Box bg="transparent" px={{ base: 3, md: 9 }} py={{ base: 4, md: 6 }}>
       <Box
         maxW="none"
         mx="auto"
         bg={surface}
         border="1px solid"
         borderColor={border}
-        borderRadius="12px"
+        borderRadius="16px"
+        boxShadow="0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px -4px rgba(15, 23, 42, 0.05)"
         p={{ base: 4, md: 7 }}
         position="relative"
       >
-        <Flex justify="space-between" align={{ base: 'stretch', xl: 'flex-start' }} direction={{ base: 'column', xl: 'row' }} gap={5} mb={7}>
-          <Box>
+        <Flex justify="space-between" align={{ base: 'stretch', xl: 'flex-start' }} direction={{ base: 'column', xl: 'row' }} gap={5} mb={{ base: 4, md: 7 }}>
+          <Box display={{ base: 'none', md: 'block' }}>
             <Text fontSize="13px" textTransform="uppercase" letterSpacing="0.16em" color={PRIMARY} fontWeight="800">
               Tradethiopia Group
             </Text>
@@ -674,38 +671,14 @@ const COOKpiDashboard = () => {
               KPI actuals over time against targets, with score-band status and previous-period comparison.
             </Text>
           </Box>
-          <VStack align={{ base: 'stretch', xl: 'flex-end' }} spacing={2.5} pt={{ base: 10, md: 12 }}>
-            <Button
-              position="absolute"
-              top={{ base: 3, md: 4 }}
-              right={{ base: 3, md: 4 }}
-              zIndex={2}
-              leftIcon={<FiLogOut />}
-              h="34px"
-              px={3.5}
-              fontSize="13px"
-              fontWeight="700"
-              bg="red.50"
-              color="red.600"
-              border="1px solid"
-              borderColor="red.200"
-              borderRadius="7px"
-              boxShadow="none"
-              _hover={{ bg: 'red.100', borderColor: 'red.300' }}
-              _active={{ bg: 'red.200' }}
-              _focusVisible={{ boxShadow: '0 0 0 3px rgba(239, 68, 68, 0.22)' }}
-              transition="all 0.16s ease"
-              onClick={handleLogout}
-            >
-              Log out
-            </Button>
-            <HStack spacing={2.5} flexWrap="wrap" justify="flex-end">
+          <VStack align={{ base: 'stretch', xl: 'flex-end' }} spacing={2.5}>
+            <HStack spacing={2.5} flexWrap="wrap" justify={{ base: 'flex-start', md: 'flex-end' }}>
               {['Charts', 'Cards', 'Table'].map((item) => (
                 <Button
                   key={item}
                   h="44px"
-                  px={5}
-                  fontSize="15px"
+                  px={{ base: 3, md: 5 }}
+                  fontSize={{ base: '14px', md: '15px' }}
                   borderRadius="8px"
                   bg={viewMode === item ? PRIMARY : panel}
                   color={viewMode === item ? 'white' : text}
@@ -718,13 +691,13 @@ const COOKpiDashboard = () => {
                 </Button>
               ))}
             </HStack>
-            <HStack spacing={2.5} flexWrap="wrap" w="100%" justify="flex-end" alignSelf="flex-end">
+            <HStack spacing={2.5} flexWrap="wrap" w="100%" justify={{ base: 'flex-start', md: 'flex-end' }} alignSelf="flex-end">
               {['Weekly', 'Monthly', 'Quarterly'].map((item) => (
                 <Button
                   key={item}
                   h="44px"
-                  px={5}
-                  fontSize="15px"
+                  px={{ base: 3, md: 5 }}
+                  fontSize={{ base: '14px', md: '15px' }}
                   borderRadius="8px"
                   bg={timeRange === item ? PRIMARY : panel}
                   color={timeRange === item ? 'white' : text}
@@ -832,7 +805,7 @@ const COOKpiDashboard = () => {
                 const scoredCards = trendCards.filter((card) => card.current?.score);
                 return scoredCards.length
                   ? `${Math.round((scoredCards.filter((card) => card.current.score >= 3).length / scoredCards.length) * 100)}%`
-                  : 'No targets';
+                  : '\u2014';
               })()],
               ['Selected', effectiveSelectedKpiId === 'all' ? 'Average' : 'Single KPI'],
             ].map(([label, value]) => (
@@ -909,62 +882,70 @@ const COOKpiDashboard = () => {
               ))}
             </HStack>
           </Flex>
-          <ResponsiveContainer width="100%" height={380}>
-            <LineChart data={chartData} margin={{ top: 12, right: 24, left: 8, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={border} />
-              <XAxis dataKey="period" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip content={<CustomTooltip />} />
-              <Line
-                type="monotone"
-                dataKey="target"
-                name="Target"
-                stroke={TARGET_GRAY}
-                strokeWidth={2}
-                strokeDasharray="6 5"
-                dot={false}
-              />
-              {comparePrevious && (
+          {effectiveSelectedKpiId === 'all' && !trendCards.some((card) => card.points.some((point) => Number.isFinite(point.achievement))) ? (
+            <NoTargets height="380px" color={muted} />
+          ) : (
+            <ResponsiveContainer width="100%" height={380}>
+              <LineChart data={chartData} margin={{ top: 12, right: 24, left: 8, bottom: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={border} />
+                <XAxis dataKey="period" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip content={<CustomTooltip />} />
                 <Line
                   type="monotone"
-                  dataKey="previous"
-                  name="Previous period"
-                  stroke={chartColor}
+                  dataKey="target"
+                  name="Target"
+                  stroke={TARGET_GRAY}
                   strokeWidth={2}
-                  strokeOpacity={0.35}
+                  strokeDasharray="6 5"
                   dot={false}
                 />
-              )}
-              <Line
-                type="monotone"
-                dataKey="actual"
-                name="Actual"
-                stroke={chartColor}
-                strokeWidth={3}
-                dot={({ cx, cy, payload }) => (
-                  <circle cx={cx} cy={cy} r={4} fill={payload.score ? SCORE_COLORS[payload.score] : PRIMARY} stroke={surface} strokeWidth={2} />
+                {comparePrevious && (
+                  <Line
+                    type="monotone"
+                    dataKey="previous"
+                    name="Previous period"
+                    stroke={chartColor}
+                    strokeWidth={2}
+                    strokeOpacity={0.35}
+                    dot={false}
+                  />
                 )}
-                activeDot={{ r: 6 }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+                <Line
+                  type="monotone"
+                  dataKey="actual"
+                  name="Actual"
+                  stroke={chartColor}
+                  strokeWidth={3}
+                  dot={({ cx, cy, payload }) => (
+                    <circle cx={cx} cy={cy} r={4} fill={payload.score ? SCORE_COLORS[payload.score] : PRIMARY} stroke={surface} strokeWidth={2} />
+                  )}
+                  activeDot={{ r: 6 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </Box>
         <Box border="1px solid" borderColor={border} borderRadius="8px" p={{ base: 3, md: 4 }}>
           <Text fontWeight="800" color={text}>Score Distribution</Text>
           <Text fontSize="12px" color={muted} mb={4}>
             Current period status for the selected filter
           </Text>
-          <ResponsiveContainer width="100%" height={330}>
-            <PieChart>
-              <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={64} outerRadius={98} paddingAngle={2}>
-                {pieData.map((entry) => (
-                  <Cell key={entry.score} fill={SCORE_COLORS[entry.score]} />
-                ))}
-              </Pie>
-              <Tooltip formatter={(value, name) => [value, name]} />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
+          {!pieData.some((entry) => entry.value > 0) ? (
+            <NoTargets height="330px" color={muted} />
+          ) : (
+            <ResponsiveContainer width="100%" height={330}>
+              <PieChart>
+                <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={64} outerRadius={98} paddingAngle={2}>
+                  {pieData.map((entry) => (
+                    <Cell key={entry.score} fill={SCORE_COLORS[entry.score]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value, name) => [value, name]} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
         </Box>
         </SimpleGrid>
         )}
@@ -1230,6 +1211,7 @@ const MonthYearPicker = ({ value, onChange, compact = false }) => {
       <Select
         aria-label="Month"
         flex="1 1 0"
+        sx={{ paddingInlineStart: '8px', paddingInlineEnd: '20px' }}
         minW={0}
         size={compact ? 'xs' : 'sm'}
         h={compact ? '28px' : undefined}
@@ -1241,7 +1223,8 @@ const MonthYearPicker = ({ value, onChange, compact = false }) => {
       </Select>
       <Select
         aria-label="Year"
-        flex="1 1 0"
+        flex="1.2 1 0"
+        sx={{ paddingInlineStart: '8px', paddingInlineEnd: '20px' }}
         minW={0}
         size={compact ? 'xs' : 'sm'}
         h={compact ? '28px' : undefined}

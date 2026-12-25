@@ -330,6 +330,8 @@ app.use('/api/stock', stockRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/order-customers', orderCustomerRoutes);
 app.use('/api/sales-manager', salesManagerRoutes);
+app.use('/api/coo-dashboard/sales', require('./routes/cooSalesRoutes'));
+app.use('/api/department-reports', require('./routes/departmentReportRoutes'));
 app.use('/api/sales-targets', salesTargetRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/calendar', calendarRoutes);
@@ -382,8 +384,14 @@ if (require.main === module) {
     const PORT = Number(process.env.PORT) || 5000;
     const HOST = process.env.HOST || '0.0.0.0'; // Bind to all interfaces by default
     
+    // Keep trying, so a short internet problem at startup does not leave the portal down.
+    const connectWithRetry = () => connectDB().catch((error) => {
+      console.error(`Database not reachable (${error.message}). Trying again in 5 seconds...`);
+      return new Promise((resolve) => { setTimeout(resolve, 5000); }).then(connectWithRetry);
+    });
+
     // Connect to database and start server
-    connectDB()
+    connectWithRetry()
       .then(() => {
         const server = app.listen(PORT, HOST, () => {
           console.log(`Server running on http://${HOST}:${PORT}`);
@@ -398,6 +406,11 @@ if (require.main === module) {
             credentials: true
           }
         });
+
+        // Load the COO's sales figures ahead of time; the first read is slow.
+        require('./services/salesRecordStore').preload()
+          .then(() => require('./controllers/cooDashboardController').preloadKpis())
+          .catch((err) => console.error('Department figures preload failed:', err.message));
 
         // Sync approaching and overdue company document licenses for HR
         syncAllApproachingLicenses(app).catch((err) =>
@@ -435,7 +448,7 @@ if (require.main === module) {
         });
       })
       .catch((error) => {
-        console.error('Failed to connect to database:', error);
+        console.error('Failed to start the server:', error);
         process.exit(1);
       });
 }

@@ -95,6 +95,12 @@ const ENISRASidebar = ({ onToggleCollapse }) => {
           active={active === 'request'}
           onClick={() => { setActive('request'); navigate('/enisra/request'); }}
         />
+
+        <NavButton
+          icon={FiFileText}
+          label="Report to COO"
+          onClick={() => navigate('/department-report')}
+        />
       </VStack>
 
       <Flex mt="auto" pt={4}>

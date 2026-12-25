@@ -1,4 +1,5 @@
 const SalesCustomer = require('../models/SalesCustomer');
+const { WITHOUT_PHOTOS } = require('../utils/salesFields');
 const User = require('../models/user.model');
 const asyncHandler = require('express-async-handler');
 const { calculateCommission, resolveSaleCommission } = require('../utils/commission');
@@ -272,7 +273,7 @@ const getAllAgents = asyncHandler(async (req, res) => {
         agentId: agent._id,
         followupStatus: 'Completed',
         'commission.netCommission': { $exists: true }
-      });
+      }).select(WITHOUT_PHOTOS);
 
       const totalCommission = salesWithCommission.reduce((sum, sale) => {
         return sum + (sale.commission?.netCommission || 0);
@@ -357,7 +358,7 @@ const getTeamPerformance = asyncHandler(async (req, res) => {
       const completedDeals = await SalesCustomer.countDocuments(agentFilter);
 
       // Get all completed sales for this agent with date filter
-      const sales = await SalesCustomer.find(agentFilter);
+      const sales = await SalesCustomer.find(agentFilter).select(WITHOUT_PHOTOS);
 
       let totalGrossCommission = 0;
       let totalNetCommission = 0;
@@ -386,7 +387,7 @@ const getTeamPerformance = asyncHandler(async (req, res) => {
     const allCompletedSales = await SalesCustomer.find({
       followupStatus: 'Completed',
       ...dateFilter
-    });
+    }).select(WITHOUT_PHOTOS);
 
     // Calculate sales trend data (monthly)
     const salesTrend = {};
@@ -447,7 +448,7 @@ const getTeamPerformance = asyncHandler(async (req, res) => {
     // Get all sales with date filter for detailed stats
     const allSalesWithFilter = await SalesCustomer.find({
       ...dateFilter
-    });
+    }).select(WITHOUT_PHOTOS);
 
     // Calculate status distribution
     const statusDistribution = {};
@@ -513,7 +514,7 @@ const getDashboardStats = asyncHandler(async (req, res) => {
     const totalCompletedDeals = await SalesCustomer.countDocuments({ followupStatus: 'Completed' });
 
     // Get all completed sales to calculate revenue
-    const completedSales = await SalesCustomer.find({ followupStatus: 'Completed' });
+    const completedSales = await SalesCustomer.find({ followupStatus: 'Completed' }).select(WITHOUT_PHOTOS);
 
     // Calculate total gross and net commission
     let totalGrossCommission = 0;
@@ -579,7 +580,7 @@ const getAgentSales = asyncHandler(async (req, res) => {
     }
 
     // Get sales for this agent with filters
-    const sales = await SalesCustomer.find(filter)
+    const sales = await SalesCustomer.find(filter).select(WITHOUT_PHOTOS)
       .sort({ date: -1 });
 
     res.json(sales);

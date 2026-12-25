@@ -3,6 +3,7 @@ const router = express.Router();
 const itController = require('../controllers/it.controller');
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
+const { isClosedAccount } = require('../middleware/auth');
 
 const optionalAuth = async (req, res, next) => {
   const header = req.headers.authorization || '';
@@ -11,7 +12,9 @@ const optionalAuth = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id);
+    const user = await User.findById(decoded.id);
+    // A resigned person counts as not logged in.
+    req.user = isClosedAccount(user) ? undefined : user;
   } catch (error) {
     console.warn('IT optional auth failed:', error.message);
   }

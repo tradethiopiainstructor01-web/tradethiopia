@@ -28,6 +28,7 @@ const navItems = [
   { label: 'Notice Board', icon: FiMessageSquare, path: '/supervisor/notice-board' },
   { label: 'Revenue & Expense', icon: FiBarChart2, path: '/supervisor/revenue-expense' },
   { label: 'Reports', icon: FiBarChart2, path: '/supervisor/reports' },
+  { label: 'Report to COO', icon: FiBarChart2, path: '/department-report' },
   { label: 'Teams', icon: FiUsers, path: '/supervisor/teams' },
   { label: 'Archive', icon: FiArchive, path: '/supervisor/archive' },
   { label: 'Settings', icon: FiSettings, path: '/supervisor/settings' },
