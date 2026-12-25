@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const { attachListEvents } = require('../utils/listCache');
 
 const userSchema = new mongoose.Schema({
     points: {
@@ -28,7 +29,7 @@ const userSchema = new mongoose.Schema({
     },
     role: {
         type: String,
-        enum: ['admin', 'HR', 'Enisra', 'Enisra', 'sales', 'salesmanager', 'tradextv', 'customerservice', 'SocialmediaManager', 'socialmedia', 'Socialmedia', 'CustomerSuccessManager', 'TETV', 'IT', 'ITAdmin', 'ITManager', 'ITTeamLeader', 'ITLeader', 'ITStaff', 'ITOfficer', 'IT Team Leader', 'IT Staff', 'IT Manager', 'itadmin', 'itmanager', 'itteamleader', 'itleader', 'itstaff', 'itofficer', 'HR', 'supervisor', 'Instructor', 'EventManager', 'COO', 'CEO', 'TradeXTV', 'finance', 'reception', 'TessbinAdmin', 'tessbinadmin', 'Tessbin', 'tessbin', 'Tessbin Admin'],
+        enum: ['admin', 'HR', 'hr', 'Enisra', 'enisra', 'ENSRA', 'sales', 'salesmanager', 'tradextv', 'customerservice', 'SocialmediaManager', 'socialmedia', 'Socialmedia', 'CustomerSuccessManager', 'TETV', 'IT', 'ITAdmin', 'ITManager', 'ITTeamLeader', 'ITLeader', 'ITStaff', 'ITOfficer', 'IT Team Leader', 'IT Staff', 'IT Manager', 'itadmin', 'itmanager', 'itteamleader', 'itleader', 'itstaff', 'itofficer', 'supervisor', 'Instructor', 'EventManager', 'COO', 'coo', 'COO2', 'coo2', 'COO 2', 'coo_2', '2coo', 'CEO', 'ceo', 'TradeXTV', 'finance', 'reception', 'TessbinAdmin', 'tessbinadmin', 'Tessbin', 'tessbin', 'Tessbin Admin', 'employee'],
         default: 'sales',
         index: true, // Add index for faster queries
     },
@@ -72,6 +73,20 @@ const userSchema = new mongoose.Schema({
     salary: {
         type: Number,
         required: false,
+        default: 0,
+    },
+    salaryBankAccountNumber: {
+        type: String,
+        trim: true,
+        default: '',
+    },
+    tinNumber: {
+        type: String,
+        trim: true,
+        default: '',
+    },
+    transportAllowance: {
+        type: Number,
         default: 0,
     },
 
@@ -280,6 +295,10 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
     return await bcrypt.compare(enteredPassword, this.password);
 };
 
+// Change notifications drop the user from the auth middleware's short-lived cache.
+const listEvents = attachListEvents(userSchema);
+
 const User = mongoose.model('User', userSchema);
+User.listEvents = listEvents;
 
 module.exports = User;

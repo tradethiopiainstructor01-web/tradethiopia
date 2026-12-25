@@ -16,6 +16,7 @@ import {
   FiBarChart2,
   FiCheckCircle,
   FiChevronLeft,
+  FiClipboard,
   FiFileText,
   FiFolder,
   FiGrid,
@@ -276,6 +277,13 @@ export default function ITSidebar({
           icon={FiUser}
           isActive={activeSection === 'profile'}
           onClick={() => setActiveSection('profile')}
+          isCollapsed={isCollapsed}
+        />
+        <SidebarItem
+          label="Employee Requests"
+          icon={FiClipboard}
+          isActive={activeSection === 'employee-requests'}
+          onClick={() => setActiveSection('employee-requests')}
           isCollapsed={isCollapsed}
         />
       </VStack>

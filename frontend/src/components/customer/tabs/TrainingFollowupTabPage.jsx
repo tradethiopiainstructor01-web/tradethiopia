@@ -1,4 +1,6 @@
-import React from "react";
+import PageNumberButtons from "./PageNumberButtons";
+import React, { useEffect, useMemo, useRef, useState, memo } from "react";
+import { SPREADSHEET_ACCEPT } from "../../../utils/tesbinnCsv";
 import {
   Badge,
   Box,
@@ -10,6 +12,7 @@ import {
   HStack,
   Input,
   Select,
+  Spinner,
   Table,
   Tbody,
   Td,
@@ -65,7 +68,7 @@ const TrainingFollowupTabPage = ({
   trainingSortAsc,
   setTrainingSortAsc,
   trainingFollowupColumnsToRender,
-  filteredTrainingFollowups,
+  filteredTrainingFollowups = [],
   selectedTrainingFollowupCount,
   trainingBulkStartDate,
   trainingBulkEndDate,
@@ -86,15 +89,78 @@ const TrainingFollowupTabPage = ({
   isCustomerSuccessManager,
   isMobile,
   tableMinWidth = "900px",
+  handleExportTraining,
+  handleTrainingImport,
+  isImportingTraining = false,
+  isLoadingTraining = false,
+  trainingLoadError = "",
+  onRetryTraining,
   children, // for grouped cards
 }) => {
+  const importInputRef = useRef(null);
+  const [pageSize, setPageSize] = useState(15);
+  const [page, setPage] = useState(1);
+
+  // Reset page when any filter changes
+  useEffect(() => {
+    setPage(1);
+  }, [
+    trainingSearch,
+    trainingProgressFilter,
+    trainingScheduleFilter,
+    trainingMaterialFilter,
+    trainingCourseFilter,
+    trainingStartDateFilter,
+    trainingSortAsc,
+  ]);
+
+  const total = filteredTrainingFollowups.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const pagedItems = useMemo(
+    () => filteredTrainingFollowups.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredTrainingFollowups, safePage, pageSize]
+  );
+  const firstRecord = total ? (safePage - 1) * pageSize + 1 : 0;
+  const lastRecord = total ? Math.min(firstRecord + pagedItems.length - 1, total) : 0;
+
   return (
     <Card bg={cardBg} boxShadow="md" borderRadius="lg">
       <CardBody>
         <VStack spacing={4} align="stretch">
-          <Heading size="md" color={headerBg}>
-            Training Follow-Up
-          </Heading>
+          <Flex justify="space-between" align="center" gap={3} flexWrap="wrap">
+            <Heading size="md" color={headerBg}>
+              Training Follow-Up
+            </Heading>
+            <HStack spacing={2}>
+              {handleTrainingImport && (
+                <>
+                  <input
+                    ref={importInputRef}
+                    type="file"
+                    accept={SPREADSHEET_ACCEPT}
+                    style={{ display: "none" }}
+                    onChange={handleTrainingImport}
+                  />
+                  <Button
+                    size="sm"
+                    colorScheme="teal"
+                    variant="outline"
+                    isLoading={isImportingTraining}
+                    loadingText="Importing"
+                    onClick={() => importInputRef.current?.click()}
+                  >
+                    Import Excel
+                  </Button>
+                </>
+              )}
+              {handleExportTraining && (
+                <Button size="sm" colorScheme="teal" onClick={handleExportTraining}>
+                  Export Excel
+                </Button>
+              )}
+            </HStack>
+          </Flex>
 
           {/* Training search / filter / sort controls */}
           <Flex
@@ -189,7 +255,7 @@ const TrainingFollowupTabPage = ({
                 variant="outline"
                 onClick={() => setTrainingSortAsc((prev) => !prev)}
               >
-                Sort {trainingSortAsc ? "A-Z" : "Z-A"}
+                Sort: {trainingSortAsc ? "Latest to Old" : "Oldest to Latest"}
               </Button>
             </HStack>
           </Flex>
@@ -321,8 +387,8 @@ const TrainingFollowupTabPage = ({
                 </Tr>
               </Thead>
               <Tbody>
-                {filteredTrainingFollowups.length > 0 ? (
-                  filteredTrainingFollowups.map((item) => (
+                {pagedItems.length > 0 ? (
+                  pagedItems.map((item) => (
                     <Tr key={item._id} _hover={{ bg: rowHoverBg }}>
                       {trainingFollowupColumnsToRender.map((col) => (
                         <React.Fragment key={col.key}>{col.render(item)}</React.Fragment>
@@ -332,15 +398,80 @@ const TrainingFollowupTabPage = ({
                 ) : (
                   <Tr>
                     <Td colSpan={trainingFollowupColumnsToRender.length || 1} textAlign="center" py={10}>
-                      <Text color="gray.500">
-                        No training follow-up records found.
-                      </Text>
+                      {isLoadingTraining ? (
+                        <HStack justify="center" spacing={3} color="gray.500">
+                          <Spinner size="sm" />
+                          <Text>Loading training follow-ups…</Text>
+                        </HStack>
+                      ) : trainingLoadError ? (
+                        <VStack spacing={2}>
+                          <Text color="red.500">{trainingLoadError}</Text>
+                          {onRetryTraining && (
+                            <Button size="sm" colorScheme="red" variant="outline" onClick={onRetryTraining}>
+                              Retry
+                            </Button>
+                          )}
+                        </VStack>
+                      ) : (
+                        <Text color="gray.500">No training follow-up records found.</Text>
+                      )}
                     </Td>
                   </Tr>
                 )}
               </Tbody>
             </Table>
           </TableContainer>
+
+          {/* Pagination Controls */}
+          {total > 0 && (
+            <Flex
+              justify="space-between"
+              align="center"
+              pt={2}
+              gap={3}
+              flexWrap="wrap"
+            >
+              <HStack spacing={2}>
+                <Text fontSize="xs" color="gray.500">
+                  Showing {firstRecord}-{lastRecord} of {total} training follow-ups
+                </Text>
+                <Select
+                  size="xs"
+                  width="95px"
+                  borderRadius="md"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                >
+                  <option value={15}>15 / page</option>
+                  <option value={25}>25 / page</option>
+                  <option value={50}>50 / page</option>
+                  <option value={100}>100 / page</option>
+                </Select>
+              </HStack>
+              <HStack spacing={2}>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  isDisabled={safePage <= 1}
+                >
+                  Previous
+                </Button>
+                <PageNumberButtons page={safePage} totalPages={totalPages} onChange={setPage} />
+                <Button
+                  size="xs"
+                  colorScheme="teal"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  isDisabled={safePage >= totalPages}
+                >
+                  Next
+                </Button>
+              </HStack>
+            </Flex>
+          )}
 
           {children}
         </VStack>
@@ -349,4 +480,4 @@ const TrainingFollowupTabPage = ({
   );
 };
 
-export default TrainingFollowupTabPage;
+export default memo(TrainingFollowupTabPage);

@@ -231,8 +231,8 @@ export const fetchSalesDataForCommission = async (agentId, month, year, startDat
       return {
         customerId: sale._id,
         customerName: sale.customerName,
-        saleAmount: sale.coursePrice || 0,
-        commissionRate: 0.07, // 7% commission rate
+        saleAmount: sale.coursePrice || sale.packagePrice || 0,
+        commissionRate: 0.075, // 7.5% commission rate
         grossCommission: grossCommission,
         commissionTax: commissionTax,
         netCommission: netCommission,
@@ -259,4 +259,10 @@ export const fetchSalesDataForCommission = async (agentId, month, year, startDat
     // Re-throw the error so the calling function can handle it appropriately
     throw error;
   }
+};
+
+// Update employee basic salary & establish payroll
+export const updateEmployeeSalary = async (userId, data) => {
+  const response = await axiosInstance.put(`/users/${userId}`, data);
+  return response.data;
 };

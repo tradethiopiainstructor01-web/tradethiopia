@@ -30,6 +30,7 @@ import ProjectsSection from './components/ProjectsSection';
 import TeamScorecards from './components/TeamScorecards';
 import KPIView from './components/KPIView';
 import ReportsView from './components/ReportsView';
+import EmployeeRequestsPage from '../EmployeeRequestsPage';
 import ITProfilePanel from './components/ITProfilePanel';
 import NewTaskModal from './components/NewTaskModal';
 import ProjectFormModal from './components/ProjectFormModal';
@@ -55,6 +56,7 @@ const SECTION_TITLES = {
   kpis: 'Department KPIs',
   reports: 'Reports',
   profile: 'Profile',
+  'employee-requests': 'Employee Requests',
 };
 
 export default function ITDashboard() {
@@ -302,6 +304,8 @@ export default function ITDashboard() {
         );
       case 'profile':
         return <ITProfilePanel user={currentUser} persona={persona} tasks={visibleTasks} />;
+      case 'employee-requests':
+        return <EmployeeRequestsPage />;
       case 'dashboard':
       default:
         return (

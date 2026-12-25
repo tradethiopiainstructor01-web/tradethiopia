@@ -1,5 +1,6 @@
 import axiosInstance from '../../services/axiosInstance';
-import React, { useState, useEffect, useMemo } from "react";
+import { readTrainingImportRows, prepareTrainingImport, isSpreadsheetFile } from "../../utils/tesbinnCsv";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import axios from "axios";
 import Layout from "./Layout";
 import FollowupTabPage from "./tabs/FollowupTabPage";
@@ -7,9 +8,11 @@ import TrainingTabPage from "./tabs/TrainingTabPage";
 import TrainingFollowupTabPage from "./tabs/TrainingFollowupTabPage";
 import TrainingFollowupGrouped from "./tabs/TrainingFollowupGrouped";
 import TesbinnTabPage from "./tabs/TesbinnTabPage";
+import { startVisibleRefresh } from "../../utils/visibleRefresh";
 import EnsraTabPage from "./tabs/EnsraTabPage";
 import ConsultancyTabPage from "./tabs/ConsultancyTabPage";
 import TradexTvTabPage from "./tabs/TradexTvTabPage";
+import SalesFollowupsTabPage from "./tabs/SalesFollowupsTabPage";
 import {
   Box,
   Table,
@@ -74,10 +77,10 @@ import {
   Portal,
   Avatar,
 } from "@chakra-ui/react";
-import { 
-  ArrowBackIcon, 
-  EditIcon, 
-  DeleteIcon, 
+import {
+  ArrowBackIcon,
+  EditIcon,
+  DeleteIcon,
   DownloadIcon,
   SearchIcon,
   RepeatIcon,
@@ -108,6 +111,7 @@ import {
   FiTv,
   FiCheckCircle,
   FiPlay,
+  FiDollarSign,
 } from "react-icons/fi";
 import EditCustomerInfo from "./EditCustomerInfo";
 import {
@@ -124,6 +128,21 @@ import {
 const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const [data, setData] = useState([]);
   const [completedSales, setCompletedSales] = useState([]);
+  const [salesCustomers, setSalesCustomers] = useState([]);
+  const [salesPagination, setSalesPagination] = useState({
+    page: 1,
+    limit: 15,
+    total: 0,
+    totalPages: 1,
+    hasPrevious: false,
+    hasNext: false,
+  });
+  const [loadingSales, setLoadingSales] = useState(false);
+  const [salesError, setSalesError] = useState("");
+  const salesRequestId = useRef(0);
+  const [activeFollowupTab, setActiveFollowupTab] = useState(0);
+  const completedSalesLoadedRef = useRef(false);
+  const ensraFollowupsLoadedRef = useRef(false);
   const [loadingTraining, setLoadingTraining] = useState(false);
   const [trainingError, setTrainingError] = useState("");
   const [trainingFollowups, setTrainingFollowups] = useState([]);
@@ -158,11 +177,11 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const [isApplyingTrainingDates, setIsApplyingTrainingDates] = useState(false);
   const [isTesbinnBulkModalOpen, setIsTesbinnBulkModalOpen] = useState(false);
   const [isCsvImportingTesbinn, setIsCsvImportingTesbinn] = useState(false);
+  const [isImportingTraining, setIsImportingTraining] = useState(false);
+  const [trainingLoadState, setTrainingLoadState] = useState({ loading: false, error: "" });
   const [assignableAgents, setAssignableAgents] = useState([]);
-  const [trainingAgentOptions, setTrainingAgentOptions] = useState([]);
   const [selectedAgentForAssignment, setSelectedAgentForAssignment] = useState("");
   const [assignableInstructors, setAssignableInstructors] = useState([]);
-  const [trainingInstructorOptions, setTrainingInstructorOptions] = useState([]);
   const [selectedInstructorForAssignment, setSelectedInstructorForAssignment] = useState("");
   const [ensraSearch, setEnsraSearch] = useState("");
   const [ensraTypeFilter, setEnsraTypeFilter] = useState("all");
@@ -201,6 +220,8 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     industry: "",
     packageScope: "Local",
     packageType: "",
+    followUpDate: "",
+    status: "Pending",
     products: "",
     notes: "",
   });
@@ -240,6 +261,30 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     const type = resolveFollowupType(customer);
     if (!type) return "N/A";
     return type.charAt(0).toUpperCase() + type.slice(1);
+  };
+
+  const shouldShowFollowupInCurrentList = (followup = {}) => {
+    const query = searchQuery.toLowerCase().trim();
+    const matchesSearch =
+      !query ||
+      (followup.clientName || "").toLowerCase().includes(query) ||
+      (followup.companyName || "").toLowerCase().includes(query);
+    const matchesType =
+      followupTypeFilter === "all" ||
+      resolveFollowupType(followup) === followupTypeFilter;
+
+    return matchesSearch && matchesType;
+  };
+
+  const prependFollowupToLists = (followup = {}) => {
+    const normalized = {
+      ...followup,
+      packageScope: resolvePackageScope(followup),
+    };
+    setData((prev) => [normalized, ...(Array.isArray(prev) ? prev : [])]);
+    if (shouldShowFollowupInCurrentList(normalized)) {
+      setFilteredData((prev) => [normalized, ...(Array.isArray(prev) ? prev : [])]);
+    }
   };
 
   const updateFollowupPackageScope = (id, scope) => {
@@ -427,8 +472,8 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     () =>
       normalizeRoleValue(
         localStorage.getItem("userRole") ||
-          localStorage.getItem("userRoleRaw") ||
-          ""
+        localStorage.getItem("userRoleRaw") ||
+        ""
       ),
     []
   );
@@ -482,12 +527,12 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     () => assignmentFilteredData.filter((item) => resolvePackageScope(item) === "International"),
     [assignmentFilteredData]
   );
- const toast = useToast();
-  
+  const toast = useToast();
+
   // Responsive breakpoints
   const [isLargerThan768] = useMediaQuery("(min-width: 768px)");
   const [isLargerThan1024] = useMediaQuery("(min-width: 1024px)");
-  
+
   // Color mode values for consistent theming
   const cardBg = useColorModeValue("white", "gray.700");
   const headerBg = useColorModeValue("blue.500", "blue.600");
@@ -497,14 +542,16 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const rowHoverBg = useColorModeValue("gray.50", "gray.700");
 
   const [isMobile] = useMediaQuery("(max-width: 768px)");
-  const { 
-    isOpen: isEditOpen, 
-    onOpen: onEditOpen, 
-    onClose: onEditClose 
+  const {
+    isOpen: isEditOpen,
+    onOpen: onEditOpen,
+    onClose: onEditClose
   } = useDisclosure();
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const response = await axiosInstance.get(`/followups`);
       if (Array.isArray(response.data)) {
@@ -519,17 +566,23 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
         setFilteredData([]);
         setError("Invalid data format received from server");
       }
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     } catch (err) {
       console.error("API Error:", err);
-      setData([]);
-      setFilteredData([]);
-      setError("Failed to fetch data: " + (err.response?.data?.message || err.message));
-      setLoading(false);
+      if (!silent) {
+        setData([]);
+        setFilteredData([]);
+        setError("Failed to fetch data: " + (err.response?.data?.message || err.message));
+      }
+      if (!silent) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
 
-  const fetchCompletedSales = async () => {
+  const fetchCompletedSales = useCallback(async () => {
     setLoadingTraining(true);
     setTrainingError("");
     try {
@@ -539,14 +592,15 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
         setLoadingTraining(false);
         return;
       }
-      
+
       // First try to get completed sales from SalesCustomer collection
       let completedSalesData = [];
       let hasSalesCustomerData = false;
-      
+
       try {
         const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/sales-customers`, {
-          params: { 
+          params: {
+            fields: "summary",
             followupStatus: "Completed"
           },
           headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -555,26 +609,31 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
         if (Array.isArray(response.data) && response.data.length > 0) {
           completedSalesData = response.data;
           hasSalesCustomerData = true;
+        } else if (response.data?.data && Array.isArray(response.data.data) && response.data.data.length > 0) {
+          completedSalesData = response.data.data;
+          hasSalesCustomerData = true;
         }
-      } catch (err) {
-        console.warn("Failed to fetch from sales-customers, trying followups:", err);
+      } catch (salesErr) {
+        console.warn("Could not fetch from SalesCustomer collection:", salesErr);
       }
-      
-      // If no data from SalesCustomer, try Followup collection
+
+      // If SalesCustomer didn't work or had no completed sales, try StudentRegistration
       if (!hasSalesCustomerData) {
         try {
-          const response = await axiosInstance.get(`/followups`, {
+          const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/student-registrations`, {
+            params: {
+              paymentStatus: "Completed"
+            },
             headers: token ? { Authorization: `Bearer ${token}` } : {},
           });
-          
-          if (Array.isArray(response.data)) {
-            // Filter for completed status in Followup collection
-            completedSalesData = response.data.filter(item => 
-              (item.followupStatus || "").toLowerCase() === "completed"
-            );
+
+          if (Array.isArray(response.data) && response.data.length > 0) {
+            completedSalesData = response.data;
+          } else if (response.data?.data && Array.isArray(response.data.data) && response.data.data.length > 0) {
+            completedSalesData = response.data.data;
           }
         } catch (err) {
-          console.warn("Failed to fetch from followups:", err);
+          console.warn("Failed to fetch from student-registrations:", err);
         }
       }
 
@@ -582,9 +641,9 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
         const completed = completedSalesData
           .map((item) => {
             // The backend should now include agentName and agentUsername in the response
-            const agentName = item.agentName || 
-                            item.agentUsername || 
-                            (item.agentId ? String(item.agentId) : "Unknown Agent");
+            const agentName = item.agentName ||
+              item.agentUsername ||
+              (item.agentId ? String(item.agentId) : "Unknown Agent");
 
             return {
               id: item._id || item.id,
@@ -623,7 +682,62 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     } finally {
       setLoadingTraining(false);
     }
-  };
+  }, [toast]);
+
+  const fetchSalesCustomers = useCallback(async ({
+    page = 1,
+    limit = 15,
+    search = "",
+    followupStatus = "",
+    packageScope = "",
+    dateFrom = "",
+    dateTo = "",
+  } = {}) => {
+    const requestId = ++salesRequestId.current;
+    setLoadingSales(true);
+    setSalesError("");
+    try {
+      const token = localStorage.getItem("userToken");
+      if (!token) {
+        setSalesCustomers([]);
+        setSalesError("Unauthorized: please sign in to view sales follow-ups.");
+        return;
+      }
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/sales-customers`, {
+        params: {
+          fields: "summary",
+          page,
+          limit,
+          ...(search.trim() ? { search: search.trim() } : {}),
+          ...(followupStatus ? { followupStatus } : {}),
+          ...(packageScope ? { packageScope } : {}),
+          ...(dateFrom ? { dateFrom } : {}),
+          ...(dateTo ? { dateTo } : {}),
+        },
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (requestId !== salesRequestId.current) return;
+
+      const rows = Array.isArray(response.data) ? response.data : response.data?.data;
+      const pagination = response.data?.pagination;
+      setSalesCustomers(Array.isArray(rows) ? rows.slice(0, limit) : []);
+      setSalesPagination(pagination || {
+        page,
+        limit,
+        total: Array.isArray(rows) ? rows.length : 0,
+        totalPages: 1,
+        hasPrevious: false,
+        hasNext: false,
+      });
+    } catch (err) {
+      if (requestId !== salesRequestId.current) return;
+      console.error("Failed to load sales customer follow-ups", err);
+      setSalesCustomers([]);
+      setSalesError(err.response?.data?.message || "Failed to load sales customer follow-ups.");
+    } finally {
+      if (requestId === salesRequestId.current) setLoadingSales(false);
+    }
+  }, []);
 
   const resetPendingForm = () => {
     setPendingForm({
@@ -636,6 +750,8 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       industry: "",
       packageScope: "Local",
       packageType: "",
+      followUpDate: "",
+      status: "Pending",
       products: "",
       notes: "",
     });
@@ -651,6 +767,8 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     setIsSavingPending(true);
     const isBuyer = pendingForm.type === "buyer";
     const endpoint = `${import.meta.env.VITE_API_URL}/api/${isBuyer ? "buyers" : "sellers"}`;
+    const defaultDeadline = new Date();
+    defaultDeadline.setDate(defaultDeadline.getDate() + 7);
     const payload = {
       companyName: pendingForm.companyName,
       contactPerson: pendingForm.contactPerson,
@@ -664,19 +782,45 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       ...(isBuyer ? { requirements: pendingForm.notes } : { certifications: pendingForm.notes }),
       agentId: currentUserId,
     };
+    const followupPayload = {
+      clientName: pendingForm.contactPerson,
+      companyName: pendingForm.companyName,
+      customerType: pendingForm.type,
+      phoneNumber: pendingForm.phoneNumber,
+      email: pendingForm.email,
+      packageType: pendingForm.packageType || `${pendingForm.packageScope} B2B`,
+      country: pendingForm.country,
+      packageScope: pendingForm.packageScope,
+      serviceProvided: "Pending follow-up",
+      serviceNotProvided: pendingForm.notes || pendingForm.products || "Pending service review",
+      createdBy: currentUserId || currentUserEmail || currentUserName || "Customer Service",
+      deadline: pendingForm.followUpDate || defaultDeadline.toISOString(),
+      followupStatus: pendingForm.status || "Pending",
+      notes: pendingForm.notes ? [{ text: pendingForm.notes }] : [],
+      agentId: currentUserId || null,
+    };
 
     try {
-      await axios.post(endpoint, payload);
+      const followupResponse = await axiosInstance.post("/followups", followupPayload);
+      prependFollowupToLists(followupResponse.data);
       toast({
-        title: "Pending B2B added",
-        description: "Customer added to pending list. Refreshing table...",
+        title: "Follow-up added",
+        description: "The customer follow-up was created successfully.",
         status: "success",
         duration: 4000,
         isClosable: true,
       });
       resetPendingForm();
       setIsAddPendingOpen(false);
-      await fetchData();
+      setIsSavingPending(false);
+
+      axios.post(endpoint, payload).catch((b2bErr) => {
+        console.warn("Follow-up created, but B2B pending sync failed", b2bErr);
+      });
+
+      fetchData({ silent: true }).catch((refreshErr) => {
+        console.warn("Follow-up created, but refresh failed", refreshErr);
+      });
     } catch (err) {
       console.error("Failed to add pending B2B customer", err);
       toast({
@@ -686,7 +830,6 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
         duration: 5000,
         isClosable: true,
       });
-    } finally {
       setIsSavingPending(false);
     }
   };
@@ -699,7 +842,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
         (item) =>
           item.clientName && item.companyName &&
           (item.clientName.toLowerCase().includes(query) ||
-          item.companyName.toLowerCase().includes(query))
+            item.companyName.toLowerCase().includes(query))
       );
       setFilteredData(filtered);
     }
@@ -724,7 +867,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     scheduleShift: "",
     endDate: "",
     endTime: "",
-    materialStatus: "",
+    materialStatus: "Not Delivered",
     progress: "",
     idInfo: "",
     packageStatus: "",
@@ -779,320 +922,333 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const handleEnsraSubmit = async (e) => {
     e.preventDefault();
     try {
-    await createEnsraFollowup({
-      ...ensraForm,
-      type: ensraForm.type === "individual" ? "jobSeeker" : ensraForm.type, // legacy safety
-    });
+      await createEnsraFollowup({
+        ...ensraForm,
+        type: ensraForm.type === "individual" ? "jobSeeker" : ensraForm.type, // legacy safety
+      });
 
-    toast({
-      title: "ENSRA customer added",
-      description: "ENSRA follow-up record has been created.",
-      status: "success",
-      duration: 4000,
-      isClosable: true,
-    });
+      toast({
+        title: "ENSRA customer added",
+        description: "ENSRA follow-up record has been created.",
+        status: "success",
+        duration: 4000,
+        isClosable: true,
+      });
 
-    setEnsraForm({
-      type: "company",
-      packageType: "",
-      companyName: "",
-      positionsOffered: "",
-      salaryRange: "",
-      jobRequirements: "",
-      jobSeekerName: "",
-      jobSeekerSkills: "",
-      jobSeekerExperience: "",
-      jobSeekerEducation: "",
-      jobSeekerExpectedSalary: "",
-    });
+      setEnsraForm({
+        type: "company",
+        packageType: "",
+        companyName: "",
+        positionsOffered: "",
+        salaryRange: "",
+        jobRequirements: "",
+        jobSeekerName: "",
+        jobSeekerSkills: "",
+        jobSeekerExperience: "",
+        jobSeekerEducation: "",
+        jobSeekerExpectedSalary: "",
+      });
 
-    setShowEnsraFormCard(false);
-    await loadEnsraFollowups();
-  } catch (err) {
-    console.error("Failed to save ENSRA follow-up", err);
-    toast({
-      title: "Error",
-      description: err.response?.data?.message || err.message,
-      status: "error",
-      duration: 4000,
-      isClosable: true,
-    });
-  }
-};
+      setShowEnsraFormCard(false);
+      await loadEnsraFollowups();
+    } catch (err) {
+      console.error("Failed to save ENSRA follow-up", err);
+      toast({
+        title: "Error",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+    }
+  };
 
-const mergeDateTimeToIso = (dateValue, timeValue) => {
-  if (!dateValue) return null;
-  const timePart = timeValue || "00:00";
-  const combined = `${dateValue}T${timePart}`;
-  const parsed = Date.parse(combined);
-  return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
-};
+  const mergeDateTimeToIso = (dateValue, timeValue) => {
+    if (!dateValue) return null;
+    const timePart = timeValue || "00:00";
+    const combined = `${dateValue}T${timePart}`;
+    const parsed = Date.parse(combined);
+    return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+  };
 
-const handleTrainingSubmit = async (e) => {
-  e.preventDefault();
-  try {
-    await createTrainingFollowup(trainingForm);
+  const handleTrainingSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await createTrainingFollowup(trainingForm);
 
-    // Show success toast
-    toast({
-      title: "Training data captured",
-      description: "Training registration data has been recorded.",
-      status: "success",
-      duration: 4000,
-      isClosable: true,
-    });
+      // Show success toast
+      toast({
+        title: "Training data captured",
+        description: "Training registration data has been recorded.",
+        status: "success",
+        duration: 4000,
+        isClosable: true,
+      });
 
-    // Reset form
-    setTrainingForm({
-      trainingType: "",
-      batch: "",
-      startDate: "",
-      startTime: "",
-      endDate: "",
-      endTime: "",
-      duration: "",
-      paymentOption: "full",
-      paymentAmount: 0,
-      totalAmount: 0,
-      specialRequirements: "",
-      previousTraining: "",
-      agentName: "",
-      customerName: "",
-      email: "",
-      phoneNumber: "",
-      fieldOfWork: "",
-      scheduleShift: "",
-      materialStatus: "",
-      progress: "",
-      idInfo: "",
-      packageStatus: "",
-    });
+      // Reset form
+      setTrainingForm({
+        trainingType: "",
+        batch: "",
+        startDate: "",
+        startTime: "",
+        endDate: "",
+        endTime: "",
+        duration: "",
+        paymentOption: "full",
+        paymentAmount: 0,
+        totalAmount: 0,
+        specialRequirements: "",
+        previousTraining: "",
+        agentName: "",
+        customerName: "",
+        email: "",
+        phoneNumber: "",
+        fieldOfWork: "",
+        scheduleShift: "",
+        materialStatus: "Not Delivered",
+        progress: "",
+        idInfo: "",
+        packageStatus: "",
+      });
 
-    // Refresh the training follow-ups list
-    await loadTrainingFollowups();
-  } catch (err) {
-    console.error("Failed to save training follow-up", err);
-    toast({
-      title: "Error",
-      description: err.response?.data?.message || err.message,
-      status: "error",
-      duration: 4000,
-      isClosable: true,
-    });
-  }
-};
+      // Refresh the training follow-ups list
+      await loadTrainingFollowups();
+    } catch (err) {
+      console.error("Failed to save training follow-up", err);
+      toast({
+        title: "Error",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+    }
+  };
   const handleInlineTrainingChange = async (id, field, value) => {
-  // optimistic update
-  setTrainingFollowups((prev) =>
-    prev.map((item) =>
-      item._id === id
-        ? { ...item, [field]: value }
-        : item
-    )
-  );
-
-  try {
-    await updateTrainingFollowup(id, { [field]: value });
-  } catch (err) {
-    console.error("Failed to update training follow-up", err);
-    toast({
-      title: "Error updating training",
-      description: err.response?.data?.message || err.message,
-      status: "error",
-      duration: 4000,
-      isClosable: true,
-    });
-    loadTrainingFollowups();
-  }
-};
-
-const loadTrainingFollowups = async () => {
-  try {
-    const result = await fetchTrainingFollowups();
-    setTrainingFollowups(Array.isArray(result) ? result : []);
-  } catch (err) {
-    console.error("Failed to load training follow-ups", err);
-    setTrainingFollowups([]);
-  }
-};
-
-const handleApplyTrainingDates = async () => {
-  if (selectedTrainingFollowupIds.length === 0) {
-    toast({
-      title: "No trainings selected",
-      description: "Select at least one training to update dates.",
-      status: "warning",
-      duration: 3000,
-      isClosable: true,
-    });
-    return false;
-  }
-  if (!trainingBulkStartDate && !trainingBulkEndDate) {
-    toast({
-      title: "Missing dates",
-      description: "Provide at least a start or end date to apply.",
-      status: "warning",
-      duration: 3000,
-      isClosable: true,
-    });
-    return false;
-  }
-
-  const payload = {};
-  if (trainingBulkStartDate) {
-    const startIso = mergeDateTimeToIso(trainingBulkStartDate, trainingBulkStartTime);
-    if (startIso) payload.startDate = startIso;
-  }
-  if (trainingBulkEndDate) {
-    const endIso = mergeDateTimeToIso(trainingBulkEndDate, trainingBulkEndTime);
-    if (endIso) payload.endDate = endIso;
-  }
-  if (trainingBulkStartTime) {
-    payload.startTime = trainingBulkStartTime;
-  }
-  if (trainingBulkEndTime) {
-    payload.endTime = trainingBulkEndTime;
-  }
-
-  setIsApplyingTrainingDates(true);
-  try {
-    await Promise.all(
-      selectedTrainingFollowupIds.map((id) => updateTrainingFollowup(id, payload))
+    // optimistic update
+    setTrainingFollowups((prev) =>
+      prev.map((item) =>
+        item._id === id
+          ? { ...item, [field]: value }
+          : item
+      )
     );
-    toast({
-      title: "Training dates saved",
-      description: `Updated ${selectedTrainingFollowupIds.length} record(s).`,
-      status: "success",
-      duration: 4000,
-      isClosable: true,
-    });
-    await loadTrainingFollowups();
-    resetTrainingSelection();
-    setTrainingBulkStartDate("");
-    setTrainingBulkEndDate("");
-    setTrainingBulkStartTime("");
-    setTrainingBulkEndTime("");
-    return true;
-  } catch (err) {
-    console.error("Failed to apply training dates", err);
-    toast({
-      title: "Failed to update training dates",
-      description: err.response?.data?.message || err.message,
-      status: "error",
-      duration: 4000,
-      isClosable: true,
-    });
-    return false;
-  } finally {
-    setIsApplyingTrainingDates(false);
-  }
-};
 
-const handleBulkUpdate = async () => {
-  if (selectedTrainingFollowupIds.length === 0) {
-    toast({
-      title: "No trainings selected",
-      description: "Select at least one training to update.",
-      status: "warning",
-      duration: 3000,
-      isClosable: true,
-    });
-    return false;
-  }
+    try {
+      await updateTrainingFollowup(id, { [field]: value });
+    } catch (err) {
+      console.error("Failed to update training follow-up", err);
+      toast({
+        title: "Error updating training",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+      loadTrainingFollowups();
+    }
+  };
 
-  const payload = {};
-  if (trainingBulkStartDate) {
-    const startIso = mergeDateTimeToIso(trainingBulkStartDate, trainingBulkStartTime);
-    if (startIso) payload.startDate = startIso;
-  }
-  if (trainingBulkEndDate) {
-    const endIso = mergeDateTimeToIso(trainingBulkEndDate, trainingBulkEndTime);
-    if (endIso) payload.endDate = endIso;
-  }
-  if (trainingBulkStartTime) {
-    payload.startTime = trainingBulkStartTime;
-  }
-  if (trainingBulkEndTime) {
-    payload.endTime = trainingBulkEndTime;
-  }
+  const loadTrainingFollowups = useCallback(async ({ background = false } = {}) => {
+    if (!background) setTrainingLoadState((prev) => ({ ...prev, loading: true }));
+    try {
+      const result = await fetchTrainingFollowups();
+      setTrainingFollowups(Array.isArray(result) ? result : []);
+      setTrainingLoadState({ loading: false, error: "" });
+    } catch (err) {
+      console.error("Failed to load training follow-ups", err);
+      // Keep rows already on screen; a failed background refresh is retried on the next tick.
+      if (!background) {
+        setTrainingLoadState({
+          loading: false,
+          error: err.response?.data?.message || err.message || "Could not load training follow-ups.",
+        });
+      }
+    }
+  }, []);
 
-  if (selectedAgentForAssignment) {
-    const matchedAgent = trainingAgentOptions.find(
-      (option) => option.value === selectedAgentForAssignment
-    );
-    payload.agentName =
-      matchedAgent?.label || selectedAgentForAssignment || "Customer Success Agent";
-  }
-  if (selectedInstructorForAssignment) {
-    const matchedInstructor = trainingInstructorOptions.find(
-      (option) => option.value === selectedInstructorForAssignment
-    );
-    payload.assignedInstructor =
-      matchedInstructor?.label || selectedInstructorForAssignment || "Instructor";
-  }
+  useEffect(() => {
+    if (activeFollowupTab !== 4 && activeFollowupTab !== 5) return;
+    return startVisibleRefresh(() => loadTrainingFollowups({ background: true }));
+  }, [activeFollowupTab, loadTrainingFollowups]);
 
-  if (Object.keys(payload).length === 0) {
-    toast({
-      title: "No updates specified",
-      description: "Provide dates, times, or assignments before saving.",
-      status: "info",
-      duration: 3000,
-      isClosable: true,
-    });
-    return false;
-  }
+  const handleApplyTrainingDates = async () => {
+    if (selectedTrainingFollowupIds.length === 0) {
+      toast({
+        title: "No trainings selected",
+        description: "Select at least one training to update dates.",
+        status: "warning",
+        duration: 3000,
+        isClosable: true,
+      });
+      return false;
+    }
+    if (!trainingBulkStartDate && !trainingBulkEndDate) {
+      toast({
+        title: "Missing dates",
+        description: "Provide at least a start or end date to apply.",
+        status: "warning",
+        duration: 3000,
+        isClosable: true,
+      });
+      return false;
+    }
 
-  setIsApplyingTrainingDates(true);
-  try {
-    await Promise.all(
-      selectedTrainingFollowupIds.map((id) => updateTrainingFollowup(id, payload))
-    );
-    toast({
-      title: "Bulk update applied",
-      description: `Updated ${selectedTrainingFollowupIds.length} training(s).`,
-      status: "success",
-      duration: 4000,
-      isClosable: true,
-    });
-    await loadTrainingFollowups();
-    resetTrainingSelection();
-    setTrainingBulkStartDate("");
-    setTrainingBulkEndDate("");
-    setTrainingBulkStartTime("");
-    setTrainingBulkEndTime("");
-    setSelectedAgentForAssignment("");
-    setSelectedInstructorForAssignment("");
-    return true;
-  } catch (err) {
-    console.error("Failed to apply bulk updates", err);
-    toast({
-      title: "Failed to apply updates",
-      description: err.response?.data?.message || err.message,
-      status: "error",
-      duration: 4000,
-      isClosable: true,
-    });
-    return false;
-  } finally {
-    setIsApplyingTrainingDates(false);
-  }
-};
+    const payload = {};
+    if (trainingBulkStartDate) {
+      const startIso = mergeDateTimeToIso(trainingBulkStartDate, trainingBulkStartTime);
+      if (startIso) payload.startDate = startIso;
+    }
+    if (trainingBulkEndDate) {
+      const endIso = mergeDateTimeToIso(trainingBulkEndDate, trainingBulkEndTime);
+      if (endIso) payload.endDate = endIso;
+    }
+    if (trainingBulkStartTime) {
+      payload.startTime = trainingBulkStartTime;
+    }
+    if (trainingBulkEndTime) {
+      payload.endTime = trainingBulkEndTime;
+    }
 
-const loadEnsraFollowups = async () => {
-  try {
-    const result = await fetchEnsraFollowups();
-    const normalized = Array.isArray(result)
-      ? result.map((item) => ({
+    setIsApplyingTrainingDates(true);
+    try {
+      await Promise.all(
+        selectedTrainingFollowupIds.map((id) => updateTrainingFollowup(id, payload))
+      );
+      toast({
+        title: "Training dates saved",
+        description: `Updated ${selectedTrainingFollowupIds.length} record(s).`,
+        status: "success",
+        duration: 4000,
+        isClosable: true,
+      });
+      await loadTrainingFollowups();
+      resetTrainingSelection();
+      setTrainingBulkStartDate("");
+      setTrainingBulkEndDate("");
+      setTrainingBulkStartTime("");
+      setTrainingBulkEndTime("");
+      return true;
+    } catch (err) {
+      console.error("Failed to apply training dates", err);
+      toast({
+        title: "Failed to update training dates",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+      return false;
+    } finally {
+      setIsApplyingTrainingDates(false);
+    }
+  };
+
+  const handleBulkUpdate = async () => {
+    if (selectedTrainingFollowupIds.length === 0) {
+      toast({
+        title: "No trainings selected",
+        description: "Select at least one training to update.",
+        status: "warning",
+        duration: 3000,
+        isClosable: true,
+      });
+      return false;
+    }
+
+    const payload = {};
+    if (trainingBulkStartDate) {
+      const startIso = mergeDateTimeToIso(trainingBulkStartDate, trainingBulkStartTime);
+      if (startIso) payload.startDate = startIso;
+    }
+    if (trainingBulkEndDate) {
+      const endIso = mergeDateTimeToIso(trainingBulkEndDate, trainingBulkEndTime);
+      if (endIso) payload.endDate = endIso;
+    }
+    if (trainingBulkStartTime) {
+      payload.startTime = trainingBulkStartTime;
+    }
+    if (trainingBulkEndTime) {
+      payload.endTime = trainingBulkEndTime;
+    }
+
+    if (selectedAgentForAssignment) {
+      const matchedAgent = trainingAgentOptions.find(
+        (option) => option.value === selectedAgentForAssignment
+      );
+      payload.agentName =
+        matchedAgent?.label || selectedAgentForAssignment || "Customer Success Agent";
+    }
+    if (selectedInstructorForAssignment) {
+      const matchedInstructor = trainingInstructorOptions.find(
+        (option) => option.value === selectedInstructorForAssignment
+      );
+      payload.assignedInstructor =
+        matchedInstructor?.label || selectedInstructorForAssignment || "Instructor";
+    }
+
+    if (Object.keys(payload).length === 0) {
+      toast({
+        title: "No updates specified",
+        description: "Provide dates, times, or assignments before saving.",
+        status: "info",
+        duration: 3000,
+        isClosable: true,
+      });
+      return false;
+    }
+
+    setIsApplyingTrainingDates(true);
+    try {
+      await Promise.all(
+        selectedTrainingFollowupIds.map((id) => updateTrainingFollowup(id, payload))
+      );
+      toast({
+        title: "Bulk update applied",
+        description: `Updated ${selectedTrainingFollowupIds.length} training(s).`,
+        status: "success",
+        duration: 4000,
+        isClosable: true,
+      });
+      await loadTrainingFollowups();
+      resetTrainingSelection();
+      setTrainingBulkStartDate("");
+      setTrainingBulkEndDate("");
+      setTrainingBulkStartTime("");
+      setTrainingBulkEndTime("");
+      setSelectedAgentForAssignment("");
+      setSelectedInstructorForAssignment("");
+      return true;
+    } catch (err) {
+      console.error("Failed to apply bulk updates", err);
+      toast({
+        title: "Failed to apply updates",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+      return false;
+    } finally {
+      setIsApplyingTrainingDates(false);
+    }
+  };
+
+  const loadEnsraFollowups = useCallback(async () => {
+    try {
+      const result = await fetchEnsraFollowups();
+      const normalized = Array.isArray(result)
+        ? result.map((item) => ({
           ...item,
           type: item.type === "individual" ? "jobSeeker" : item.type,
         }))
-      : [];
-    setEnsraFollowups(normalized);
-  } catch (err) {
-    console.error("Failed to load ENSRA follow-ups", err);
-    setEnsraFollowups([]);
-  }
-};
+        : [];
+      setEnsraFollowups(normalized);
+    } catch (err) {
+      console.error("Failed to load ENSRA follow-ups", err);
+      setEnsraFollowups([]);
+    }
+  }, []);
 
   useEffect(() => {
     const fetchPackagesList = async () => {
@@ -1162,7 +1318,7 @@ const loadEnsraFollowups = async () => {
     };
   }, [isCustomerSuccessManager]);
 
-  useEffect(() => {
+  const trainingAgentOptions = useMemo(() => {
     const primaryOptions = assignableAgents.map((agent) => {
       const label =
         agent.fullName?.trim() ||
@@ -1184,10 +1340,10 @@ const loadEnsraFollowups = async () => {
       )
     ).map((name) => ({ value: name, label: name }));
 
-    setTrainingAgentOptions([...primaryOptions, ...fallbackNames]);
+    return [...primaryOptions, ...fallbackNames];
   }, [assignableAgents, trainingFollowups]);
 
-  useEffect(() => {
+  const trainingInstructorOptions = useMemo(() => {
     const primaryOptions = assignableInstructors.map((instructor) => {
       const label =
         instructor.fullName?.trim() ||
@@ -1209,126 +1365,126 @@ const loadEnsraFollowups = async () => {
       )
     ).map((name) => ({ value: name, label: name }));
 
-    setTrainingInstructorOptions([...primaryOptions, ...fallbackNames]);
+    return [...primaryOptions, ...fallbackNames];
   }, [assignableInstructors, trainingFollowups]);
 
-const handleDeleteTrainingFollowup = async (id) => {
-  if (!window.confirm("Delete this training follow-up?")) return;
-  try {
-    await deleteTrainingFollowup(id);
-    toast({
-      title: "Training follow-up deleted",
-      status: "success",
-      duration: 3000,
-      isClosable: true,
-    });
-    await loadTrainingFollowups();
-  } catch (err) {
-    console.error("Failed to delete training follow-up", err);
-    toast({
-      title: "Error deleting training follow-up",
-      description: err.response?.data?.message || err.message,
-      status: "error",
-      duration: 4000,
-      isClosable: true,
-    });
-  }
-};
+  const handleDeleteTrainingFollowup = async (id) => {
+    if (!window.confirm("Delete this training follow-up?")) return;
+    try {
+      await deleteTrainingFollowup(id);
+      toast({
+        title: "Training follow-up deleted",
+        status: "success",
+        duration: 3000,
+        isClosable: true,
+      });
+      await loadTrainingFollowups();
+    } catch (err) {
+      console.error("Failed to delete training follow-up", err);
+      toast({
+        title: "Error deleting training follow-up",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+    }
+  };
 
-const handleDeleteEnsraFollowup = async (id) => {
-  if (!window.confirm("Delete this ENSRA follow-up?")) return;
-  try {
-    await deleteEnsraFollowup(id);
-    toast({
-      title: "ENSRA follow-up deleted",
-      status: "success",
-      duration: 3000,
-      isClosable: true,
-    });
-    await loadEnsraFollowups();
-  } catch (err) {
-    console.error("Failed to delete ENSRA follow-up", err);
-    toast({
-      title: "Error deleting ENSRA follow-up",
-      description: err.response?.data?.message || err.message,
-      status: "error",
-      duration: 4000,
-      isClosable: true,
-    });
-  }
-};
+  const handleDeleteEnsraFollowup = async (id) => {
+    if (!window.confirm("Delete this ENSRA follow-up?")) return;
+    try {
+      await deleteEnsraFollowup(id);
+      toast({
+        title: "ENSRA follow-up deleted",
+        status: "success",
+        duration: 3000,
+        isClosable: true,
+      });
+      await loadEnsraFollowups();
+    } catch (err) {
+      console.error("Failed to delete ENSRA follow-up", err);
+      toast({
+        title: "Error deleting ENSRA follow-up",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+    }
+  };
 
-const openTrainingEdit = (item) => {
-  setTrainingEditData({ ...item });
-  setIsTrainingEditOpen(true);
-};
+  const openTrainingEdit = (item) => {
+    setTrainingEditData({ ...item });
+    setIsTrainingEditOpen(true);
+  };
 
-const handleTrainingEditChange = (field, value) => {
-  setTrainingEditData((prev) => ({ ...prev, [field]: value }));
-};
+  const handleTrainingEditChange = (field, value) => {
+    setTrainingEditData((prev) => ({ ...prev, [field]: value }));
+  };
 
-const saveTrainingEdit = async () => {
-  if (!trainingEditData?._id) return;
-  try {
-    await updateTrainingFollowup(trainingEditData._id, trainingEditData);
-    toast({
-      title: "Training follow-up updated",
-      status: "success",
-      duration: 3000,
-      isClosable: true,
+  const saveTrainingEdit = async () => {
+    if (!trainingEditData?._id) return;
+    try {
+      await updateTrainingFollowup(trainingEditData._id, trainingEditData);
+      toast({
+        title: "Training follow-up updated",
+        status: "success",
+        duration: 3000,
+        isClosable: true,
+      });
+      setIsTrainingEditOpen(false);
+      setTrainingEditData(null);
+      await loadTrainingFollowups();
+    } catch (err) {
+      console.error("Failed to update training follow-up", err);
+      toast({
+        title: "Error updating training follow-up",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+    }
+  };
+
+  const openEnsraEdit = (item) => {
+    setEnsraEditData({
+      ...item,
+      type: item.type === "individual" ? "jobSeeker" : item.type,
     });
-    setIsTrainingEditOpen(false);
-    setTrainingEditData(null);
-    await loadTrainingFollowups();
-  } catch (err) {
-    console.error("Failed to update training follow-up", err);
-    toast({
-      title: "Error updating training follow-up",
-      description: err.response?.data?.message || err.message,
-      status: "error",
-      duration: 4000,
-      isClosable: true,
-    });
-  }
-};
+    setIsEnsraEditOpen(true);
+  };
 
-const openEnsraEdit = (item) => {
-  setEnsraEditData({
-    ...item,
-    type: item.type === "individual" ? "jobSeeker" : item.type,
-  });
-  setIsEnsraEditOpen(true);
-};
+  const handleEnsraEditChange = (field, value) => {
+    setEnsraEditData((prev) => ({ ...prev, [field]: value }));
+  };
 
-const handleEnsraEditChange = (field, value) => {
-  setEnsraEditData((prev) => ({ ...prev, [field]: value }));
-};
-
-const saveEnsraEdit = async () => {
-  const id = ensraEditData?._id || ensraEditData?.id;
-  if (!id) return;
-  try {
-    await updateEnsraFollowup(id, ensraEditData);
-    toast({
-      title: "ENSRA follow-up updated",
-      status: "success",
-      duration: 3000,
-      isClosable: true,
-    });
-    setIsEnsraEditOpen(false);
-    setEnsraEditData(null);
-    await loadEnsraFollowups();
-  } catch (err) {
-    console.error("Failed to update ENSRA follow-up", err);
-    toast({
-      title: "Error updating ENSRA follow-up",
-      description: err.response?.data?.message || err.message,
-      status: "error",
-      duration: 4000,
-      isClosable: true,
-    });
-  }
-};
+  const saveEnsraEdit = async () => {
+    const id = ensraEditData?._id || ensraEditData?.id;
+    if (!id) return;
+    try {
+      await updateEnsraFollowup(id, ensraEditData);
+      toast({
+        title: "ENSRA follow-up updated",
+        status: "success",
+        duration: 3000,
+        isClosable: true,
+      });
+      setIsEnsraEditOpen(false);
+      setEnsraEditData(null);
+      await loadEnsraFollowups();
+    } catch (err) {
+      console.error("Failed to update ENSRA follow-up", err);
+      toast({
+        title: "Error updating ENSRA follow-up",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+    }
+  };
   // Derived, filtered, and sorted arrays for Training Follow-Up
   const trainingCourseOptions = useMemo(
     () =>
@@ -1360,7 +1516,7 @@ const saveEnsraEdit = async () => {
       );
     })
     .filter((item) => {
-      if (trainingProgressFilter === "all") return true;
+      if (activeFollowupTab === 5 || trainingProgressFilter === "all") return true;
       return (item.progress || "").toLowerCase() === trainingProgressFilter.toLowerCase();
     })
     .filter((item) => {
@@ -1383,16 +1539,19 @@ const saveEnsraEdit = async () => {
       return (item.trainingType || "").toLowerCase() === trainingCourseFilter.toLowerCase();
     })
     .filter((item) => {
-      if (!isCustomerSuccessAgent || !normalizedUserDisplayName) return true;
+      if (activeFollowupTab === 5 || !isCustomerSuccessAgent || !normalizedUserDisplayName) return true;
       const agentIdentifier = normalizeDisplayName(item.agentName || "");
       return agentIdentifier.includes(normalizedUserDisplayName);
     })
     .sort((a, b) => {
+      const dateA = new Date(a.createdAt || a.startDate || 0).getTime();
+      const dateB = new Date(b.createdAt || b.startDate || 0).getTime();
+      if (dateB !== dateA) {
+        return trainingSortAsc ? dateB - dateA : dateA - dateB;
+      }
       const nameA = (a.customerName || "").toLowerCase();
       const nameB = (b.customerName || "").toLowerCase();
-      if (nameA < nameB) return trainingSortAsc ? -1 : 1;
-      if (nameA > nameB) return trainingSortAsc ? 1 : -1;
-      return 0;
+      return nameA.localeCompare(nameB);
     });
 
   const filteredTrainingFollowups = baseFilteredTrainingFollowups.filter((item) => {
@@ -1446,10 +1605,19 @@ const saveEnsraEdit = async () => {
 
   const tesbinnFollowups = useMemo(() => {
     // Reuse user-facing filters (search, course, schedule, etc.) but allow completed records even if end date passed
-    return baseFilteredTrainingFollowups.filter(
+    const items = baseFilteredTrainingFollowups.filter(
       (item) => (item.progress || "").toLowerCase() === "completed"
     );
-  }, [baseFilteredTrainingFollowups]);
+    // Sort latest to old (newest first) by default
+    return items.sort((a, b) => {
+      const dateA = new Date(a.createdAt || a.startDate || 0).getTime();
+      const dateB = new Date(b.createdAt || b.startDate || 0).getTime();
+      if (dateB !== dateA) {
+        return trainingSortAsc ? dateB - dateA : dateA - dateB;
+      }
+      return 0;
+    });
+  }, [baseFilteredTrainingFollowups, trainingSortAsc]);
 
   const downloadCsv = (content, filename) => {
     const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
@@ -1511,144 +1679,22 @@ const saveEnsraEdit = async () => {
     downloadCsv(csvContent, "tesbinn-completed.csv");
   };
 
-  const prepareTesbinnBulkSelection = (ids, toastMessage) => {
-    if (!ids.length) return false;
-    setSelectedTrainingFollowupIds(ids);
-    const defaultDate = new Date().toISOString().split("T")[0];
-    setTrainingBulkStartDate(defaultDate);
-    setTrainingBulkEndDate(defaultDate);
-    setTrainingBulkStartTime("09:00");
-    setTrainingBulkEndTime("17:00");
-    setIsTesbinnBulkModalOpen(true);
-    if (toastMessage) {
-      toast({
-        title: toastMessage,
-        status: "success",
-        duration: 4000,
-        isClosable: true,
-      });
-    }
-    return true;
-  };
-
-  const parseCsvRows = (text) => {
-    const rows = [];
-    let current = "";
-    let inQuotes = false;
-    let row = [];
-
-    const pushCell = () => {
-      row.push(current);
-      current = "";
-    };
-
-    const pushRow = () => {
-      if (row.length) {
-        rows.push(row);
-        row = [];
-      }
-    };
-
-    for (let i = 0; i < text.length; i += 1) {
-      const char = text[i];
-
-      if (char === '"') {
-        if (inQuotes && text[i + 1] === '"') {
-          current += '"';
-          i += 1;
-          continue;
-        }
-        inQuotes = !inQuotes;
-        continue;
-      }
-
-      if (char === "," && !inQuotes) {
-        pushCell();
-        continue;
-      }
-
-      if ((char === "\n" || char === "\r") && !inQuotes) {
-        pushCell();
-        if (char === "\r" && text[i + 1] === "\n") {
-          i += 1;
-        }
-        pushRow();
-        continue;
-      }
-
-      current += char;
-    }
-
-    if (current || row.length) {
-      pushCell();
-      pushRow();
-    }
-
-    return rows.filter((r) => r.length > 1 || (r.length === 1 && r[0].trim() !== ""));
-  };
-
-  const normalizeCsvHeader = (value) =>
-    value?.toString().trim().toLowerCase().replace(/[^a-z0-9]/g, "") || "";
-
-  const getCsvRecordValue = (record, keys = []) => {
-    for (const key of keys) {
-      if (record[key]) {
-        const trimmed = record[key].trim();
-        if (trimmed) return trimmed;
-      }
-    }
-    return "";
-  };
-
-  const parseCsvDate = (value) => {
-    if (!value) return "";
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
-  };
-
-  const buildTrainingFollowupPayloadFromCsvRecord = (record) => {
-    const batchValue = getCsvRecordValue(record, ["batch", "group", "batchgroup"]);
-    const payload = {
-      customerName: getCsvRecordValue(record, ["customername", "customer"]),
-      email: getCsvRecordValue(record, ["email"]),
-      phoneNumber: getCsvRecordValue(record, ["phonenumber", "phone"]),
-      trainingType: getCsvRecordValue(record, ["course"]),
-      scheduleShift: getCsvRecordValue(record, ["schedule"]),
-      agentName: getCsvRecordValue(record, ["agent"]),
-      salesAgent: getCsvRecordValue(record, ["agent"]),
-      assignedInstructor: getCsvRecordValue(record, ["instructor"]),
-      progress: getCsvRecordValue(record, ["progress"]) || "Not Started",
-      materialStatus: "Not Delivered",
-    };
-    if (batchValue) {
-      payload.batch = batchValue;
-    }
-
-    const startDate = getCsvRecordValue(record, ["startdate"]);
-    const endDate = getCsvRecordValue(record, ["enddate"]);
-    const parsedStart = parseCsvDate(startDate);
-    const parsedEnd = parseCsvDate(endDate);
-    if (parsedStart) payload.startDate = parsedStart;
-    if (parsedEnd) payload.endDate = parsedEnd;
-
-    return payload;
-  };
-
   const handleTesbinnCsvImport = async (event) => {
     const file = event.target?.files?.[0];
-    if (!file) {
+    if (!file || isCsvImportingTesbinn) return;
+    event.target.value = "";
+    if (!isSpreadsheetFile(file)) {
+      toast({ title: "Select an Excel or CSV file", status: "warning", duration: 4000, isClosable: true });
       return;
     }
-    event.target.value = "";
 
     setIsCsvImportingTesbinn(true);
     try {
-      const text = await file.text();
-      const rows = parseCsvRows(text);
+      const rows = await readTrainingImportRows(file);
       if (!rows.length) {
         toast({
           title: "Empty file",
-          description: "The selected CSV file contains no data.",
+          description: "The selected file contains no data.",
           status: "warning",
           duration: 4000,
           isClosable: true,
@@ -1656,30 +1702,21 @@ const saveEnsraEdit = async () => {
         return;
       }
 
-      const headers = rows[0].map(normalizeCsvHeader);
-      const records = rows.slice(1).map((line) => {
-        const record = {};
-        line.forEach((value, idx) => {
-          record[headers[idx] || `column${idx}`] = value || "";
-        });
-        return record;
-      }).filter((record) => Object.values(record).some((value) => value && value.trim()));
-
-      if (!records.length) {
+      const { payloads, skippedRows } = prepareTrainingImport(rows);
+      if (!payloads.length) {
         toast({
           title: "No valid rows",
-          description: "The CSV file does not contain recognizable TESBINN data.",
+          description: skippedRows.length
+            ? `All ${skippedRows.length} data row(s) are missing a customer name. Fill in the names and try again.`
+            : "The file contains no training records to import.",
           status: "warning",
-          duration: 4000,
+          duration: 5000,
           isClosable: true,
         });
         return;
       }
-
       const settled = await Promise.allSettled(
-        records.map((record) =>
-          createTrainingFollowup(buildTrainingFollowupPayloadFromCsvRecord(record))
-        )
+        payloads.map((payload) => createTrainingFollowup(payload))
       );
 
       const successful = settled
@@ -1701,20 +1738,36 @@ const saveEnsraEdit = async () => {
         return;
       }
 
-      prepareTesbinnBulkSelection(successful, `Imported ${successful.length} TESBINN record(s) from CSV.`);
-      if (failedCount > 0) {
+      setTrainingSearch("");
+      setTrainingScheduleFilter("all");
+      setTrainingMaterialFilter("all");
+      setTrainingCourseFilter("all");
+      setTrainingStartDateFilter("");
+      setTrainingProgressFilter("all");
+      setTrainingSortAsc(true);
+      toast({
+        title: `Imported ${successful.length} TESBINN record(s) from ${file.name}.`,
+        description: "Completed records are shown here. Other progress values appear in Training Follow-ups.",
+        status: "success",
+        duration: 5000,
+        isClosable: true,
+      });
+      if (failedCount > 0 || skippedRows.length > 0) {
         toast({
           title: "Partial import",
-          description: `${failedCount} row(s) failed to import.`,
+          description: [
+            skippedRows.length > 0 && `Skipped ${skippedRows.length} row(s) without a customer name: ${skippedRows.slice(0, 10).join(", ")}${skippedRows.length > 10 ? ", ?" : ""}.`,
+            failedCount > 0 && `${failedCount} row(s) could not be saved.`,
+          ].filter(Boolean).join(" "),
           status: "warning",
           duration: 4000,
           isClosable: true,
         });
       }
     } catch (err) {
-      console.error("CSV import failed", err);
+      console.error("File import failed", err);
       toast({
-        title: "CSV import failed",
+        title: "File import failed",
         description: err.message || "Unable to process the selected file.",
         status: "error",
         duration: 4000,
@@ -1722,6 +1775,108 @@ const saveEnsraEdit = async () => {
       });
     } finally {
       setIsCsvImportingTesbinn(false);
+    }
+  };
+
+  const handleExportTraining = async () => {
+    if (!filteredTrainingFollowups.length) {
+      toast({
+        title: "No training data",
+        description: "There are no training follow-up records to export.",
+        status: "info",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+    const formatDate = (value) => {
+      if (!value) return "";
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? "" : date.toISOString().split("T")[0];
+    };
+    const rows = filteredTrainingFollowups.map((item) => ({
+      "Customer Name": item.customerName || "",
+      Email: item.email || "",
+      "Phone Number": item.phoneNumber || "",
+      "Field of Work": item.fieldOfWork || "",
+      Course: item.trainingType || "",
+      "Batch/Group": item.batch || item.group || item.batchGroup || "",
+      Schedule: item.scheduleShift || "",
+      "Start Date": formatDate(item.startDate),
+      "Start Time": item.startTime || "",
+      "End Date": formatDate(item.endDate),
+      "End Time": item.endTime || "",
+      Agent: item.agentName || "",
+      Instructor: item.assignedInstructor || "",
+      "Material Status": item.materialStatus || "",
+      Progress: item.progress || "",
+    }));
+    try {
+      const XLSX = await import("xlsx");
+      const sheet = XLSX.utils.json_to_sheet(rows);
+      sheet["!cols"] = Object.keys(rows[0]).map((key) => ({
+        wch: Math.min(40, Math.max(key.length, ...rows.map((row) => String(row[key]).length)) + 2),
+      }));
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, sheet, "Training Follow-Up");
+      XLSX.writeFile(workbook, `training-followups-${formatDate(new Date())}.xlsx`);
+    } catch (err) {
+      console.error("Training export failed", err);
+      toast({ title: "Export failed", description: err.message, status: "error", duration: 4000, isClosable: true });
+    }
+  };
+
+  const handleTrainingImport = async (event) => {
+    const file = event.target?.files?.[0];
+    if (event.target) event.target.value = "";
+    if (!file || isImportingTraining) return;
+    if (!isSpreadsheetFile(file)) {
+      toast({ title: "Select an Excel or CSV file", status: "warning", duration: 4000, isClosable: true });
+      return;
+    }
+
+    setIsImportingTraining(true);
+    try {
+      const rows = await readTrainingImportRows(file);
+      const { payloads, skippedRows } = prepareTrainingImport(rows, { defaultProgress: "Not Started" });
+      if (!payloads.length) {
+        toast({
+          title: "No valid rows",
+          description: skippedRows.length
+            ? `All ${skippedRows.length} data row(s) are missing a customer name.`
+            : "The file contains no training records to import.",
+          status: "warning",
+          duration: 5000,
+          isClosable: true,
+        });
+        return;
+      }
+      const settled = await Promise.allSettled(payloads.map((payload) => createTrainingFollowup(payload)));
+      const importedCount = settled.filter((result) => result.status === "fulfilled").length;
+      const failedCount = settled.length - importedCount;
+      await loadTrainingFollowups();
+
+      toast({
+        title: importedCount ? `Imported ${importedCount} training record(s) from ${file.name}.` : "Import failed",
+        description: [
+          skippedRows.length > 0 && `Skipped ${skippedRows.length} row(s) without a customer name: ${skippedRows.slice(0, 10).join(", ")}${skippedRows.length > 10 ? ", …" : ""}.`,
+          failedCount > 0 && `${failedCount} row(s) could not be saved.`,
+        ].filter(Boolean).join(" ") || undefined,
+        status: !importedCount ? "error" : failedCount || skippedRows.length ? "warning" : "success",
+        duration: 5000,
+        isClosable: true,
+      });
+    } catch (err) {
+      console.error("Training import failed", err);
+      toast({
+        title: "File import failed",
+        description: err.message || "Unable to process the selected file.",
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+    } finally {
+      setIsImportingTraining(false);
     }
   };
 
@@ -1760,20 +1915,36 @@ const saveEnsraEdit = async () => {
       prev.map((item) =>
         item.id === id
           ? {
-              ...item,
-              [field]: value,
-            }
+            ...item,
+            [field]: value,
+          }
           : item
       )
     );
   };
 
-useEffect(() => {
-  fetchData();
-  fetchCompletedSales();
-  loadTrainingFollowups();
-  loadEnsraFollowups();
-}, []);
+  const handleFollowupTabChange = (index) => {
+    setActiveFollowupTab(index);
+
+    if (index === 2 && salesCustomers.length === 0 && !loadingSales) {
+      fetchSalesCustomers({ page: 1, limit: 15 });
+    }
+    if (index === 3 && !completedSalesLoadedRef.current) {
+      completedSalesLoadedRef.current = true;
+      fetchCompletedSales();
+    }
+    if (index === 4 || index === 5) {
+      loadTrainingFollowups();
+    }
+    if (index === 6 && !ensraFollowupsLoadedRef.current) {
+      ensraFollowupsLoadedRef.current = true;
+      loadEnsraFollowups();
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const handleUpdateServices = async (id) => {
     try {
@@ -2235,38 +2406,48 @@ useEffect(() => {
     );
   };
 
-  // Compact table cell component for better spacing
-  const CompactCell = ({ children, isHeader = false }) => (
-    <Td 
-      py={isHeader ? 3 : 2} 
-      px={3} 
-      fontSize={isHeader ? "sm" : "sm"}
-      fontWeight={isHeader ? "bold" : "normal"}
-      borderBottom="1px solid"
-      borderColor={borderColor}
-      whiteSpace="nowrap"
-    >
-      {children}
-    </Td>
+  // Compact table cell component for better spacing (memoized to prevent unmount churn)
+  const CompactCell = useMemo(
+    () =>
+      React.memo(({ children, isHeader = false, ...rest }) => (
+        <Td
+          py={isHeader ? 3 : 2}
+          px={3}
+          fontSize="sm"
+          fontWeight={isHeader ? "bold" : "normal"}
+          borderBottom="1px solid"
+          borderColor={borderColor}
+          whiteSpace="nowrap"
+          {...rest}
+        >
+          {children}
+        </Td>
+      )),
+    [borderColor]
   );
 
-  // Compact header cell component
-  const CompactHeaderCell = ({ children }) => (
-    <Th 
-      py={3} 
-      px={3} 
-      fontSize="sm"
-      color="white"
-      textTransform="none"
-      position="sticky"
-      top={0}
-      bg={headerBg}
-      zIndex={1}
-      boxShadow="sm"
-      borderColor={borderColor}
-    >
-      {children}
-    </Th>
+  // Compact header cell component (memoized to prevent unmount churn)
+  const CompactHeaderCell = useMemo(
+    () =>
+      React.memo(({ children, ...rest }) => (
+        <Th
+          py={3}
+          px={3}
+          fontSize="sm"
+          color="white"
+          textTransform="none"
+          position="sticky"
+          top={0}
+          bg={headerBg}
+          zIndex={1}
+          boxShadow="sm"
+          borderColor={borderColor}
+          {...rest}
+        >
+          {children}
+        </Th>
+      )),
+    [headerBg, borderColor]
   );
 
   const followupColumnOptions = [
@@ -2300,8 +2481,7 @@ useEffect(() => {
     { key: "select", label: "Select" },
     { key: "startDate", label: "Training Start Date" },
     { key: "endDate", label: "Training End Date" },
-    { key: "agentName", label: "Agent Name" },
-    { key: "salesAgent", label: "Sales Agent" },
+    { key: "salesAgent", label: "Agent" },
     { key: "assignedInstructor", label: "Assigned Instructor" },
     { key: "customerName", label: "Customer Name" },
     { key: "email", label: "Email" },
@@ -2313,7 +2493,6 @@ useEffect(() => {
     { key: "materialStatus", label: "Material Delivery Status" },
     { key: "progress", label: "Progress" },
     { key: "idInfo", label: "ID Info" },
-    { key: "packageStatus", label: "Package Status" },
     { key: "actions", label: "Actions" },
   ];
 
@@ -2615,10 +2794,10 @@ useEffect(() => {
 
       // Call the API to create a new training follow-up
       await createTrainingFollowup(trainingData);
-      
+
       // Remove the imported entry from the completedSales state
       setCompletedSales(prevSales => prevSales.filter(item => item.id !== sale.id));
-      
+
       // Show success message
       toast({
         title: 'Success',
@@ -2739,7 +2918,15 @@ useEffect(() => {
       header: "Training Start Date",
       render: (item) => (
         <CompactCell>
-          {item.startDate ? new Date(item.startDate).toLocaleDateString() : "-"}
+          <Input
+            type="date"
+            size="sm"
+            minW="135px"
+            value={item.startDate ? String(item.startDate).split("T")[0] : ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "startDate", e.target.value)
+            }
+          />
         </CompactCell>
       ),
     },
@@ -2749,23 +2936,33 @@ useEffect(() => {
       header: "Training End Date",
       render: (item) => (
         <CompactCell>
-          {item.endDate ? new Date(item.endDate).toLocaleDateString() : "-"}
+          <Input
+            type="date"
+            size="sm"
+            minW="135px"
+            value={item.endDate ? String(item.endDate).split("T")[0] : ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "endDate", e.target.value)
+            }
+          />
         </CompactCell>
       ),
     },
     {
-      key: "agentName",
-      visible: visibleColumns.trainingFollowup.agentName,
-      header: "Agent Name",
-      render: (item) => <CompactCell>{item.agentName}</CompactCell>,
-    },
-    {
       key: "salesAgent",
       visible: visibleColumns.trainingFollowup.salesAgent,
-      header: "Sales Agent",
+      header: "Agent",
       render: (item) => (
         <CompactCell>
-          {item.salesAgent || item.salesAgentName || "-"}
+          <Input
+            size="sm"
+            minW="130px"
+            value={item.agentName || item.registeredBy || item.csMember || ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "agentName", e.target.value)
+            }
+            placeholder="CS Agent"
+          />
         </CompactCell>
       ),
     },
@@ -2773,37 +2970,110 @@ useEffect(() => {
       key: "assignedInstructor",
       visible: visibleColumns.trainingFollowup.assignedInstructor,
       header: "Assigned Instructor",
-      render: (item) => <CompactCell>{item.assignedInstructor || "-"}</CompactCell>,
+      render: (item) => (
+        <CompactCell>
+          <Input
+            size="sm"
+            minW="140px"
+            value={item.assignedInstructor || ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "assignedInstructor", e.target.value)
+            }
+            placeholder="Instructor"
+          />
+        </CompactCell>
+      ),
     },
     {
       key: "customerName",
       visible: visibleColumns.trainingFollowup.customerName,
       header: "Customer Name",
-      render: (item) => <CompactCell>{item.customerName}</CompactCell>,
+      render: (item) => (
+        <CompactCell>
+          <Input
+            size="sm"
+            minW="140px"
+            fontWeight="600"
+            value={item.customerName || ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "customerName", e.target.value)
+            }
+            placeholder="Customer Name"
+          />
+        </CompactCell>
+      ),
     },
     {
       key: "email",
       visible: visibleColumns.trainingFollowup.email,
       header: "Email",
-      render: (item) => <CompactCell>{item.email}</CompactCell>,
+      render: (item) => (
+        <CompactCell>
+          <Input
+            size="sm"
+            minW="150px"
+            value={item.email || ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "email", e.target.value)
+            }
+            placeholder="Email"
+          />
+        </CompactCell>
+      ),
     },
     {
       key: "phone",
       visible: visibleColumns.trainingFollowup.phone,
       header: "Phone Number",
-      render: (item) => <CompactCell>{item.phoneNumber}</CompactCell>,
+      render: (item) => (
+        <CompactCell>
+          <Input
+            size="sm"
+            minW="120px"
+            value={item.phoneNumber || item.phone || ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "phoneNumber", e.target.value)
+            }
+            placeholder="Phone Number"
+          />
+        </CompactCell>
+      ),
     },
     {
       key: "fieldOfWork",
       visible: visibleColumns.trainingFollowup.fieldOfWork,
       header: "Field of Work",
-      render: (item) => <CompactCell>{item.fieldOfWork}</CompactCell>,
+      render: (item) => (
+        <CompactCell>
+          <Input
+            size="sm"
+            minW="130px"
+            value={item.fieldOfWork || ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "fieldOfWork", e.target.value)
+            }
+            placeholder="Field of Work"
+          />
+        </CompactCell>
+      ),
     },
     {
       key: "course",
       visible: visibleColumns.trainingFollowup.course,
       header: "Course",
-      render: (item) => <CompactCell>{item.trainingType}</CompactCell>,
+      render: (item) => (
+        <CompactCell>
+          <Input
+            size="sm"
+            minW="140px"
+            value={item.trainingType || ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "trainingType", e.target.value)
+            }
+            placeholder="Course"
+          />
+        </CompactCell>
+      ),
     },
     {
       key: "batchGroup",
@@ -2811,7 +3081,15 @@ useEffect(() => {
       header: "Batch/Group",
       render: (item) => (
         <CompactCell>
-          {item.batch || item.group || item.batchGroup || "-"}
+          <Input
+            size="sm"
+            minW="100px"
+            value={item.batch || item.group || item.batchGroup || ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "batch", e.target.value)
+            }
+            placeholder="Batch/Group"
+          />
         </CompactCell>
       ),
     },
@@ -2821,20 +3099,20 @@ useEffect(() => {
       header: "Schedule & Shift",
       render: (item) => (
         <CompactCell>
-          <Tooltip label={item.scheduleShift || "Not set"} hasArrow>
+          <Tooltip label={item.scheduleShift || item.preferredTimeSlot || "Morning"} hasArrow>
             <Input
               as="select"
               size="sm"
-              value={item.scheduleShift || ""}
+              value={item.scheduleShift || item.preferredTimeSlot || "Morning"}
               onChange={(e) =>
                 handleInlineTrainingChange(item._id, "scheduleShift", e.target.value)
               }
             >
-              <option value="">Select schedule</option>
-              <option value="Regular">Regular</option>
+              <option value="Morning">Morning</option>
+              <option value="Afternoon">Afternoon</option>
               <option value="Night">Night</option>
               <option value="Weekend">Weekend</option>
-              <option value="Night/Weekend">Night/Weekend</option>
+              <option value="VIP">VIP</option>
             </Input>
           </Tooltip>
         </CompactCell>
@@ -2846,16 +3124,15 @@ useEffect(() => {
       header: "Material Delivery Status",
       render: (item) => (
         <CompactCell>
-          <Tooltip label={item.materialStatus || "Not set"} hasArrow>
+          <Tooltip label={item.materialStatus || "Not Delivered"} hasArrow>
             <Input
               as="select"
               size="sm"
-              value={item.materialStatus || ""}
+              value={item.materialStatus || "Not Delivered"}
               onChange={(e) =>
                 handleInlineTrainingChange(item._id, "materialStatus", e.target.value)
               }
             >
-              <option value="">Select status</option>
               <option value="Not Delivered">Not Delivered</option>
               <option value="Delivered">Delivered</option>
             </Input>
@@ -2892,29 +3169,17 @@ useEffect(() => {
       key: "idInfo",
       visible: visibleColumns.trainingFollowup.idInfo,
       header: "ID Info",
-      render: (item) => <CompactCell>{item.idInfo}</CompactCell>,
-    },
-    {
-      key: "packageStatus",
-      visible: visibleColumns.trainingFollowup.packageStatus,
-      header: "Package Status",
       render: (item) => (
         <CompactCell>
-          <Tooltip label={item.packageStatus || "Not set"} hasArrow>
-            <Input
-              as="select"
-              size="sm"
-              value={item.packageStatus || ""}
-              onChange={(e) =>
-                handleInlineTrainingChange(item._id, "packageStatus", e.target.value)
-              }
-            >
-              <option value="">Select status</option>
-              <option value="Interested">Interested</option>
-              <option value="Not Interested">Not Interested</option>
-              <option value="Not Sure">Not Sure</option>
-            </Input>
-          </Tooltip>
+          <Input
+            size="sm"
+            minW="110px"
+            value={item.idInfo || ""}
+            onChange={(e) =>
+              handleInlineTrainingChange(item._id, "idInfo", e.target.value)
+            }
+            placeholder="ID Info"
+          />
         </CompactCell>
       ),
     },
@@ -3684,7 +3949,14 @@ useEffect(() => {
           </Box>
         ) : (
           <Box w="100%">
-            <Tabs variant="unstyled" colorScheme="teal" defaultIndex={0}>
+            <Tabs
+              variant="unstyled"
+              colorScheme="teal"
+              index={activeFollowupTab}
+              onChange={handleFollowupTabChange}
+              isLazy
+              lazyBehavior="unmount"
+            >
               {/* Tab Navigation Pill Bar */}
               <Box
                 borderBottom="1px solid"
@@ -3754,10 +4026,31 @@ useEffect(() => {
                     }}
                   >
                     <HStack spacing={1.5}>
+                      <Icon as={FiDollarSign} boxSize={3.5} />
+                      <Text>Sales</Text>
+                      <Badge bg="#f1f5f9" color="#475569" fontSize="10px" borderRadius="full" px={1.5}>
+                        {salesPagination.total || 0}
+                      </Badge>
+                    </HStack>
+                  </Tab>
+                  <Tab
+                    fontSize="12px"
+                    fontWeight="600"
+                    color="gray.500"
+                    px={3}
+                    py={2}
+                    borderRadius="md"
+                    _selected={{
+                      color: "#0d9488",
+                      borderBottom: "2px solid #0d9488",
+                      fontWeight: "700",
+                    }}
+                  >
+                    <HStack spacing={1.5}>
                       <Icon as={FiDownload} boxSize={3.5} />
                       <Text>Pending Training</Text>
                       <Badge bg="#f1f5f9" color="#475569" fontSize="10px" borderRadius="full" px={1.5}>
-                        {completedSales.length || 3}
+                        {completedSales.length || 0}
                       </Badge>
                     </HStack>
                   </Tab>
@@ -3778,7 +4071,7 @@ useEffect(() => {
                       <Icon as={FiCheck} boxSize={3.5} />
                       <Text>Training</Text>
                       <Badge bg="#f1f5f9" color="#475569" fontSize="10px" borderRadius="full" px={1.5}>
-                        {trainingFollowups.length || 6}
+                        {trainingFollowups.length || 0}
                       </Badge>
                     </HStack>
                   </Tab>
@@ -3799,7 +4092,7 @@ useEffect(() => {
                       <Icon as={FiUsers} boxSize={3.5} />
                       <Text>All TESBINN Users</Text>
                       <Badge bg="#f1f5f9" color="#475569" fontSize="10px" borderRadius="full" px={1.5}>
-                        {tesbinnFollowups.length || 24}
+                        {tesbinnFollowups.length || 0}
                       </Badge>
                     </HStack>
                   </Tab>
@@ -3820,7 +4113,7 @@ useEffect(() => {
                       <Icon as={FiDownload} boxSize={3.5} />
                       <Text>ENSRA</Text>
                       <Badge bg="#f1f5f9" color="#475569" fontSize="10px" borderRadius="full" px={1.5}>
-                        {ensraFollowups.length || 5}
+                        {ensraFollowups.length || 0}
                       </Badge>
                     </HStack>
                   </Tab>
@@ -3871,188 +4164,224 @@ useEffect(() => {
 
               <TabPanels>
                 <TabPanel px={0} py={1}>
-                  <FollowupTabPage
-                    cardBg={cardBg}
-                    borderColor={borderColor}
-                    loading={loading}
-                    error={error}
-                    filteredData={localFollowups}
-                    onRefresh={fetchData}
-                    onSelectRow={toggleSelectFollowup}
-                    onSelectAll={(checked) => selectAllFiltered(localFollowups, checked)}
-                    selectedIds={selectedFollowupIds}
-                    onOpenConversation={openConversation}
-                    onOpenActivity={openActivityModal}
-                    onOpenEdit={(item) => {
-                      setSelectedClient(item);
-                      onEditOpen();
-                    }}
-                    onOpenUpdate={(item) => {
-                      setSelectedClient(item);
-                      setShowUpdateCard(true);
-                    }}
-                    onDeleteCustomer={handleDeleteCustomer}
-                    searchQuery={searchQuery}
-                    handleSearch={handleSearch}
-                  />
-                </TabPanel>
-                <TabPanel px={0} py={1}>
-                  <FollowupTabPage
-                    cardBg={cardBg}
-                    borderColor={borderColor}
-                    loading={loading}
-                    error={error}
-                    filteredData={internationalFollowups}
-                    onRefresh={fetchData}
-                    onSelectRow={toggleSelectFollowup}
-                    onSelectAll={(checked) => selectAllFiltered(internationalFollowups, checked)}
-                    selectedIds={selectedFollowupIds}
-                    onOpenConversation={openConversation}
-                    onOpenActivity={openActivityModal}
-                    onOpenEdit={(item) => {
-                      setSelectedClient(item);
-                      onEditOpen();
-                    }}
-                    onOpenUpdate={(item) => {
-                      setSelectedClient(item);
-                      setShowUpdateCard(true);
-                    }}
-                    onDeleteCustomer={handleDeleteCustomer}
-                    searchQuery={searchQuery}
-                    handleSearch={handleSearch}
-                  />
-                </TabPanel>
-                <TabPanel px={0} py={1}>
-                  <TrainingTabPage
-                    cardBg={cardBg}
-                    headerBg={headerBg}
-                    borderColor={borderColor}
-                    tableBorderColor={tableBorderColor}
-                    tableBg={tableBg}
-                    rowHoverBg={rowHoverBg}
-                    renderColumnMenu={renderColumnMenu}
-                    completedSalesColumnOptions={completedSalesColumnOptions}
-                    completedSalesColumnsToRender={completedSalesColumnsToRender}
-                    completedSales={completedSales}
-                    loadingTraining={loadingTraining}
-                    trainingError={trainingError}
-                    fetchCompletedSales={fetchCompletedSales}
-                    trainingPrograms={trainingPrograms}
-                    trainingForm={trainingForm}
-                    setTrainingForm={setTrainingForm}
-                    handleTrainingTypeChange={handleTrainingTypeChange}
-                    handlePaymentOptionChange={handlePaymentOptionChange}
-                    handleTrainingSubmit={handleTrainingSubmit}
-                    isMobile={isMobile}
-                  />
-                </TabPanel>
-                <TabPanel px={0} py={1}>
-                  <TrainingFollowupTabPage
-                    cardBg={cardBg}
-                    headerBg={headerBg}
-                    borderColor={borderColor}
-                    tableBorderColor={tableBorderColor}
-                    tableBg={tableBg}
-                    rowHoverBg={rowHoverBg}
-                    trainingSearch={trainingSearch}
-                    setTrainingSearch={setTrainingSearch}
-                    trainingProgressFilter={trainingProgressFilter}
-                    setTrainingProgressFilter={setTrainingProgressFilter}
-                    trainingScheduleFilter={trainingScheduleFilter}
-                    setTrainingScheduleFilter={setTrainingScheduleFilter}
-                    trainingMaterialFilter={trainingMaterialFilter}
-                    setTrainingMaterialFilter={setTrainingMaterialFilter}
-                    trainingCourseFilter={trainingCourseFilter}
-                    setTrainingCourseFilter={setTrainingCourseFilter}
-                    trainingStartDateFilter={trainingStartDateFilter}
-                    setTrainingStartDateFilter={setTrainingStartDateFilter}
-                    trainingCourseOptions={trainingCourseOptions}
-                    renderColumnMenu={renderColumnMenu}
-                    trainingFollowupColumnOptions={trainingFollowupColumnOptions}
-                    trainingSortAsc={trainingSortAsc}
-                    setTrainingSortAsc={setTrainingSortAsc}
-                    trainingFollowupColumnsToRender={trainingFollowupColumnsToRender}
-                    filteredTrainingFollowups={filteredTrainingFollowups}
-                    selectedTrainingFollowupCount={selectedTrainingFollowupIds.length}
-                    trainingBulkStartDate={trainingBulkStartDate}
-                    trainingBulkEndDate={trainingBulkEndDate}
-                    trainingBulkStartTime={trainingBulkStartTime}
-                    trainingBulkEndTime={trainingBulkEndTime}
-                    setTrainingBulkStartDate={setTrainingBulkStartDate}
-                    setTrainingBulkEndDate={setTrainingBulkEndDate}
-                    setTrainingBulkStartTime={setTrainingBulkStartTime}
-                    setTrainingBulkEndTime={setTrainingBulkEndTime}
-                    applyTrainingDates={handleApplyTrainingDates}
-                    isApplyingTrainingDates={isApplyingTrainingDates}
-                    assignableAgents={assignableAgents}
-                    trainingAgentOptions={trainingAgentOptions}
-                    selectedAgentForAssignment={selectedAgentForAssignment}
-                    setSelectedAgentForAssignment={setSelectedAgentForAssignment}
-                    trainingInstructorOptions={trainingInstructorOptions}
-                    selectedInstructorForAssignment={selectedInstructorForAssignment}
-                    setSelectedInstructorForAssignment={setSelectedInstructorForAssignment}
-                    isCustomerSuccessManager={isCustomerSuccessManager}
-                    isMobile={isMobile}
-                    tableMinWidth="900px"
-                    handleBulkUpdate={handleBulkUpdate}
-                  >
-                    <TrainingFollowupGrouped
-                      groupedTrainingFollowups={groupedTrainingFollowups}
+                  {activeFollowupTab === 0 && (
+                    <FollowupTabPage
                       cardBg={cardBg}
                       borderColor={borderColor}
-                      headerBg={headerBg}
-                      isLargerThan1024={isLargerThan1024}
+                      loading={loading}
+                      error={error}
+                      filteredData={localFollowups}
+                      onRefresh={fetchData}
+                      onSelectRow={toggleSelectFollowup}
+                      onSelectAll={(checked) => selectAllFiltered(localFollowups, checked)}
+                      selectedIds={selectedFollowupIds}
+                      onOpenConversation={openConversation}
+                      onOpenActivity={openActivityModal}
+                      onOpenEdit={(item) => {
+                        setSelectedClient(item);
+                        onEditOpen();
+                      }}
+                      onOpenUpdate={(item) => {
+                        setSelectedClient(item);
+                        setShowUpdateCard(true);
+                      }}
+                      onDeleteCustomer={handleDeleteCustomer}
+                      searchQuery={searchQuery}
+                      handleSearch={handleSearch}
                     />
-                  </TrainingFollowupTabPage>
+                  )}
                 </TabPanel>
                 <TabPanel px={0} py={1}>
-                  <TesbinnTabPage
-                    cardBg={cardBg}
-                    headerBg={headerBg}
-                    borderColor={borderColor}
-                    tableBorderColor={tableBorderColor}
-                    tableBg={tableBg}
-                    rowHoverBg={rowHoverBg}
-                    trainingSearch={trainingSearch}
-                    setTrainingSearch={setTrainingSearch}
-                    trainingScheduleFilter={trainingScheduleFilter}
-                    setTrainingScheduleFilter={setTrainingScheduleFilter}
-                    trainingMaterialFilter={trainingMaterialFilter}
-                    setTrainingMaterialFilter={setTrainingMaterialFilter}
-                    trainingCourseFilter={trainingCourseFilter}
-                    setTrainingCourseFilter={setTrainingCourseFilter}
-                    trainingStartDateFilter={trainingStartDateFilter}
-                    setTrainingStartDateFilter={setTrainingStartDateFilter}
-                    trainingCourseOptions={trainingCourseOptions}
-                    renderColumnMenu={renderColumnMenu}
-                    trainingFollowupColumnOptions={trainingFollowupColumnOptions}
-                    trainingSortAsc={trainingSortAsc}
-                    setTrainingSortAsc={setTrainingSortAsc}
-                    trainingFollowupColumnsToRender={trainingFollowupColumnsToRender}
-                    tesbinnFollowups={tesbinnFollowups}
-                    isMobile={isMobile}
-                    isCustomerSuccessManager={isCustomerSuccessManager}
-                    handleExportTesbinn={handleExportTesbinn}
-                    handleCsvImport={handleTesbinnCsvImport}
-                    isCsvImportingTesbinn={isCsvImportingTesbinn}
-                  />
+                  {activeFollowupTab === 1 && (
+                    <FollowupTabPage
+                      cardBg={cardBg}
+                      borderColor={borderColor}
+                      loading={loading}
+                      error={error}
+                      filteredData={internationalFollowups}
+                      onRefresh={fetchData}
+                      onSelectRow={toggleSelectFollowup}
+                      onSelectAll={(checked) => selectAllFiltered(internationalFollowups, checked)}
+                      selectedIds={selectedFollowupIds}
+                      onOpenConversation={openConversation}
+                      onOpenActivity={openActivityModal}
+                      onOpenEdit={(item) => {
+                        setSelectedClient(item);
+                        onEditOpen();
+                      }}
+                      onOpenUpdate={(item) => {
+                        setSelectedClient(item);
+                        setShowUpdateCard(true);
+                      }}
+                      onDeleteCustomer={handleDeleteCustomer}
+                      searchQuery={searchQuery}
+                      handleSearch={handleSearch}
+                    />
+                  )}
                 </TabPanel>
                 <TabPanel px={0} py={1}>
-                  {ensraModule}
+                  {activeFollowupTab === 2 && (
+                    <SalesFollowupsTabPage
+                      salesCustomers={salesCustomers}
+                      pagination={salesPagination}
+                      loading={loadingSales}
+                      error={salesError}
+                      onRefresh={fetchSalesCustomers}
+                      cardBg={cardBg}
+                      borderColor={borderColor}
+                    />
+                  )}
                 </TabPanel>
                 <TabPanel px={0} py={1}>
-                  <ConsultancyTabPage
-                    cardBg={cardBg}
-                    headerBg={headerBg}
-                    borderColor={borderColor}
-                  />
+                  {activeFollowupTab === 3 && (
+                    <TrainingTabPage
+                      cardBg={cardBg}
+                      headerBg={headerBg}
+                      borderColor={borderColor}
+                      tableBorderColor={tableBorderColor}
+                      tableBg={tableBg}
+                      rowHoverBg={rowHoverBg}
+                      renderColumnMenu={renderColumnMenu}
+                      completedSalesColumnOptions={completedSalesColumnOptions}
+                      completedSalesColumnsToRender={completedSalesColumnsToRender}
+                      completedSales={completedSales}
+                      loadingTraining={loadingTraining}
+                      trainingError={trainingError}
+                      fetchCompletedSales={fetchCompletedSales}
+                      trainingPrograms={trainingPrograms}
+                      trainingForm={trainingForm}
+                      setTrainingForm={setTrainingForm}
+                      handleTrainingTypeChange={handleTrainingTypeChange}
+                      handlePaymentOptionChange={handlePaymentOptionChange}
+                      handleTrainingSubmit={handleTrainingSubmit}
+                      isMobile={isMobile}
+                    />
+                  )}
                 </TabPanel>
                 <TabPanel px={0} py={1}>
-                  <TradexTvTabPage
-                    cardBg={cardBg}
-                    headerBg={headerBg}
-                    borderColor={borderColor}
-                  />
+                  {activeFollowupTab === 4 && (
+                    <TrainingFollowupTabPage
+                      cardBg={cardBg}
+                      headerBg={headerBg}
+                      borderColor={borderColor}
+                      tableBorderColor={tableBorderColor}
+                      tableBg={tableBg}
+                      rowHoverBg={rowHoverBg}
+                      trainingSearch={trainingSearch}
+                      setTrainingSearch={setTrainingSearch}
+                      trainingProgressFilter={trainingProgressFilter}
+                      setTrainingProgressFilter={setTrainingProgressFilter}
+                      trainingScheduleFilter={trainingScheduleFilter}
+                      setTrainingScheduleFilter={setTrainingScheduleFilter}
+                      trainingMaterialFilter={trainingMaterialFilter}
+                      setTrainingMaterialFilter={setTrainingMaterialFilter}
+                      trainingCourseFilter={trainingCourseFilter}
+                      setTrainingCourseFilter={setTrainingCourseFilter}
+                      trainingStartDateFilter={trainingStartDateFilter}
+                      setTrainingStartDateFilter={setTrainingStartDateFilter}
+                      trainingCourseOptions={trainingCourseOptions}
+                      renderColumnMenu={renderColumnMenu}
+                      trainingFollowupColumnOptions={trainingFollowupColumnOptions}
+                      trainingSortAsc={trainingSortAsc}
+                      setTrainingSortAsc={setTrainingSortAsc}
+                      trainingFollowupColumnsToRender={trainingFollowupColumnsToRender}
+                      filteredTrainingFollowups={filteredTrainingFollowups}
+                      selectedTrainingFollowupCount={selectedTrainingFollowupIds.length}
+                      trainingBulkStartDate={trainingBulkStartDate}
+                      trainingBulkEndDate={trainingBulkEndDate}
+                      trainingBulkStartTime={trainingBulkStartTime}
+                      trainingBulkEndTime={trainingBulkEndTime}
+                      setTrainingBulkStartDate={setTrainingBulkStartDate}
+                      setTrainingBulkEndDate={setTrainingBulkEndDate}
+                      setTrainingBulkStartTime={setTrainingBulkStartTime}
+                      setTrainingBulkEndTime={setTrainingBulkEndTime}
+                      applyTrainingDates={handleApplyTrainingDates}
+                      isApplyingTrainingDates={isApplyingTrainingDates}
+                      assignableAgents={assignableAgents}
+                      trainingAgentOptions={trainingAgentOptions}
+                      selectedAgentForAssignment={selectedAgentForAssignment}
+                      setSelectedAgentForAssignment={setSelectedAgentForAssignment}
+                      trainingInstructorOptions={trainingInstructorOptions}
+                      selectedInstructorForAssignment={selectedInstructorForAssignment}
+                      setSelectedInstructorForAssignment={setSelectedInstructorForAssignment}
+                      isCustomerSuccessManager={isCustomerSuccessManager}
+                      isMobile={isMobile}
+                      tableMinWidth="900px"
+                      handleBulkUpdate={handleBulkUpdate}
+                      handleExportTraining={handleExportTraining}
+                      handleTrainingImport={handleTrainingImport}
+                      isImportingTraining={isImportingTraining}
+                      isLoadingTraining={trainingLoadState.loading}
+                      trainingLoadError={trainingLoadState.error}
+                      onRetryTraining={() => loadTrainingFollowups()}
+                    >
+                      <TrainingFollowupGrouped
+                        groupedTrainingFollowups={groupedTrainingFollowups}
+                        cardBg={cardBg}
+                        borderColor={borderColor}
+                        headerBg={headerBg}
+                        isLargerThan1024={isLargerThan1024}
+                      />
+                    </TrainingFollowupTabPage>
+                  )}
+                </TabPanel>
+                <TabPanel px={0} py={1}>
+                  {activeFollowupTab === 5 && (
+                    <TesbinnTabPage
+                      cardBg={cardBg}
+                      headerBg={headerBg}
+                      borderColor={borderColor}
+                      tableBorderColor={tableBorderColor}
+                      tableBg={tableBg}
+                      rowHoverBg={rowHoverBg}
+                      trainingSearch={trainingSearch}
+                      setTrainingSearch={setTrainingSearch}
+                      trainingScheduleFilter={trainingScheduleFilter}
+                      setTrainingScheduleFilter={setTrainingScheduleFilter}
+                      trainingMaterialFilter={trainingMaterialFilter}
+                      setTrainingMaterialFilter={setTrainingMaterialFilter}
+                      trainingCourseFilter={trainingCourseFilter}
+                      setTrainingCourseFilter={setTrainingCourseFilter}
+                      trainingStartDateFilter={trainingStartDateFilter}
+                      setTrainingStartDateFilter={setTrainingStartDateFilter}
+                      trainingCourseOptions={trainingCourseOptions}
+                      renderColumnMenu={renderColumnMenu}
+                      trainingFollowupColumnOptions={trainingFollowupColumnOptions}
+                      trainingSortAsc={trainingSortAsc}
+                      setTrainingSortAsc={setTrainingSortAsc}
+                      trainingFollowupColumnsToRender={trainingFollowupColumnsToRender}
+                      tesbinnFollowups={tesbinnFollowups}
+                      isMobile={isMobile}
+                      isCustomerSuccessManager={isCustomerSuccessManager}
+                      handleExportTesbinn={handleExportTesbinn}
+                      handleCsvImport={handleTesbinnCsvImport}
+                      isCsvImportingTesbinn={isCsvImportingTesbinn}
+                      isLoadingTraining={trainingLoadState.loading}
+                      trainingLoadError={trainingLoadState.error}
+                      onRetryTraining={() => loadTrainingFollowups()}
+                    />
+                  )}
+                </TabPanel>
+                <TabPanel px={0} py={1}>
+                  {activeFollowupTab === 6 && ensraModule}
+                </TabPanel>
+                <TabPanel px={0} py={1}>
+                  {activeFollowupTab === 7 && (
+                    <ConsultancyTabPage
+                      cardBg={cardBg}
+                      headerBg={headerBg}
+                      borderColor={borderColor}
+                    />
+                  )}
+                </TabPanel>
+                <TabPanel px={0} py={1}>
+                  {activeFollowupTab === 8 && (
+                    <TradexTvTabPage
+                      cardBg={cardBg}
+                      headerBg={headerBg}
+                      borderColor={borderColor}
+                    />
+                  )}
                 </TabPanel>
               </TabPanels>
             </Tabs>
@@ -4355,8 +4684,7 @@ useEffect(() => {
           <ModalCloseButton />
           <ModalBody>
             <VStack spacing={3} align="stretch">
-              <Input
-                as="select"
+              <Select
                 value={pendingForm.type}
                 onChange={(e) =>
                   setPendingForm((prev) => ({ ...prev, type: e.target.value }))
@@ -4364,7 +4692,7 @@ useEffect(() => {
               >
                 <option value="buyer">Buyer</option>
                 <option value="seller">Seller</option>
-              </Input>
+              </Select>
               <Input
                 placeholder="Company Name"
                 value={pendingForm.companyName}
@@ -4419,8 +4747,7 @@ useEffect(() => {
                   setPendingForm((prev) => ({ ...prev, packageType: e.target.value }))
                 }
               />
-              <Input
-                as="select"
+              <Select
                 value={pendingForm.packageScope}
                 onChange={(e) =>
                   setPendingForm((prev) => ({ ...prev, packageScope: e.target.value }))
@@ -4428,7 +4755,24 @@ useEffect(() => {
               >
                 <option value="Local">Local Package</option>
                 <option value="International">International Package</option>
-              </Input>
+              </Select>
+              <Input
+                type="date"
+                value={pendingForm.followUpDate}
+                onChange={(e) =>
+                  setPendingForm((prev) => ({ ...prev, followUpDate: e.target.value }))
+                }
+              />
+              <Select
+                value={pendingForm.status}
+                onChange={(e) =>
+                  setPendingForm((prev) => ({ ...prev, status: e.target.value }))
+                }
+              >
+                <option value="Pending">Pending</option>
+                <option value="Scheduled">Scheduled</option>
+                <option value="Prospect">Prospect</option>
+              </Select>
               <Textarea
                 placeholder="Products / Items of interest"
                 value={pendingForm.products}
@@ -4474,12 +4818,12 @@ useEffect(() => {
           <DrawerHeader>Edit Customer</DrawerHeader>
           <DrawerBody>
             {selectedClient && (
-              <EditCustomerInfo 
-                customer={selectedClient} 
-                onSuccess={() => { 
-                  fetchData(); 
-                  onEditClose(); 
-                }} 
+              <EditCustomerInfo
+                customer={selectedClient}
+                onSuccess={() => {
+                  fetchData();
+                  onEditClose();
+                }}
               />
             )}
           </DrawerBody>
@@ -4546,21 +4890,20 @@ useEffect(() => {
                 />
                 <Input
                   as="select"
-                  value={trainingEditData.scheduleShift || ""}
+                  value={trainingEditData.scheduleShift || "Morning"}
                   onChange={(e) => handleTrainingEditChange("scheduleShift", e.target.value)}
                 >
-                  <option value="">Select schedule</option>
-                  <option value="Regular">Regular</option>
+                  <option value="Morning">Morning</option>
+                  <option value="Afternoon">Afternoon</option>
                   <option value="Night">Night</option>
                   <option value="Weekend">Weekend</option>
-                  <option value="Night/Weekend">Night/Weekend</option>
+                  <option value="VIP">VIP</option>
                 </Input>
                 <Input
                   as="select"
-                  value={trainingEditData.materialStatus || ""}
+                  value={trainingEditData.materialStatus || "Not Delivered"}
                   onChange={(e) => handleTrainingEditChange("materialStatus", e.target.value)}
                 >
-                  <option value="">Select material status</option>
                   <option value="Not Delivered">Not Delivered</option>
                   <option value="Delivered">Delivered</option>
                 </Input>
@@ -4929,26 +5272,26 @@ useEffect(() => {
         </ModalContent>
       </Modal>
 
-    
+
 
       {/* Update card for services */}
       {showUpdateCard && (
         <>
-          <Box 
-            position="fixed" 
-            top={0} 
-            left={0} 
-            right={0} 
-            bottom={0} 
-            bg="rgba(0,0,0,0.5)" 
+          <Box
+            position="fixed"
+            top={0}
+            left={0}
+            right={0}
+            bottom={0}
+            bg="rgba(0,0,0,0.5)"
             zIndex={1000}
             onClick={() => setShowUpdateCard(false)}
           />
-          <Card 
-            position="fixed" 
-            top="50%" 
-            left="50%" 
-            transform="translate(-50%, -50%)" 
+          <Card
+            position="fixed"
+            top="50%"
+            left="50%"
+            transform="translate(-50%, -50%)"
             zIndex={1001}
             width={isMobile ? "95%" : "520px"}
             maxH={{ base: "90vh", md: "80vh" }}

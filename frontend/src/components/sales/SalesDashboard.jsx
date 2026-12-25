@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Box,
   Flex,
@@ -9,7 +9,6 @@ import {
   Text,
   Spinner,
   Icon,
-  useColorMode,
   Badge,
   Modal,
   ModalOverlay,
@@ -25,7 +24,7 @@ import { Bar } from 'react-chartjs-2';
 import { MdPeople, MdCheckCircle, MdPendingActions, MdError, MdNote } from 'react-icons/md';
 import { FiCheckCircle, FiCheck, FiClock } from 'react-icons/fi';
 import axiosInstance from '../../services/axiosInstance';
-import { getMyTasks, getTaskStats } from '../../services/taskService';
+import { getTaskStats } from '../../services/taskService';
 import { Chart, registerables } from 'chart.js';
 
 // Register Chart.js components
@@ -37,7 +36,7 @@ const formatNumber = (value) => {
 };
 
 const formatCurrency = (value) => {
-  return new Intl.NumberFormat('en-US', {
+  return new globalThis.Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'ETB'
   }).format(Number(value) || 0);
@@ -54,11 +53,9 @@ const Dashboard = () => {
   });
   const [deliveredOrders, setDeliveredOrders] = useState(0);
   const [totalCommission, setTotalCommission] = useState(0);
-  const { colorMode } = useColorMode();
   const [notes, setNotes] = useState([]);
   const [selectedNote, setSelectedNote] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [tasks, setTasks] = useState([]);
   const [taskStats, setTaskStats] = useState({
     totalTasks: 0,
     completedTasks: 0,
@@ -73,16 +70,18 @@ const Dashboard = () => {
   const textColor = useColorModeValue('gray.700', 'gray.200');
 
   useEffect(() => {
+    let isMounted = true;
     const fetchNotes = async () => {
       try {
-        const response = await axiosInstance.get('/notes');
-        setNotes(response.data);
+        const response = await axiosInstance.get('/notes', { timeout: 8000 });
+        if (isMounted) setNotes(Array.isArray(response.data) ? response.data : []);
       } catch (error) {
         console.error('Error fetching notes:', error);
       }
     };
 
     fetchNotes();
+    return () => { isMounted = false; };
   }, []);
 
   const openNote = async (noteId) => {
@@ -96,48 +95,40 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
+    let isMounted = true;
     const fetchData = async () => {
-      try {
-        setLoading(true);
-      const [followupStatsRes, tasksRes, taskStatsRes, ordersStatsRes, completedCustomersRes] = await Promise.all([
-        axiosInstance.get('/followups/stats'),
-        getMyTasks(),
-        getTaskStats(),
-        axiosInstance.get('/orders/stats'),
-        axiosInstance.get('/sales-customers', { params: { followupStatus: 'Completed' } })
+      setLoading(true);
+      setError(null);
+      const requestOptions = { timeout: 8000 };
+      const results = await Promise.allSettled([
+        axiosInstance.get('/followups/stats', requestOptions),
+        getTaskStats(requestOptions),
+        axiosInstance.get('/orders/stats', requestOptions),
+        axiosInstance.get('/sales-customers/stats', requestOptions)
       ]);
+      if (!isMounted) return;
 
-        const followupStats = followupStatsRes.data || {};
-        const orderStats = ordersStatsRes.data || {};
-
+      const [followupsResult, tasksResult, ordersResult, salesResult] = results;
+      if (followupsResult.status === 'fulfilled') {
+        const followupStats = followupsResult.value.data || {};
         setFollowupMetrics({
           total: followupStats.total || 0,
           completed: followupStats.completed || 0,
           pending: followupStats.pending || 0,
           overdue: followupStats.overdue || 0,
         });
-
-        setDeliveredOrders(orderStats.deliveredOrders || 0);
-
-      const completedCustomers = Array.isArray(completedCustomersRes.data) ? completedCustomersRes.data : [];
-      const commissionSum = completedCustomers.reduce((sum, customer) => {
-        const netCommission = Number(customer?.commission?.netCommission ?? 0);
-        return sum + (Number.isFinite(netCommission) ? netCommission : 0);
-      }, 0);
-      setTotalCommission(commissionSum);
-
-        // Set task data
-        setTasks(tasksRes);
-        setTaskStats(taskStatsRes);
-      } catch (error) {
-        console.error('Error fetching data:', error);
-        setError('Failed to fetch data');
-      } finally {
-        setLoading(false);
       }
+      if (tasksResult.status === 'fulfilled') setTaskStats(tasksResult.value || {});
+      if (ordersResult.status === 'fulfilled') setDeliveredOrders(ordersResult.value.data?.deliveredOrders || 0);
+      if (salesResult.status === 'fulfilled') setTotalCommission(salesResult.value.data?.totalCommission || 0);
+
+      const failedCount = results.filter((result) => result.status === 'rejected').length;
+      if (failedCount) setError(`${failedCount} dashboard section${failedCount > 1 ? 's are' : ' is'} temporarily unavailable.`);
+      setLoading(false);
     };
 
     fetchData();
+    return () => { isMounted = false; };
   }, []);
 
   const chartData = {
@@ -147,6 +138,8 @@ const Dashboard = () => {
         label: 'Follow-ups',
         data: [followupMetrics.completed, followupMetrics.pending, followupMetrics.overdue],
         backgroundColor: ['#4CAF50', '#FFC107', '#F44336'],
+        borderColor: ['#388E3C', '#FFA000', '#D32F2F'],
+        borderWidth: 1,
         borderRadius: 5,
       },
     ],
@@ -171,7 +164,7 @@ const Dashboard = () => {
   };
 
   return (
-    <Box p={{ base: 2, md: 6 }} bg={bgColor} minHeight="100vh">
+    <Box className="sales-home-dashboard" p={{ base: 2, md: 6 }} minHeight="100%">
       <Heading 
         as="h1" 
         size={{ base: "lg", md: "xl" }} 
@@ -183,15 +176,14 @@ const Dashboard = () => {
         Sales Dashboard
       </Heading>
 
-      {loading ? (
-        <Flex justify="center" align="center" minH="300px">
-          <Spinner size="xl" />
+      {loading && (
+        <Flex align="center" gap={3} mb={4} color={textColor}>
+          <Spinner size="sm" />
+          <Text fontSize="sm">Loading the latest dashboard totals...</Text>
         </Flex>
-      ) : (
-        <>
-          {error && <Text color="red.500">{error}</Text>
-}
-          <SimpleGrid columns={{ base: 1, md: 3, lg: 4 }} spacing={3} mb={6}>
+      )}
+          {error && <Text color="orange.600" mb={4}>{error}</Text>}
+          <SimpleGrid columns={{ base: 1, md: 3, lg: 4 }} spacing={4} mb={6}>
             {[
               {
                 icon: MdPeople,
@@ -233,6 +225,7 @@ const Dashboard = () => {
               <Card
                 key={card.label}
                 boxShadow="md"
+                borderRadius="lg"
                 _hover={{ transform: 'translateY(-3px)', boxShadow: 'lg' }}
                 bg={card.bg}
                 color="white"
@@ -354,31 +347,31 @@ const Dashboard = () => {
               </Text>
               
               <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4}>
-                <Box p={4} bg="blue.50" borderRadius="md" border="1px" borderColor="blue.200">
+                <Box p={4} bg="blue.50" _dark={{ bg: 'whiteAlpha.50', borderColor: 'blue.800' }} borderRadius="md" border="1px" borderColor="blue.200">
                   <Flex align="center" mb={2}>
                     <Icon as={FiCheckCircle} color="blue.500" mr={2} />
-                    <Text fontWeight="bold" color="blue.700">Pending Tasks</Text>
+                    <Text fontWeight="bold" color="blue.700" _dark={{ color: 'blue.200' }}>Pending Tasks</Text>
                   </Flex>
-                  <Text fontSize="2xl" fontWeight="bold" color="blue.600">{taskStats.pendingTasks}</Text>
-                  <Text fontSize="sm" color="blue.500">{taskStats.pendingTasks > 0 ? `${Math.min(2, taskStats.pendingTasks)} due soon` : 'No pending tasks'}</Text>
+                  <Text fontSize="2xl" fontWeight="bold" color="blue.600" _dark={{ color: 'blue.300' }}>{taskStats.pendingTasks}</Text>
+                  <Text fontSize="sm" color="blue.500" _dark={{ color: 'gray.300' }}>{taskStats.pendingTasks > 0 ? `${Math.min(2, taskStats.pendingTasks)} due soon` : 'No pending tasks'}</Text>
                 </Box>
                 
-                <Box p={4} bg="green.50" borderRadius="md" border="1px" borderColor="green.200">
+                <Box p={4} bg="green.50" _dark={{ bg: 'whiteAlpha.50', borderColor: 'green.800' }} borderRadius="md" border="1px" borderColor="green.200">
                   <Flex align="center" mb={2}>
                     <Icon as={FiCheck} color="green.500" mr={2} />
-                    <Text fontWeight="bold" color="green.700">Completed Tasks</Text>
+                    <Text fontWeight="bold" color="green.700" _dark={{ color: 'green.200' }}>Completed Tasks</Text>
                   </Flex>
-                  <Text fontSize="2xl" fontWeight="bold" color="green.600">{taskStats.completedTasks}</Text>
-                  <Text fontSize="sm" color="green.500">This week</Text>
+                  <Text fontSize="2xl" fontWeight="bold" color="green.600" _dark={{ color: 'green.300' }}>{taskStats.completedTasks}</Text>
+                  <Text fontSize="sm" color="green.500" _dark={{ color: 'gray.300' }}>This week</Text>
                 </Box>
                 
-                <Box p={4} bg="orange.50" borderRadius="md" border="1px" borderColor="orange.200">
+                <Box p={4} bg="red.50" _dark={{ bg: 'whiteAlpha.50', borderColor: 'red.800' }} borderRadius="md" border="1px" borderColor="red.200">
                   <Flex align="center" mb={2}>
-                    <Icon as={FiClock} color="orange.500" mr={2} />
-                    <Text fontWeight="bold" color="orange.700">Overdue Tasks</Text>
+                    <Icon as={FiClock} color="red.500" mr={2} />
+                    <Text fontWeight="bold" color="red.700" _dark={{ color: 'red.200' }}>Overdue Tasks</Text>
                   </Flex>
-                  <Text fontSize="2xl" fontWeight="bold" color="orange.600">{taskStats.overdueTasks}</Text>
-                  <Text fontSize="sm" color="orange.500">{taskStats.overdueTasks > 0 ? 'Requires immediate attention' : 'No overdue tasks'}</Text>
+                  <Text fontSize="2xl" fontWeight="bold" color="red.600" _dark={{ color: 'red.300' }}>{taskStats.overdueTasks}</Text>
+                  <Text fontSize="sm" color="red.500" _dark={{ color: 'gray.300' }}>{taskStats.overdueTasks > 0 ? 'Requires immediate attention' : 'No overdue tasks'}</Text>
                 </Box>
               </SimpleGrid>
               
@@ -409,8 +402,6 @@ const Dashboard = () => {
               </ModalFooter>
             </ModalContent>
           </Modal>
-        </>
-      )}
     </Box>
   );
 };

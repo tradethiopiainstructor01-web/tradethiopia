@@ -70,6 +70,10 @@ test('the sale date is saved when a sale is completed, and checked', async (t) =
   t.mock.method(User, 'findById', () => ({ select: async () => agent, then: (ok) => ok(agent) }));
   const record = new SalesCustomer({ customerName: 'Abebe', createdBy: agent._id, agentId: agent._id, followupStatus: 'Pending' });
   t.mock.method(SalesCustomer, 'findById', async () => record);
+  // The student registration copy is not part of this test; skip its database lookups.
+  t.mock.method(require('../services/salesRegistrationMatch'), 'findSalesRegistration', async () => { throw new Error('not in this test'); });
+  // Side jobs (reminders, the activity log) have no database here: answer them at once instead of waiting.
+  t.mock.method(require('../models/Notification'), 'insertMany', async () => []);
   const saved = [];
   t.mock.method(SalesCustomer.prototype, 'save', async function save() { saved.push(this); return this; });
 
@@ -85,13 +89,14 @@ test('the sale date is saved when a sale is completed, and checked', async (t) =
     });
     return res.status;
   };
+  // A completed sale needs a payment slip; the slip is a stand-in image.
   const daysAgo = (days) => new Date(Date.now() + 3 * 3600000 - days * 86400000).toISOString().slice(0, 10);
 
   try {
     assert.equal(await call('PUT', `/${'3'.repeat(24)}`, { followupStatus: 'Completed', saleDate: daysAgo(-2) }), 400);
     assert.equal(saved.length, 0, 'a sale with a future date is not saved');
 
-    assert.equal(await call('PUT', `/${'3'.repeat(24)}`, { followupStatus: 'Completed', saleDate: daysAgo(3) }), 200);
+    assert.equal(await call('PUT', `/${'3'.repeat(24)}`, { followupStatus: 'Completed', saleDate: daysAgo(3), paymentScreenshot: 'data:image/png;base64,AAAA' }), 200);
     assert.equal(oversight.localDay(record.saleDate), daysAgo(3));
     assert.ok(Date.now() - record.completedAt < 60000, 'the entry time is kept');
     const { field, from, to } = record.activities.at(-1).changes.find((c) => c.field === 'saleDate');
@@ -102,7 +107,7 @@ test('the sale date is saved when a sale is completed, and checked', async (t) =
     assert.equal(await call('PUT', `/${'3'.repeat(24)}`, { followupStatus: 'Completed', note: 'Paid', saleDate: daysAgo(1) }), 200);
     assert.equal(record.saleDate, first);
 
-    assert.equal(await call('POST', '', { customerName: 'Sara', followupStatus: 'Completed', saleDate: daysAgo(1) }), 201);
+    assert.equal(await call('POST', '', { customerName: 'Sara', followupStatus: 'Completed', saleDate: daysAgo(1), paymentScreenshot: 'data:image/png;base64,AAAA' }), 201);
     assert.equal(oversight.localDay(saved.at(-1).saleDate), daysAgo(1));
     assert.equal(await call('POST', '', { customerName: 'Kebede', followupStatus: 'Pending', saleDate: daysAgo(1) }), 201);
     assert.equal(saved.at(-1).saleDate, undefined, 'only completed sales have a sale date');
