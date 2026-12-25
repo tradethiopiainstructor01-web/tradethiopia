@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useEffect, useState } from 'react';
 import {
     Container,
@@ -29,7 +30,7 @@ const AssetDashboard = () => {
     // Fetch assets from API
     const fetchAssets = async () => {
         try {
-            const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/assets`);
+            const response = await axiosInstance.get(`/assets`);
             // The API returns {success: true, data: [...]} structure
             // We need to extract the actual assets array from response.data.data
             const assetsData = response.data && response.data.data ? response.data.data : [];

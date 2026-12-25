@@ -19,6 +19,7 @@ import {
   IconButton,
   Image,
   Input,
+  FormErrorMessage,
   InputGroup,
   InputLeftElement,
   Menu,
@@ -63,6 +64,7 @@ import {
   FiUsers
 } from 'react-icons/fi';
 import { getAllCustomers, getInitialCustomers, createCustomer, updateCustomer, deleteCustomer, sendCustomerEmail, sendCustomerSms } from '../../services/customerService';
+import { todayInEthiopia, earliestSaleDate, saleDateProblem } from '../../utils/saleDate';
 import { fetchExternalCourses } from '../../services/api';
 import ETHIOPIAN_BANKS from '../../utils/ethiopianBanks';
 import {
@@ -852,8 +854,11 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
       email: trainingForm.email.trim().toLowerCase(),
       note: trainingForm.note.trim(),
       source: 'Sales',
-      pipelineStatus: 'Assigned'
+      pipelineStatus: 'Assigned',
+      saleDate: trainingForm.followupStatus === 'Completed' ? (trainingForm.saleDate || todayInEthiopia()) : undefined
     };
+    const problem = payload.saleDate && saleDateProblem(payload.saleDate);
+    if (problem) throw new Error(problem);
 
     const created = await createCustomer(payload);
     const mapped = {
@@ -949,6 +954,17 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
       email: detailForm.email.trim().toLowerCase(),
       note: detailForm.note.trim()
     };
+    // The sale date is asked only when the sale is being marked Completed now.
+    if (detailForm.followupStatus === 'Completed' && selectedCustomer.followupStatus !== 'Completed') {
+      payload.saleDate = detailForm.saleDate || todayInEthiopia();
+      const problem = saleDateProblem(payload.saleDate);
+      if (problem) {
+        toast({ title: 'Check the sale date', description: problem, status: 'error', duration: 3200 });
+        return;
+      }
+    } else {
+      delete payload.saleDate;
+    }
 
     setSavingDetail(true);
     try {
@@ -1662,6 +1678,14 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
                     </Select>
                   </FormControl>
                 </SimpleGrid>
+                {detailEditMode && detailForm.followupStatus === 'Completed' && selectedCustomer?.followupStatus !== 'Completed' && (
+                  <FormControl isInvalid={Boolean(saleDateProblem(detailForm.saleDate || todayInEthiopia()))}>
+                    <FormLabel fontSize="12px" color="#334155" fontWeight="800" mb={0}>Sale date</FormLabel>
+                    <Text fontSize="11px" color="#64748b" mb={1}>The day the customer bought. Change it if the sale was made earlier.</Text>
+                    <Input type="date" name="saleDate" value={detailForm.saleDate || todayInEthiopia()} min={earliestSaleDate()} max={todayInEthiopia()} onChange={handleDetailChange} bg={theme.page} h="44px" borderRadius="12px" />
+                    <FormErrorMessage fontSize="11px">{saleDateProblem(detailForm.saleDate || todayInEthiopia())}</FormErrorMessage>
+                  </FormControl>
+                )}
                 {needsCompletionSlip && (
                   <VStack align="stretch" spacing={3} p={3} borderRadius="12px" border="1px solid" borderColor="teal.200" bg="teal.50">
                     <Text fontSize="12px" color="teal.800" fontWeight="800">
@@ -2470,6 +2494,14 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
                     </Select>
                   </FormControl>
                 </SimpleGrid>
+                {trainingForm.followupStatus === 'Completed' && (
+                  <FormControl isInvalid={Boolean(saleDateProblem(trainingForm.saleDate || todayInEthiopia()))}>
+                    <FormLabel fontSize="12px" color="#334155" fontWeight="800" mb={0}>Sale date</FormLabel>
+                    <Text fontSize="11px" color="#64748b" mb={1}>The day the customer bought. Change it if the sale was made earlier.</Text>
+                    <Input type="date" name="saleDate" value={trainingForm.saleDate || todayInEthiopia()} min={earliestSaleDate()} max={todayInEthiopia()} onChange={handleTrainingChange} bg="white" h="44px" borderRadius="12px" />
+                    <FormErrorMessage fontSize="11px">{saleDateProblem(trainingForm.saleDate || todayInEthiopia())}</FormErrorMessage>
+                  </FormControl>
+                )}
                 <SimpleGrid columns={2} spacing={3}>
                   <FormControl>
                     <FormLabel fontSize="12px" color="#334155" fontWeight="800">Schedule</FormLabel>

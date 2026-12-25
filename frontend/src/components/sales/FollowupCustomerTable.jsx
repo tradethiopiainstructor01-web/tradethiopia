@@ -46,6 +46,7 @@ import {
   Portal
 } from '@chakra-ui/react';
 import { AddIcon, EditIcon, DeleteIcon, CheckIcon, CloseIcon, InfoIcon, SettingsIcon, DragHandleIcon } from '@chakra-ui/icons';
+import { todayInEthiopia, earliestSaleDate, saleDateProblem } from '../../utils/saleDate';
 import {
   Drawer,
   DrawerBody,
@@ -1036,6 +1037,10 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
 
     const resolvedBank = (paymentBank && paymentBank.trim()) || customer?.paymentBank || 'Commercial Bank of Ethiopia (CBE)';
 
+    // The day the customer bought; today unless the agent changed it.
+    const saleDate = completionProofData.saleDate || todayInEthiopia();
+    if (saleDateProblem(saleDate)) return;
+
     if (!paymentScreenshot) {
       toast({
         title: 'Payment Screenshot Required',
@@ -1054,7 +1059,8 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
       paymentScreenshot: paymentScreenshot || '',
       paymentOption: paymentOption || 'Full Payment',
       paymentBank: resolvedBank,
-      fsNumber: fsNumber || ''
+      fsNumber: fsNumber || '',
+      saleDate
     };
 
     if (completionProofData.isNew) {
@@ -1332,7 +1338,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
     const newCustomer = newCustomerData;
     // If the new customer has a "Completed" status, calculate commission
     let customerToAdd = { ...newCustomer };
-    
+
     if (newCustomer.contactTitle) {
       const courseDetails = getCourseDetails(newCustomer.contactTitle);
       if (courseDetails) {
@@ -2651,6 +2657,30 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
                   </Text>
                 </Box>
 
+                <FormControl isRequired isInvalid={Boolean(saleDateProblem(completionProofData.saleDate || todayInEthiopia()))}>
+                  <FormLabel htmlFor="sale-date" fontSize="xs" fontWeight="bold">
+                    Sale date
+                  </FormLabel>
+                  <Text fontSize="xs" color="gray.500" mb={1}>
+                    The day the customer bought. Change it if the sale was made on an earlier day.
+                  </Text>
+                  <Input
+                    id="sale-date"
+                    type="date"
+                    size="sm"
+                    maxW="220px"
+                    value={completionProofData.saleDate || todayInEthiopia()}
+                    min={earliestSaleDate()}
+                    max={todayInEthiopia()}
+                    onChange={(e) => setCompletionProofData(prev => ({ ...prev, saleDate: e.target.value }))}
+                  />
+                  {saleDateProblem(completionProofData.saleDate || todayInEthiopia()) && (
+                    <Text fontSize="xs" color="red.500" mt={1}>
+                      {saleDateProblem(completionProofData.saleDate || todayInEthiopia())}
+                    </Text>
+                  )}
+                </FormControl>
+
                 {/* Payment Option, Bank & FS Number row */}
                 <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4}>
                   <FormControl isRequired>
@@ -2785,6 +2815,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
               size="sm"
               leftIcon={<Icon as={FiCheckCircle} />}
               onClick={handleConfirmCompletionProof}
+              isDisabled={Boolean(saleDateProblem(completionProofData?.saleDate || todayInEthiopia()))}
               isLoading={isCompletingSale}
               loadingText="Saving..."
             >

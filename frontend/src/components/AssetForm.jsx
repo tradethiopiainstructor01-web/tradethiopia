@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import axiosInstance from '../services/axiosInstance';
 import { 
   Button, 
   FormControl, 
@@ -84,7 +85,7 @@ const AssetForm = ({ fetchAssets, assetToEdit, setAssetToEdit, categories = [], 
   useEffect(() => {
     const fetchAllUsers = async () => {
       try {
-        const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/users`);
+        const response = await axiosInstance.get(`/users`);
         const data = Array.isArray(response.data) ? response.data : response.data?.data || [];
         setUsers(data.filter(u => u.username && u.username !== "." && u.username !== ".."));
       } catch (error) {
@@ -166,7 +167,7 @@ const AssetForm = ({ fetchAssets, assetToEdit, setAssetToEdit, categories = [], 
 
     try {
       if (assetToEdit) {
-        await axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${assetToEdit._id}`, payload);
+        await axiosInstance.put(`/assets/${assetToEdit._id}`, payload);
         toast({
           title: "Asset Updated",
           description: `Successfully updated ${name}`,
@@ -175,7 +176,7 @@ const AssetForm = ({ fetchAssets, assetToEdit, setAssetToEdit, categories = [], 
           isClosable: true,
         });
       } else {
-        await axios.post(`${import.meta.env.VITE_API_URL}/api/assets`, payload);
+        await axiosInstance.post(`/assets`, payload);
         toast({
           title: "Asset Created",
           description: `Successfully added ${name} to inventory`,

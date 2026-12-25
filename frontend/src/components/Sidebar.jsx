@@ -41,6 +41,7 @@ import {
 } from "react-icons/fi";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { useUserStore } from "../store/user";
+import { isReportLeader } from "../utils/departmentReports";
 
 /* ─── colour tokens ─── */
 const SIDEBAR_BG       = "#1a2e22";
@@ -322,6 +323,10 @@ const Sidebar = ({ isCollapsed: controlledIsCollapsed, onToggleCollapse }) => {
         <SidebarItem to="/hr-kpi" icon={FiBarChart2} label="KPI" isCollapsed={effectiveIsCollapsed} isActive={isActive("/hr-kpi")} />
         <SidebarItem to="/profile" icon={FiUser} label="HR Profile" isCollapsed={effectiveIsCollapsed} isActive={isActive("/profile")} />
         
+        {isReportLeader(currentUser) && (
+          <SidebarItem to="/department-report" icon={FiFileText} label="Report to COO" isCollapsed={effectiveIsCollapsed} isActive={isActive("/department-report")} />
+        )}
+
         {/* Document Management Category */}
         <SidebarExpandableItem
           icon={FiFileText}

@@ -1,6 +1,10 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
 
+// People HR has marked as resigned may not use the system any more.
+const CLOSED_MESSAGE = 'This account is closed because the person has resigned. Contact HR if this is a mistake.';
+const isClosedAccount = (user) => Boolean(user?.resignedAt);
+
 // Every API call needs the signed-in user; reading it from Atlas each time added
 // a database round trip to every request. Users are kept briefly in memory and
 // dropped as soon as their record is written (role change, deactivation, delete).
@@ -48,6 +52,10 @@ const protect = async (req, res, next) => {
         if (!req.user) {
             return res.status(401).json({ success: false, message: "Not authorized, user not found" });
         }
+        // A login from before HR recorded the resignation stops working at once.
+        if (isClosedAccount(req.user)) {
+            return res.status(401).json({ success: false, message: CLOSED_MESSAGE });
+        }
         
         next();
     } catch (error) {
@@ -68,7 +76,9 @@ const optionalAuth = async (req, res, next) => {
 
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = await findUser(decoded.id);
+        const user = await findUser(decoded.id);
+        // A resigned person counts as not logged in.
+        req.user = isClosedAccount(user) ? undefined : user;
     } catch (error) {
         // Token invalid or expired, continue without req.user
     }
@@ -79,4 +89,6 @@ const optionalAuth = async (req, res, next) => {
 module.exports = {
   protect,
   optionalAuth,
+  isClosedAccount,
+  CLOSED_MESSAGE,
 };

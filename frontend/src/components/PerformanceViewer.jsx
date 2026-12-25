@@ -3,6 +3,7 @@ import { Box, Heading, SimpleGrid, Stat, StatLabel, StatNumber, Spinner, Center,
 import { Line, Bar } from 'react-chartjs-2';
 import Chart from 'chart.js/auto';
 import axios from 'axios';
+import { getAuthItem } from '../utils/authStorage';
 
 const PerformanceViewer = ({ department = 'All', timeRange = '30d', metrics = { followups: true, assets: true, resources: true } }) => {
   const [loading, setLoading] = useState(true);
@@ -20,9 +21,9 @@ const PerformanceViewer = ({ department = 'All', timeRange = '30d', metrics = { 
         // Counts
         const base = import.meta.env.VITE_API_URL || '';
         const [followupRes, usersRes, assetsRes] = await Promise.allSettled([
-          fetch(`${base}/api/followup`),
-          fetch(`${base}/api/users`),
-          fetch(`${base}/api/assets`),
+          fetch(`${base}/api/followup`, { headers: { Authorization: `Bearer ${getAuthItem('userToken')}` } }),
+          fetch(`${base}/api/users`, { headers: { Authorization: `Bearer ${getAuthItem('userToken')}` } }),
+          fetch(`${base}/api/assets`, { headers: { Authorization: `Bearer ${getAuthItem('userToken')}` } }),
         ]);
 
         const safeJson = async (res) => {

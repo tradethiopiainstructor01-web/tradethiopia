@@ -79,6 +79,7 @@ const SalesManagerSidebar = ({ isCollapsed = false, onToggleSidebar }) => {
     { name: 'Team Management', icon: FiUsers, path: '/salesmanager/team' },
     { name: 'Task Management', icon: FiCheckCircle, path: '/salesmanager/tasks' },
     { name: 'Reports', icon: FiPieChart, path: '/salesmanager/reports' },
+    { name: 'Report to COO', icon: FiClipboard, path: '/department-report' },
     { name: 'Content Tracker Report', icon: FiClipboard, path: '/salesmanager/content-tracker-report' },
     { name: 'Calendar', icon: FiCalendar, path: '/salesmanager/calendar' },
     { name: 'Notice Board', icon: FiMessageSquare, path: '/salesmanager/messages' },

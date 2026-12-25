@@ -170,6 +170,23 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    // Recorded by HR: the last working day. A resigned account is also inactive.
+    resignedAt: { type: Date, default: null },
+    resignationNote: { type: String, default: '', maxlength: 500 },
+    resignationRecordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    // Every time a resignation was recorded, undone or ended by reactivating, never removed.
+    resignationHistory: {
+        type: [{
+            _id: false,
+            action: { type: String, enum: ['resigned', 'undone', 'reactivated'], required: true },
+            date: Date,
+            note: { type: String, default: '' },
+            by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+            byName: { type: String, default: '' },
+            at: { type: Date, default: Date.now },
+        }],
+        default: undefined,
+    },
     hireDate: {
         type: Date,
         required: false, // Optional

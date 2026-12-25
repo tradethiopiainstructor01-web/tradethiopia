@@ -4,7 +4,7 @@ import {
     Badge, HStack, Flex, Icon, Tooltip
 } from '@chakra-ui/react';
 import { useState, useEffect, useMemo } from 'react';
-import axios from 'axios';
+import axiosInstance from '../services/axiosInstance';
 import { FiDollarSign, FiCreditCard, FiFileText, FiShield, FiUserCheck, FiInfo } from 'react-icons/fi';
 import { calculateNetSalary, formatETB } from '../utils/ethiopianTax';
 
@@ -31,7 +31,7 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
         const fetchUserData = async () => {
             if (userId) {
                 try {
-                    const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/users/${userId}`);
+                    const response = await axiosInstance.get(`/users/${userId}`);
                     const userData = response.data.user || response.data.data?.user || response.data;
                     setNewUser({
                         name: userData.username || "",
@@ -73,9 +73,7 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
 
     const handleSubmit = async () => {
         try {
-            const url = userId 
-                ? `${import.meta.env.VITE_API_URL}/api/users/${userId}` 
-                : `${import.meta.env.VITE_API_URL}/api/users`;
+            const url = userId ? `/users/${userId}` : '/users';
             const method = userId ? 'put' : 'post';
     
             const salaryValue = newUser.salary !== "" ? Number(newUser.salary) : undefined;
@@ -100,7 +98,7 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
                 }
             };
     
-            const response = await axios[method](url, dataToSend);
+            const response = await axiosInstance[method](url, dataToSend);
             
             if (response.data.success || response.status === 200 || response.status === 201) {
                 toast({

@@ -36,7 +36,7 @@ router.route('/:id')
   .put(protect, updateCustomer)
   .delete(protect, deleteCustomer);
 
-router.put('/:id/assign', protect, authorize('salesmanager', 'sales_manager', 'sales manager'), assignCustomer);
+router.put('/:id/assign', protect, authorize('salesmanager', 'sales_manager', 'sales manager', 'coo', 'ceo', 'admin'), assignCustomer);
 
 // Alias for /api/sales-customers with followupStatus=Completed
 router.get('/salescustomers', protect, getCustomers);

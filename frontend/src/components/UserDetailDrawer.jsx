@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import ResignationPanel, { resignedOn } from './hr/ResignationPanel.jsx';
 import {
   Alert,
   AlertIcon,
@@ -417,6 +418,8 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
   const handleDirectStatusChange = async (newStatus) => {
     const currentEmp = profile || summaryUser || {};
     if (!currentEmp._id) return;
+    if (newStatus === 'active' && currentEmp.resignedAt
+      && !window.confirm(`${currentEmp.fullName || currentEmp.username} is marked as resigned. Activating the account ends the resignation (it stays in the history). Continue?`)) return;
     try {
       const response = await axiosInstance.put(`/users/${currentEmp._id}`, { status: newStatus });
       const updatedUser = response.data?.data || { ...currentEmp, status: newStatus };
@@ -789,6 +792,9 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
                       <Badge colorScheme={employee.status === 'active' ? 'green' : 'red'} borderRadius="full" px={2.5} py={0.5}>
                         {employee.status ? employee.status.toUpperCase() : 'UNKNOWN'}
                       </Badge>
+                      {employee.resignedAt && (
+                        <Badge colorScheme="orange" borderRadius="full" px={2.5} py={0.5}>Resigned {resignedOn(employee.resignedAt)}</Badge>
+                      )}
                       <Badge colorScheme="teal" borderRadius="full" px={2.5} py={0.5}>{employee.role || 'No role'}</Badge>
                       <Badge
                         colorScheme={employee.examBypass ? 'purple' : 'gray'}
@@ -1381,7 +1387,7 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
                                 Stored account status
                               </Text>
                               <Text mt={1} fontSize="xl" fontWeight="800">
-                                {hasAccountAccess ? 'Active account' : 'Inactive account'}
+                                {employee.resignedAt ? 'Resigned' : hasAccountAccess ? 'Active account' : 'Inactive account'}
                               </Text>
                             </Box>
                           </HStack>
@@ -1414,6 +1420,15 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
                         <Text mt={4} fontSize="xs" color="whiteAlpha.800">
                           Active accounts have operational access to the platform based on their security role and onboarding workflow permissions.
                         </Text>
+                        <Box mt={4} bg="white" color="gray.800" borderRadius="lg" px={3} py={2.5} fontSize="sm">
+                          <ResignationPanel
+                            user={employee}
+                            onChanged={(changed) => {
+                              setProfile((previous) => ({ ...(previous || summaryUser || {}), ...changed }));
+                              if (onUserUpdated) onUserUpdated(changed);
+                            }}
+                          />
+                        </Box>
                       </Box>
 
                       {/* HR Onboarding, Tutorial & Exam Permission Controls */}

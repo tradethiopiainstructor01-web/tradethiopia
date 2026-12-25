@@ -1,4 +1,5 @@
 // src/CategoryForm.jsx
+import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect } from 'react';
 import { Formik, Form, Field } from 'formik';
 import * as Yup from 'yup';
@@ -31,7 +32,7 @@ const CategoryForm = () => {
 
   const handleSubmit = async (values) => {
     try {
-      const response = await axios.post(`/api/assetcategories`, values);
+      const response = await axiosInstance.post(`/assetcategories`, values);
       console.log("Category created:", response.data);
     } catch (error) {
       console.error("Error creating category:", error);

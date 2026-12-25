@@ -1,5 +1,6 @@
 const InventoryItem = require('../models/InventoryItem');
 const SalesCustomer = require('../models/SalesCustomer');
+const { WITHOUT_PHOTOS } = require('../utils/salesFields');
 const User = require('../models/user.model');
 const Purchase = require('../models/Purchase');
 const Cost = require('../models/Cost');
@@ -242,7 +243,7 @@ exports.getAgentSalesPerformance = async (req, res) => {
       const sales = await SalesCustomer.find({
         agentId: agent._id,
         followupStatus: 'Completed'
-      });
+      }).select(WITHOUT_PHOTOS);
 
       // Calculate gross and net commission for this agent
       let totalGrossCommission = 0;

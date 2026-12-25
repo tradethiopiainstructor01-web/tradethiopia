@@ -42,6 +42,7 @@ import {
 } from "react-icons/fi";
 import { getNotifications } from "../../services/notificationService";
 import { useUserStore } from "../../store/user";
+import { isReportLeader } from "../../utils/departmentReports";
 
 const normalizeRoleValue = (value = "") =>
   value.toString().trim().toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -481,6 +482,20 @@ const SSidebar = ({ isCollapsed: collapsedProp, toggleCollapse: toggleProp, acti
                 activeTextColor={activeTextColor}
                 activeBg={activeBg}
               />
+              {isReportLeader(currentUser) && (
+                <SidebarLink
+                  isCollapsed={isCollapsed}
+                  to="/department-report"
+                  icon={<FiClipboard size={17} />}
+                  label="Report to COO"
+                  active={isActive("/department-report")}
+                  iconColor={iconColor}
+                  activeIconColor={activeIconColor}
+                  textColor={textColor}
+                  activeTextColor={activeTextColor}
+                  activeBg={activeBg}
+                />
+              )}
               <SidebarLink
                 isCollapsed={isCollapsed}
                 to="/customer/kpi"

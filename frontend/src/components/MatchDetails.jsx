@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect } from 'react';
 import {
   Box,
@@ -45,8 +46,8 @@ const MatchDetails = ({ match, onBack, onSaveMatch, isMatchSaved, savedBy }) => 
       setLoading(true);
       try {
         const [buyerRes, sellerRes] = await Promise.all([
-          axios.get(`${import.meta.env.VITE_API_URL}/api/buyers/${match.buyerId}`),
-          axios.get(`${import.meta.env.VITE_API_URL}/api/sellers/${match.sellerId}`)
+          axiosInstance.get(`/buyers/${match.buyerId}`),
+          axiosInstance.get(`/sellers/${match.sellerId}`)
         ]);
         
         setBuyerDetails(buyerRes.data);
@@ -82,7 +83,7 @@ const MatchDetails = ({ match, onBack, onSaveMatch, isMatchSaved, savedBy }) => 
     // If match is already saved, update the notes
     if (match._id) {
       try {
-        await axios.put(`${import.meta.env.VITE_API_URL}/api/saved-matches/${match._id}`, {
+        await axiosInstance.put(`/saved-matches/${match._id}`, {
           notes
         });
         toast({

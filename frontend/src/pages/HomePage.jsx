@@ -107,6 +107,7 @@ import { getUserDepartment } from '../utils/department.js';
 import { calculateNetSalary, formatETB } from '../utils/ethiopianTax.js';
 import CreatePage from './CreatePage';
 import UserDetailDrawer from '../components/UserDetailDrawer.jsx';
+import { resignedOn } from '../components/hr/ResignationPanel.jsx';
 
 // Helper function to calculate user profile completeness level
 const calculateCompleteness = (u) => {
@@ -510,7 +511,9 @@ const HomePage = () => {
       }
       
       // 4. Status matching
-      if (statusFilter !== 'All') {
+      if (statusFilter === 'resigned') {
+        if (!user.resignedAt) return false;
+      } else if (statusFilter !== 'All') {
         if (user.status !== statusFilter) return false;
       }
 
@@ -1033,6 +1036,7 @@ const HomePage = () => {
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
+                <option value="resigned">Resigned</option>
               </Select>
 
               <Button
@@ -1416,10 +1420,13 @@ const HomePage = () => {
                         </Td>
                         <Td>
                           <HStack spacing={1.5}>
-                            <Box w={2} h={2} borderRadius="full" bg={user.status === 'active' ? 'green.400' : 'gray.400'} />
-                            <Text fontSize="xs" fontWeight="700" color="gray.700">
-                              {user.status === 'active' ? 'Active' : 'Inactive'}
-                            </Text>
+                            <Box w={2} h={2} borderRadius="full" bg={user.resignedAt ? 'orange.400' : user.status === 'active' ? 'green.400' : 'gray.400'} />
+                            <Box>
+                              <Text fontSize="xs" fontWeight="700" color="gray.700">
+                                {user.resignedAt ? 'Resigned' : user.status === 'active' ? 'Active' : 'Inactive'}
+                              </Text>
+                              {user.resignedAt && <Text fontSize="10px" color="gray.500">{resignedOn(user.resignedAt)}</Text>}
+                            </Box>
                           </HStack>
                         </Td>
                         <Td>

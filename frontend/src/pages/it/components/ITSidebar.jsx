@@ -1,4 +1,7 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useUserStore } from '../../../store/user';
+import { isReportLeader } from '../../../utils/departmentReports';
 import {
   Avatar,
   Badge,
@@ -195,6 +198,8 @@ export default function ITSidebar({
   isCollapsed = false,
   setIsCollapsed,
 }) {
+  const navigate = useNavigate();
+  const currentUser = useUserStore((state) => state.currentUser);
   const { colorMode, toggleColorMode } = useColorMode();
   const borderColor = useColorModeValue('rgba(226, 232, 240, 0.8)', 'rgba(30, 41, 59, 0.8)');
   const sidebarBg = useColorModeValue(
@@ -386,6 +391,9 @@ export default function ITSidebar({
               onClick={() => setActiveSection('reports')}
               isCollapsed={isCollapsed}
             />
+            {isReportLeader(currentUser) && (
+              <SidebarButton label="Report to COO" icon={FiFileText} onClick={() => navigate('/department-report')} isCollapsed={isCollapsed} />
+            )}
           </SidebarSection>
 
           <SidebarSection title="Workspace" icon={FiZap} isCollapsed={isCollapsed}>

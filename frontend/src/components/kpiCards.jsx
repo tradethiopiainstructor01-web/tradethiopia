@@ -21,6 +21,7 @@ const itemVariants = {
 import { FaUsers, FaUserPlus, FaUserCheck, FaTasks, FaBox } from 'react-icons/fa';
 import axios from 'axios';
 import axiosInstance from '../services/axiosInstance';
+import { getAuthItem } from '../utils/authStorage';
 
 const KpiCards = ({ department = 'All' }) => {
   const bgColor = useColorModeValue("white", "gray.700");
@@ -39,7 +40,7 @@ const KpiCards = ({ department = 'All' }) => {
           // Optimized Central Stats Fetch
           const [statsRes, followupsRes, resourcesRes] = await Promise.all([
             axiosInstance.get('/users/hr-stats'),
-            fetch(`${import.meta.env.VITE_API_URL}/api/followup`),
+            fetch(`${import.meta.env.VITE_API_URL}/api/followup`, { headers: { Authorization: `Bearer ${getAuthItem('userToken')}` } }),
             fetch(`${import.meta.env.VITE_API_URL}/api/resources`)
           ]);
 
@@ -58,10 +59,10 @@ const KpiCards = ({ department = 'All' }) => {
         } else {
           // Fallback to client-side filtering for department specific metrics
           const [followupsRes, usersRes, resourcesRes, assetsRes] = await Promise.all([
-            fetch(`${import.meta.env.VITE_API_URL}/api/followup`),
-            fetch(`${import.meta.env.VITE_API_URL}/api/users`),
+            fetch(`${import.meta.env.VITE_API_URL}/api/followup`, { headers: { Authorization: `Bearer ${getAuthItem('userToken')}` } }),
+            fetch(`${import.meta.env.VITE_API_URL}/api/users`, { headers: { Authorization: `Bearer ${getAuthItem('userToken')}` } }),
             fetch(`${import.meta.env.VITE_API_URL}/api/resources`),
-            axios.get(`${import.meta.env.VITE_API_URL}/api/assets`),
+            axiosInstance.get(`/assets`),
           ]);
 
           const followupsJson = followupsRes.ok ? await followupsRes.json() : null;

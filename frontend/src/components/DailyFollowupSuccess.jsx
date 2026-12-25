@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import axiosInstance from '../services/axiosInstance';
 import { Box, Heading, Center, Spinner, Text, chakra } from '@chakra-ui/react';
 import { Line } from 'react-chartjs-2';
 import { motion } from 'framer-motion';
@@ -13,13 +14,13 @@ const DailyFollowupSuccess = ({ department = 'All' }) => {
   const fetchFollowups = async () => {
     setLoading(true);
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/followup`);
+      const res = await axiosInstance.get(`/followup`);
       const list = Array.isArray(res.data) ? res.data : (res.data.data || []);
 
       let usersInDept = null;
       if (department && department !== 'All') {
         try {
-          const ures = await axios.get(`${import.meta.env.VITE_API_URL}/api/users`);
+          const ures = await axiosInstance.get(`/users`);
           const ulist = Array.isArray(ures.data) ? ures.data : (ures.data.data || []);
           usersInDept = new Set(ulist.filter(u => (u.jobTitle && u.jobTitle.trim() ? u.jobTitle.trim() : 'Unassigned') === department).map(u => u.username || u.userName || ''));
         } catch (e) {

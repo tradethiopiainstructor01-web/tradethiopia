@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import {
@@ -42,8 +43,8 @@ const AssetCategoryList = () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await axios.get(
-        `${import.meta.env.VITE_API_URL}/api/assetcategories`
+      const response = await axiosInstance.get(
+        `/assetcategories`
       );
       // The API returns {success: true, data: [...]} structure
       // We need to extract the actual categories array from response.data.data
@@ -79,8 +80,8 @@ const AssetCategoryList = () => {
     if (categoryToDelete) {
       setIsDeleting(true);
       try {
-        await axios.delete(
-          `${import.meta.env.VITE_API_URL}/api/assetcategories/${categoryToDelete._id}`
+        await axiosInstance.delete(
+          `/assetcategories/${categoryToDelete._id}`
         );
         toast({
           title: "Category deleted.",
@@ -112,8 +113,8 @@ const AssetCategoryList = () => {
 
     setIsUpdating(true);
     try {
-      await axios.put(
-        `${import.meta.env.VITE_API_URL}/api/assetcategories/${editCategory._id}`,
+      await axiosInstance.put(
+        `/assetcategories/${editCategory._id}`,
         { name: newCategoryName }
       );
       toast({

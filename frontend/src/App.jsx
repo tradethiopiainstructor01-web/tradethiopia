@@ -107,6 +107,7 @@ const FinancePayrollPage = lazy(() => import("./pages/sales/FinancePayrollPage.j
 const CommissionApprovalPage = lazy(() => import("./pages/sales/CommissionApprovalPage.jsx"));
 const FinanceFormsPage = lazy(() => import("./pages/sales/FinanceFormsPage.jsx"));
 const B2BDashboard = lazy(() => import("./pages/B2BDashboard"));
+const DepartmentReportPage = lazy(() => import("./pages/DepartmentReportPage"));
 const COODashboard = lazy(() => import("./pages/COODashboard"));
 const TradexTVDashboard = lazy(() => import("./pages/TradexTVDashboard"));
 const ITDashboard = lazy(() => import("./pages/it/ITDashboard"));
@@ -493,15 +494,22 @@ function App() {
         }
       />
       <Route path="/b2b-dashboard" element={<DashboardPermitRoute><B2BDashboard /></DashboardPermitRoute>} />
-      {['/coo-dashboard', '/coo', '/coo/dashboard', '/2-coo', '/coo-2', '/coo2', '/2coo', '/coo-v2', '/coo2-dashboard', '/coo2/dashboard'].map((path) => (
+      <Route path="/department-report" element={<ProtectedRoute><DepartmentReportPage /></ProtectedRoute>} />
+      {/* COO, CEO and admin open the full COO dashboard; the 2 COO Hub keeps its own addresses. */}
+      {['/coo-dashboard', '/ceo-dashboard', '/coo-legacy'].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={<RoleProtectedRoute allowedRoles={['coo', 'ceo', 'admin']}><COODashboard /></RoleProtectedRoute>}
+        />
+      ))}
+      {['/coo', '/coo/dashboard', '/2-coo', '/coo-2', '/coo2', '/2coo', '/coo-v2', '/coo2-dashboard', '/coo2/dashboard'].map((path) => (
         <Route
           key={path}
           path={path}
           element={<DashboardPermitRoute><CooTwoDashboard /></DashboardPermitRoute>}
         />
       ))}
-      <Route path="/coo-legacy" element={<COODashboard />} />
-      <Route path="/ceo-dashboard" element={<COODashboard />} />
       <Route path="/tradextv-dashboard" element={<DashboardPermitRoute><TradexTVDashboard /></DashboardPermitRoute>} />
       <Route path="/reception-dashboard" element={<DashboardPermitRoute><LayoutWrapper><ReceptionDashboard /></LayoutWrapper></DashboardPermitRoute>} />
       <Route

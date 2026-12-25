@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import axiosInstance from '../../services/axiosInstance';
 import axios from "axios";
 import {
   Alert,
@@ -88,7 +89,7 @@ export default function SocialMediaActivationsManager() {
   const fetchAccounts = async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/social-account-credentials`);
+      const response = await axiosInstance.get(`/social-account-credentials`);
       setAccounts(Array.isArray(response.data) ? response.data : response.data?.data || []);
       setError("");
     } catch (fetchError) {
@@ -137,7 +138,7 @@ export default function SocialMediaActivationsManager() {
 
     try {
       setUpdatingId(account._id);
-      await axios.put(`${import.meta.env.VITE_API_URL}/api/social-account-credentials/${account._id}`, buildUpdatePayload(account, active));
+      await axiosInstance.put(`/social-account-credentials/${account._id}`, buildUpdatePayload(account, active));
       setAccounts((prev) => prev.map((item) => (item._id === account._id ? { ...item, active } : item)));
       toast({
         title: active ? "Account activated" : "Account deactivated",

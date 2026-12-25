@@ -52,6 +52,7 @@ import {
 } from "react-icons/fi";
 import { Link as RouterLink, useNavigate, useLocation } from "react-router-dom";
 import { useUserStore } from "../../store/user";
+import { isReportLeader } from "../../utils/departmentReports";
 import NotesLauncher from "../notes/NotesLauncher";
 import ChatLauncher from "../chat/ChatLauncher";
 import NotificationBall from "../notifications/NotificationBall";
@@ -417,6 +418,7 @@ const Cnavbar = ({ onToggleSidebar, activeSectionTitle = "Overview" }) => {
                 ...(isCSM
                   ? [
                       { to: "/customerreport", icon: <FiFileText />, label: "Executive Report" },
+                      ...(isReportLeader(currentUser) ? [{ to: "/department-report", icon: <FiFileText />, label: "Report to COO" }] : []),
                       { to: "/customer/kpi", icon: <FiFileText />, label: "KPI Dashboard" },
                       { to: "/followup-report", icon: <FiFileText />, label: "Follow-up Report" },
                       { to: "/customer-settings", icon: <FiSettings />, label: "Service Settings" },

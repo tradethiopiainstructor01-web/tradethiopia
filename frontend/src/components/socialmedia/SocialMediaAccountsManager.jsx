@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import axiosInstance from '../../services/axiosInstance';
 import axios from "axios";
 import {
   Alert,
@@ -166,7 +167,7 @@ export default function SocialMediaAccountsManager({ emailOnly = false, onSocial
   const fetchAccounts = async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/social-account-credentials`);
+      const response = await axiosInstance.get(`/social-account-credentials`);
       setAccounts(Array.isArray(response.data) ? response.data : response.data?.data || []);
       setError("");
     } catch (fetchError) {
@@ -185,7 +186,7 @@ export default function SocialMediaAccountsManager({ emailOnly = false, onSocial
     const fetchHrAssets = async () => {
       try {
         setAssetsLoading(true);
-        const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/assets`);
+        const response = await axiosInstance.get(`/assets`);
         setHrAssets(Array.isArray(response.data) ? response.data : response.data?.data || []);
         setAssetsError("");
       } catch (fetchError) {
@@ -275,7 +276,7 @@ export default function SocialMediaAccountsManager({ emailOnly = false, onSocial
 
     try {
       setSyncingPlatforms((prev) => [...prev, platform]);
-      const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/social-account-credentials/sync-email-social-account`, {
+      const response = await axiosInstance.post(`/social-account-credentials/sync-email-social-account`, {
         ...form,
         socialPlatforms: [platform],
       });
@@ -344,13 +345,13 @@ export default function SocialMediaAccountsManager({ emailOnly = false, onSocial
       setSaving(true);
       let response;
       if (editingAccount?._id) {
-        response = await axios.put(`${import.meta.env.VITE_API_URL}/api/social-account-credentials/${editingAccount._id}`, form);
+        response = await axiosInstance.put(`/social-account-credentials/${editingAccount._id}`, form);
         toast({ title: "Account updated", status: "success", duration: 3000, isClosable: true });
         if (selectedAccount?._id === editingAccount._id) {
           setSelectedAccount({ ...selectedAccount, ...form });
         }
       } else {
-        response = await axios.post(`${import.meta.env.VITE_API_URL}/api/social-account-credentials`, form);
+        response = await axiosInstance.post(`/social-account-credentials`, form);
         toast({ title: "Account created", status: "success", duration: 3000, isClosable: true });
       }
       closeModal();
@@ -376,7 +377,7 @@ export default function SocialMediaAccountsManager({ emailOnly = false, onSocial
 
   const handleDelete = async (accountId) => {
     try {
-      await axios.delete(`${import.meta.env.VITE_API_URL}/api/social-account-credentials/${accountId}`);
+      await axiosInstance.delete(`/social-account-credentials/${accountId}`);
       setAccounts((prev) => prev.map((item) => (item._id === accountId ? { ...item, active: false } : item)));
       toast({ title: "Account deactivated", status: "success", duration: 3000, isClosable: true });
       if (selectedAccount?._id === accountId) {

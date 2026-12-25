@@ -341,6 +341,8 @@ app.use('/api/stock', stockRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/order-customers', orderCustomerRoutes);
 app.use('/api/sales-manager', salesManagerRoutes);
+app.use('/api/coo-dashboard/sales', require('./routes/cooSalesRoutes'));
+app.use('/api/department-reports', require('./routes/departmentReportRoutes'));
 app.use('/api/sales-targets', salesTargetRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/calendar', calendarRoutes);
@@ -427,6 +429,10 @@ if (require.main === module) {
       try { require('./controllers/tessbinController').warmTessbinCache(); } catch (_) {}
       try { require('./controllers/user.controller').warmUserCaches(); } catch (_) {}
       try { require('./utils/salesActivityHistory').backfillSalesActivityHistory(); } catch (_) {}
+      // The COO's sales figures, then the department figures; the first read is slow.
+      require('./services/salesRecordStore').preload()
+        .then(() => require('./controllers/cooDashboardController').preloadKpis())
+        .catch((err) => console.error('Department figures preload failed:', err.message));
 
       // Sync approaching and overdue company document licenses for HR
       syncAllApproachingLicenses(app).catch((err) =>
