@@ -1,32 +1,41 @@
-import React, { useState, useEffect } from "react";
-import { Box, Drawer, DrawerOverlay, DrawerContent, useDisclosure, Text } from "@chakra-ui/react";
+import { lazy, Suspense, useState, useEffect } from "react";
+import { Box, Drawer, DrawerOverlay, DrawerContent, useDisclosure, useColorMode, Text, Spinner, Flex } from "@chakra-ui/react";
 import SSidebar from "./Ssidebar";
 import SNavbar from "./Snavbar";
 import FollowupPage from "./FollowupPage";
 import PackageSalesPage from "./PackageSalesPage";
-import Training from "./Training.jsx";
 import PDFList from '../PDFList';
 import Dashboard from './SalesDashboard.jsx';
-// import FinanceDashboard from './FinanceDashboard.jsx'; // Replaced with dedicated page
 import OrderFollowup from './OrderFollowup.jsx';
 import SalesTargetsPage from './SalesTargetsPage.jsx';
 import TaskDashboard from './TaskDashboard.jsx';
 import MonthlyReport from './MonthlyReport.jsx';
 import SalesMessagesPage from '../../pages/SalesMessagesPage';
 import EmployeeRequestsPage from '../../pages/EmployeeRequestsPage';
-import EmployeeInfoPage from '../../pages/EmployeeInfoPage';
 import EmployeeFileUploadForm from '../../pages/EmployeeFileUploadForm';
 import EmployeeWarningsPage from '../../pages/EmployeeWarningsPage';
 import ContentTrackerPage from './ContentTrackerPage.jsx';
-import { useUserStore } from '../../store/user';
-import { getUserDepartment } from '../../utils/department';
+import CalledCallPage from './CalledCallPage.jsx';
+import BulkSmsPage from './BulkSmsPage.jsx';
 import useIsMobile from '../../hooks/useIsMobile';
 import MobileSalesShell from '../../mobile/sales/MobileSalesShell';
+import ErrorBoundary from '../ErrorBoundary';
+import useSalesDocumentReminder from '../../hooks/useSalesDocumentReminder';
+import './salesStyles.css';
 
-const DESKTOP_NAV_HEIGHT = '80px';
+const DESKTOP_NAV_HEIGHT = '68px';
+const DESKTOP_SIDEBAR_WIDTH = '224px';
+const StudentRegistrationPage = lazy(() => import('../customer/StudentRegistrationPage.jsx'));
+const EcommerceOutreachPage = lazy(() => import('./EcommerceOutreachPage.jsx'));
 
-const Layout = ({ children, initialActiveItem }) => {
+const Layout = ({ initialActiveItem }) => {
+  const documentReminder = useSalesDocumentReminder();
   const { isOpen, onOpen, onClose } = useDisclosure(); // For controlling the drawer
+  const { setColorMode } = useColorMode();
+
+  useEffect(() => {
+    setColorMode('light');
+  }, [setColorMode]);
 
   // Load initial state from localStorage or default to 'Home'
   const getInitialActiveItem = () => {
@@ -50,15 +59,25 @@ const Layout = ({ children, initialActiveItem }) => {
     localStorage.setItem('salesActiveItem', activeItem);
   }, [activeItem]);
 
-  const currentUser = useUserStore((state) => state.currentUser);
-  const userDepartment = getUserDepartment(currentUser) || 'sales';
+  useEffect(() => {
+    const handleSectionNavigation = (event) => {
+      const section = event.detail?.section;
+      if (section) setActiveItem(section);
+    };
+    window.addEventListener('navigateToSection', handleSectionNavigation);
+    return () => window.removeEventListener('navigateToSection', handleSectionNavigation);
+  }, []);
 
   const renderContent = () => {
     switch (activeItem) {
       case 'Home':
         return <Dashboard />;
+      case 'Missing Documents':
+        return <FollowupPage documentsOnly />;
       case 'Followup':
         return <FollowupPage />;
+      case 'Student Registration':
+        return <StudentRegistrationPage embedded workspaceLabel="Sales" />;
       case 'Package Sales':
         return <PackageSalesPage />;
       case 'Resources':
@@ -83,41 +102,49 @@ const Layout = ({ children, initialActiveItem }) => {
       case 'Notice Board':
         return <SalesMessagesPage />;
       case 'Requests':
-        return <EmployeeRequestsPage />;
+        return <EmployeeRequestsPage embedded />;
       case 'Upload Documents':
         return <EmployeeFileUploadForm embedded />;
       case 'My Warnings':
         return <EmployeeWarningsPage mode="employee" />;
       case 'Content Tracker':
         return <ContentTrackerPage />;
+      case 'Called Call':
+      case 'called call':
+      case 'Cold Call':
+      case 'cold call':
+        return <CalledCallPage />;
+      case 'Bulk SMS':
+        return <BulkSmsPage />;
+      case 'eCommerce cold call and bulk sms':
+        return <EcommerceOutreachPage />;
       default:
         return <Box p={6}><Text fontSize="xl">Select an option from the Sidebar.</Text></Box>;
     }
   };
 
   if (isMobile) {
-    return <MobileSalesShell activeItem={activeItem} setActiveItem={setActiveItem} />;
+    return <MobileSalesShell activeItem={activeItem} documentReminder={documentReminder} />;
   }
 
   return (
-    <Box display="flex" flexDirection="column" height="100vh">
+    <Box display="flex" flexDirection="column" minH="100vh" bg="#f8fbfc">
       {/* Navbar */}
-      <Box position="fixed" top={0} left={0} width="100%" zIndex="1000">
-        <SNavbar onToggleSidebar={onOpen} /> {/* Pass `onOpen` to toggle the drawer */}
-      </Box>
+      <SNavbar onToggleSidebar={onOpen} documentReminder={documentReminder} isSidebarCollapsed={isSidebarCollapsed} />
 
       {/* Main Container */}
       <Box display="flex" flex="1" pt={DESKTOP_NAV_HEIGHT}>
         {/* Sidebar for Larger Screens */}
         <Box
+          className="sales-desktop-content"
           position="fixed"
-          top={DESKTOP_NAV_HEIGHT}
+          top={0}
           left={0}
-          width={isSidebarCollapsed ? "70px" : "200px"}
-          height={`calc(100vh - ${DESKTOP_NAV_HEIGHT})`} // Adjust height to account for the navbar
+          width={isSidebarCollapsed ? "76px" : DESKTOP_SIDEBAR_WIDTH}
+          height="100vh"
           transition="width 0.3s"
           display={{ base: "none", md: "block" }} // Hide on mobile
-          zIndex="900" // Ensure it's below the navbar but above other content
+          zIndex="950"
         >
           <SSidebar
             isCollapsed={isSidebarCollapsed}
@@ -144,15 +171,29 @@ const Layout = ({ children, initialActiveItem }) => {
         <Box
           ml={{
             base: 0, // No margin on mobile
-            md: isSidebarCollapsed ? "70px" : "200px", // Adjust for collapsed or expanded sidebar on larger screens
+            md: isSidebarCollapsed ? "76px" : DESKTOP_SIDEBAR_WIDTH,
           }}
-          transition="margin-left 0.3s"
-          p={4}
-          bg="#f8f9fa"
+          transition="margin-left 0.3s, width 0.3s"
+          p={{ base: 3, md: 6 }}
+          bg="linear-gradient(135deg, #f8fbfc 0%, #ffffff 55%, #f4fbfa 100%)"
+          _dark={{ bg: 'gray.900' }}
           flex="1"
-          width="100%" // Ensure it takes up the remaining space
+          minW="0"
+          w={{
+            base: "100%",
+            md: isSidebarCollapsed ? "calc(100% - 76px)" : `calc(100% - ${DESKTOP_SIDEBAR_WIDTH})`
+          }}
+          maxW={{
+            base: "100%",
+            md: isSidebarCollapsed ? "calc(100% - 76px)" : `calc(100% - ${DESKTOP_SIDEBAR_WIDTH})`
+          }}
+          overflowX="hidden"
         >
-          {renderContent()}
+          <ErrorBoundary>
+            <Suspense fallback={<Flex minH="240px" align="center" justify="center" gap={3}><Spinner size="sm" /><Text>Loading section...</Text></Flex>}>
+              {renderContent()}
+            </Suspense>
+          </ErrorBoundary>
         </Box>
       </Box>
     </Box>

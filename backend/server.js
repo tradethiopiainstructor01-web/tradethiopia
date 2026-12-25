@@ -1,6 +1,7 @@
 const express = require('express');
 const bodyParser = require('body-parser');
 const cors = require('cors');
+const compression = require('compression');
 const dotenv = require('dotenv');
 const path = require('path');
 const mongoose = require('mongoose');
@@ -64,8 +65,11 @@ const payrollRoutes = require('./routes/payrollRoutes.js'); // Add this line
 const paymentRoutes = require('./routes/paymentRoutes.js');
 const awardRoutes = require('./routes/awardRoutes.js');
 const contentTrackerRoutes = require('./routes/contentTrackerRoutes');
+const calledCallRoutes = require('./routes/calledCallRoutes');
 const candidatePoolRoutes = require('./routes/candidatePoolRoutes.js');
 const hrKpiRoutes = require('./routes/hrKpiRoutes.js');
+const salesDepartmentKpiRoutes = require('./routes/salesDepartmentKpiRoutes.js');
+const financeDepartmentKpiRoutes = require('./routes/financeDepartmentKpiRoutes.js');
 
 const consultancyRoutes = require('./routes/consultancyRoutes.js');
 
@@ -75,6 +79,7 @@ const actionItemRoutes = require('./routes/actionItemRoutes.js');
 const commissionApprovalRoutes = require('./routes/commissionApprovalRoutes.js');
 const salesOnboardingCourseRoutes = require('./routes/salesOnboardingCourseRoutes.js');
 const socialAccountCredentialRoutes = require('./routes/socialAccountCredentialRoutes.js');
+const studentRegistrationRoutes = require('./routes/studentRegistrationRoutes.js');
 // Load environment variables
 
 // Initialize Express app
@@ -154,25 +159,29 @@ const allowedOrigins = [
   'https://main.d21vr1wgzmn1c2.amplifyapp.com',
   'https://tradethiopia-pied.vercel.app',
   'https://tradethiopia.vercel.app',
-  'http://localhost:5173',
-  'http://localhost:3000',
-  'http://localhost:3001',
-  'http://localhost:3002',
-  'http://localhost:3003',
-  'http://localhost:3004'
 ].filter(Boolean);
+
+// Dynamically allow any localhost or 127.0.0.1 port for local development
+const isLocalDevOrigin = (origin) => {
+  if (!origin) return false;
+  try {
+    const url = new URL(origin);
+    return url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  } catch {
+    return false;
+  }
+};
 
 const corsOptions = {
   origin: (origin, callback) => {
-    console.log('CORS check - Origin:', origin);
-    console.log('Allowed origins:', allowedOrigins);
-
-    // Allow requests with no origin (Postman, curl, mobile apps)
+    // Allow requests with no origin (Postman, curl, server-to-server)
     if (!origin) return callback(null, true);
 
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
+    // Allow any localhost / 127.0.0.1 port (e.g. 3010, 5173, 3000, etc.)
+    if (isLocalDevOrigin(origin)) return callback(null, true);
+
+    // Allow whitelisted production origins
+    if (allowedOrigins.includes(origin)) return callback(null, true);
 
     console.warn('CORS blocked origin:', origin);
     return callback(new Error('Not allowed by CORS'));
@@ -188,6 +197,8 @@ const corsOptions = {
 
 
 // Middleware
+// Gzip JSON responses: large lists (e.g. 12 MB of student registrations) shrink ~35x.
+app.use(compression());
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
@@ -352,10 +363,17 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/requests', requestRoutes);
 app.use('/api/social-requests', requestRoutes);
 app.use('/api/social-account-credentials', socialAccountCredentialRoutes);
+app.use('/api/student-registrations', studentRegistrationRoutes);
 app.use('/api/action-items', actionItemRoutes);
 app.use('/api/content-tracker', contentTrackerRoutes);
+app.use('/api/called-calls', calledCallRoutes);
+app.use('/api/ecommerce-tables', require('./routes/ecommerceTableRoutes'));
 app.use('/api/candidate-pool', candidatePoolRoutes);
 app.use('/api/hr-kpi', hrKpiRoutes);
+app.use('/api/customer-department-kpi', require('./routes/customerDepartmentKpiRoutes'));
+app.use('/api/sales-department-kpi', salesDepartmentKpiRoutes);
+app.use('/api/finance-department-kpi', financeDepartmentKpiRoutes);
+app.use('/api/social-kpi-reports', require('./routes/socialKpiReportRoutes'));
 // Awards
 app.use('/api/awards', awardRoutes);
 
@@ -384,72 +402,91 @@ if (require.main === module) {
     const PORT = Number(process.env.PORT) || 5000;
     const HOST = process.env.HOST || '0.0.0.0'; // Bind to all interfaces by default
     
-    // Keep trying, so a short internet problem at startup does not leave the portal down.
-    const connectWithRetry = () => connectDB().catch((error) => {
-      console.error(`Database not reachable (${error.message}). Trying again in 5 seconds...`);
-      return new Promise((resolve) => { setTimeout(resolve, 5000); }).then(connectWithRetry);
+    // Start HTTP server immediately so nodemon does not crash in a loop
+    const server = app.listen(PORT, HOST, () => {
+      console.log(`Server running on http://${HOST}:${PORT}`);
+    });
+    
+    // Initialize Socket.IO with the HTTP server
+    const io = app.get('io');
+    io.attach(server, {
+      cors: {
+        origin: '*',
+        methods: ['GET', 'POST', 'PATCH'],
+        credentials: true
+      }
     });
 
-    // Connect to database and start server
-    connectWithRetry()
-      .then(() => {
-        const server = app.listen(PORT, HOST, () => {
-          console.log(`Server running on http://${HOST}:${PORT}`);
-        });
-        
-        // Initialize Socket.IO with the HTTP server
-        const io = app.get('io');
-        io.attach(server, {
-          cors: {
-            origin: '*',
-    methods: ['GET', 'POST', 'PATCH'],
-            credentials: true
-          }
-        });
+    let dbWarmupDone = false;
+    const initializeDbFeatures = async () => {
+      if (dbWarmupDone) return;
+      dbWarmupDone = true;
 
-        // Load the COO's sales figures ahead of time; the first read is slow.
-        require('./services/salesRecordStore').preload()
-          .then(() => require('./controllers/cooDashboardController').preloadKpis())
-          .catch((err) => console.error('Department figures preload failed:', err.message));
+      // Load large lists into memory so the first dashboard load is fast
+      try { require('./controllers/studentRegistrationController').warmStudentListCache(); } catch (_) {}
+      try { require('./controllers/trainingFollowupController').warmTrainingFollowupCache(); } catch (_) {}
+      try { require('./controllers/salesCustomerController').warmSalesCustomerCache(); } catch (_) {}
+      try { require('./controllers/tessbinController').warmTessbinCache(); } catch (_) {}
+      try { require('./controllers/user.controller').warmUserCaches(); } catch (_) {}
+      try { require('./utils/salesActivityHistory').backfillSalesActivityHistory(); } catch (_) {}
+      // The COO's sales figures, then the department figures; the first read is slow.
+      require('./services/salesRecordStore').preload()
+        .then(() => require('./controllers/cooDashboardController').preloadKpis())
+        .catch((err) => console.error('Department figures preload failed:', err.message));
 
-        // Sync approaching and overdue company document licenses for HR
+      // Sync approaching and overdue company document licenses for HR
+      syncAllApproachingLicenses(app).catch((err) =>
+        console.error('Initial license reminder sync error:', err)
+      );
+      // Recurring check every 1 hour (3600000 ms)
+      setInterval(() => {
         syncAllApproachingLicenses(app).catch((err) =>
-          console.error('Initial license reminder sync error:', err)
+          console.error('Periodic license reminder sync error:', err)
         );
-        // Recurring check every 1 hour (3600000 ms)
-        setInterval(() => {
-          syncAllApproachingLicenses(app).catch((err) =>
-            console.error('Periodic license reminder sync error:', err)
-          );
-        }, 3600000);
-        
-        // Handle EADDRINUSE error gracefully
-        server.on('error', (e) => {
-          if (e.code === 'EADDRINUSE') {
-            const fallbackPort = PORT + 1;
-            console.log(`Port ${PORT} is busy, trying ${fallbackPort}`);
-            setTimeout(() => {
-              server.close();
-              const fallbackServer = app.listen(fallbackPort, HOST, () => {
-                console.log(`Server running on http://${HOST}:${fallbackPort}`);
-              });
-              fallbackServer.on('error', (fallbackError) => {
-                console.error(`Failed to start fallback server on ${fallbackPort}:`, fallbackError);
-              });
-            }, 1000);
-          }
-        });
-        
-        // Graceful shutdown
-        process.on('SIGINT', async () => {
-          console.log('Shutting down gracefully...');
-          await disconnectDB();
-          process.exit(0);
-        });
-      })
-      .catch((error) => {
-        console.error('Failed to start the server:', error);
-        process.exit(1);
-      });
+      }, 3600000);
+    };
+
+    // Connect to database in the background with auto-retry on network/IP issues
+    const initDatabaseConnection = async (attempt = 1) => {
+      try {
+        await connectDB();
+        console.log('✅ Database connected successfully!');
+        await initializeDbFeatures();
+      } catch (error) {
+        console.error(`⚠️ MongoDB Connection Error (attempt ${attempt}): ${error.message}`);
+        console.error('📌 DIAGNOSIS & FIX:');
+        console.error('   1. MongoDB Atlas IP Access List: Your current IP may not be allowed in Atlas.');
+        console.error('      👉 Go to: https://cloud.mongodb.com -> Network Access -> Add IP Address -> Add Current IP or 0.0.0.0/0');
+        console.error('   2. Network/Internet: Ensure your internet connection is active.');
+        console.log('🔄 Server will automatically retry connecting to MongoDB in 10 seconds...\n');
+        setTimeout(() => initDatabaseConnection(attempt + 1), 10000);
+      }
+    };
+
+    initDatabaseConnection();
+
+    // Handle EADDRINUSE error gracefully
+    server.on('error', (e) => {
+      if (e.code === 'EADDRINUSE') {
+        const fallbackPort = PORT + 1;
+        console.log(`Port ${PORT} is busy, trying ${fallbackPort}`);
+        setTimeout(() => {
+          server.close();
+          const fallbackServer = app.listen(fallbackPort, HOST, () => {
+            console.log(`Server running on http://${HOST}:${fallbackPort}`);
+          });
+          fallbackServer.on('error', (fallbackError) => {
+            console.error(`Failed to start fallback server on ${fallbackPort}:`, fallbackError);
+          });
+        }, 1000);
+      }
+    });
+    
+    // Graceful shutdown
+    process.on('SIGINT', async () => {
+      console.log('Shutting down gracefully...');
+      await disconnectDB();
+      process.exit(0);
+    });
 }
 

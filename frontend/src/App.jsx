@@ -1,93 +1,100 @@
 import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useUserStore } from "./store/user";
-import Dashboard from "./pages/Dashboard";
-import CreatePage from "./pages/CreatePage";
-import CreateQuiz from "./pages/CreateQuiz";
-import Addresource from "./pages/Addresource";
-import HomePage from "./pages/HomePage";
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const CreatePage = lazy(() => import("./pages/CreatePage"));
+const CreateQuiz = lazy(() => import("./pages/CreateQuiz"));
+const Addresource = lazy(() => import("./pages/Addresource"));
+const HomePage = lazy(() => import("./pages/HomePage"));
 import WelcomePage from "./pages/WelcomePage";
 import LoginPage from "./pages/LoginPage";
-import CustomerFollowUpForm from "./components/CustomerFollowForm.jsx";
-import FollowUpList from "./components/FollowUpList";
-import SecondPage from "./pages/SecondPage";
-import ThirdPage from "./pages/ThirdPage";
-import FourthPage from "./pages/FourthPage";
-import FifthPage from "./pages/FifthPage.jsx";
-import QuizPage from "./pages/quizPage.jsx";
-import Sdashboard from "./pages/sales/Sdashboard.jsx";
-import Srequest from "./pages/sales/Srequest.jsx";
-import FinanceLayout from "./pages/sales/FinanceLayout.jsx";
-import PDFList from './components/PDFList';
-import InfoForm from './pages/InfoForm';
-import EmployeeInfoPage from './pages/EmployeeInfoPage';
-import DocumentUploadForm from './components/DocumentUploadForm';
-import DocumentList from './components/DocumentList';
-import Category from './components/category';
-import AssetCategoryPage from "./pages/AssetCategoryPage.jsx";
-import AssetManagementPage from "./pages/AssetManagementPage.jsx";
-import EmployeeFileUploadForm from "./pages/EmployeeFileUploadForm";
-import TTV from "./pages/ttv.jsx";
-import EmployeeDocumentList from './components/EmployeeDocument';
-import CustomerFollowup from "./components/customer/CustomerFollowup.jsx";
-import AddCustomer from "./components/customer/AddCustomer";
-import CDashboard from "./components/customer/Cdashboard";
-import CustomerReport from "./components/customer/CustomerReport";
-import CustomerFollowupReport from "./components/customer/CustomerFollowupReport";
-import VideoList from './components/customer/VideoList';
-import UploadResource from './components/customer/UploadPage';
-import TrainingPage from "./components/customer/TrainingPage";
-import WaitingForApproval from "./pages/WaitingForApproval";
-import ComingSoonPage from "./pages/ComingSoonPage";
-import AdminTrainingUpload from "./pages/AdminTrainingUpload";
-import AdminCustomerReport from './components/AdminCSReport.jsx';
-import CustomerSettings from "./components/customer/CustomerSettings";
-import CustomerUserManagement from "./components/customer/CustomerUserManagement";
-import CSManagerTaskMonitor from "./components/customer/CSManagerTaskMonitor";
-import ReceptionDashboard from './pages/ReceptionDashboard';
-import HRTrainingPage from './pages/HRTrainingPage.jsx';
-import ENISRALayout from "./components/ENSRA/ENSRALayout";
-import ENISRAEnhancedDashboard from "./components/ENSRA/ENISRAEnhancedDashboard";
-import ENISRANoticeBoard from "./components/ENSRA/ENSRANoticeBoard";
-import ENISRARequestEmbedded from "./components/ENSRA/ENISRARequestEmbedded";
-import ENISRAFollowUp from "./components/ENSRA/ENISRAFollowUp";
+const CustomerFollowUpForm = lazy(() => import("./components/CustomerFollowForm.jsx"));
+const FollowUpList = lazy(() => import("./components/FollowUpList"));
+const SecondPage = lazy(() => import("./pages/SecondPage"));
+const ThirdPage = lazy(() => import("./pages/ThirdPage"));
+const FourthPage = lazy(() => import("./pages/FourthPage"));
+const FifthPage = lazy(() => import("./pages/FifthPage.jsx"));
+const QuizPage = lazy(() => import("./pages/quizPage.jsx"));
+const Sdashboard = lazy(() => import("./pages/sales/Sdashboard.jsx"));
+const Srequest = lazy(() => import("./pages/sales/Srequest.jsx"));
+const FinanceLayout = lazy(() => import("./pages/sales/FinanceLayout.jsx"));
+const PDFList = lazy(() => import('./components/PDFList'));
+const InfoForm = lazy(() => import('./pages/InfoForm'));
+const EmployeeInfoPage = lazy(() => import('./pages/EmployeeInfoPage'));
+const DocumentUploadForm = lazy(() => import('./components/DocumentUploadForm'));
+const DocumentList = lazy(() => import('./components/DocumentList'));
+const Category = lazy(() => import('./components/category'));
+const AssetCategoryPage = lazy(() => import("./pages/AssetCategoryPage.jsx"));
+const AssetManagementPage = lazy(() => import("./pages/AssetManagementPage.jsx"));
+const EmployeeFileUploadForm = lazy(() => import("./pages/EmployeeFileUploadForm"));
+const TTV = lazy(() => import("./pages/ttv.jsx"));
+const EmployeeDocumentList = lazy(() => import('./components/EmployeeDocument'));
+const CustomerFollowup = lazy(() => import("./components/customer/CustomerFollowup.jsx"));
+const AddCustomer = lazy(() => import("./components/customer/AddCustomer"));
+const CDashboard = lazy(() => import("./components/customer/Cdashboard"));
+const CustomerReport = lazy(() => import("./components/customer/CustomerReport"));
+const CustomerFollowupReport = lazy(() => import("./components/customer/CustomerFollowupReport"));
+const VideoList = lazy(() => import('./components/customer/VideoList'));
+const UploadResource = lazy(() => import('./components/customer/UploadPage'));
+const TrainingPage = lazy(() => import("./components/customer/TrainingPage"));
+const WaitingForApproval = lazy(() => import("./pages/WaitingForApproval"));
+const ComingSoonPage = lazy(() => import("./pages/ComingSoonPage"));
+const AdminTrainingUpload = lazy(() => import("./pages/AdminTrainingUpload"));
+const AdminCustomerReport = lazy(() => import('./components/AdminCSReport.jsx'));
+const CustomerSettings = lazy(() => import("./components/customer/CustomerSettings"));
+const CustomerUserManagement = lazy(() => import("./components/customer/CustomerUserManagement"));
+const StudentVerificationPage = lazy(() => import("./pages/StudentVerificationPage"));
+const ReceptionDashboard = lazy(() => import('./pages/ReceptionDashboard'));
+const CooTwoDashboard = lazy(() => import("./pages/coo2/CooTwoDashboard"));
+const HRTrainingPage = lazy(() => import('./pages/HRTrainingPage.jsx'));
+const ENISRALayout = lazy(() => import("./components/ENSRA/ENSRALayout"));
+const ENISRAEnhancedDashboard = lazy(() => import("./components/ENSRA/ENISRAEnhancedDashboard"));
+const ENISRANoticeBoard = lazy(() => import("./components/ENSRA/ENSRANoticeBoard"));
+const ENISRARequestEmbedded = lazy(() => import("./components/ENSRA/ENISRARequestEmbedded"));
+const ENISRAFollowUp = lazy(() => import("./components/ENSRA/ENISRAFollowUp"));
 import ProtectedRoute from "./routes/ProtectedRoute";
 import ApprovedOnboardingRoute from "./routes/ApprovedOnboardingRoute";
 import DashboardPermitRoute from "./routes/DashboardPermitRoute";
 import RoleProtectedRoute from "./components/RoleProtectedRoute";
-import InstructorLayout from "./components/instructor/InstructorLayout";
-import InstructorDashboard from "./pages/instructor/Dashboard";
-import InstructorRequest from "./pages/instructor/Request";
-import InstructorNoticeBoard from "./pages/instructor/NoticeBoard";
-import SalesManagerLayout from "./components/salesmanager/Layout";
-import SalesManagerDashboard from "./components/salesmanager/SalesManagerDashboard";
+const InstructorLayout = lazy(() => import("./components/instructor/InstructorLayout"));
+const InstructorDashboard = lazy(() => import("./pages/instructor/Dashboard"));
+const InstructorRequest = lazy(() => import("./pages/instructor/Request"));
+const InstructorNoticeBoard = lazy(() => import("./pages/instructor/NoticeBoard"));
+const SalesManagerLayout = lazy(() => import("./components/salesmanager/Layout"));
+const SalesManagerDashboard = lazy(() => import("./components/salesmanager/SalesManagerDashboard"));
 import SalesManagerProtectedRoute from "./components/salesmanager/SalesManagerProtectedRoute";
-import CustomerMessagesPage from "./pages/CustomerMessagesPage.jsx";
-import EmployeePayrollView from "./components/Payroll/EmployeePayrollView";
-import KPIScorecardPage from "./pages/sales/KPIScorecardPage";
-import CustomerKPIPage from "./pages/customer/CustomerKPIPage";
-import HrKpiPage from "./pages/HrKpiPage";
+const CustomerMessagesPage = lazy(() => import("./pages/CustomerMessagesPage.jsx"));
+const EmployeePayrollView = lazy(() => import("./components/Payroll/EmployeePayrollView"));
+const KPIScorecardPage = lazy(() => import("./pages/sales/KPIScorecardPage"));
+const SalesCooKpiPage = lazy(() => import("./pages/sales/SalesCooKpiPage"));
+const CustomerKPIPage = lazy(() => import("./pages/customer/CustomerKPIPage"));
+const HrKpiPage = lazy(() => import("./pages/HrKpiPage"));
+const FinanceCooKpiPage = lazy(() => import("./pages/finance/FinanceCooKpiPage"));
 
-import MessagesPage from "./pages/MessagesPage";
-import SalesMessagesPage from "./pages/SalesMessagesPage";
-import FinanceMessagesPage from "./pages/FinanceMessagesPage";
-import RedirectMessagesPage from "./pages/RedirectMessagesPage";
-import RequestPage from "./pages/RequestPage";
-import TeamRequestsPage from "./pages/sales/TeamRequestsPage.jsx";
-import EmployeeRequestsPage from "./pages/EmployeeRequestsPage.jsx";
-import EmployeeWarningsPage from "./pages/EmployeeWarningsPage.jsx";
-import AttendancePage from "./pages/AttendancePage.jsx";
-import LeaveManagementPage from "./pages/LeaveManagementPage.jsx";
-import AppLayout from "./components/AppLayout";
-import SupervisorLayout from "./pages/supervisor/SupervisorLayout.jsx";
-import SupervisorDashboardPage from "./pages/supervisor/SupervisorDashboardPage.jsx";
-import SupervisorAccountPage from "./pages/supervisor/SupervisorAccountPage.jsx";
+const MessagesPage = lazy(() => import("./pages/MessagesPage"));
+const SalesMessagesPage = lazy(() => import("./pages/SalesMessagesPage"));
+const FinanceMessagesPage = lazy(() => import("./pages/FinanceMessagesPage"));
+const RedirectMessagesPage = lazy(() => import("./pages/RedirectMessagesPage"));
+const RequestPage = lazy(() => import("./pages/RequestPage"));
+const TeamRequestsPage = lazy(() => import("./pages/sales/TeamRequestsPage.jsx"));
+const EmployeeRequestsPage = lazy(() => import("./pages/EmployeeRequestsPage.jsx"));
+const EmployeeWarningsPage = lazy(() => import("./pages/EmployeeWarningsPage.jsx"));
+const AttendancePage = lazy(() => import("./pages/AttendancePage.jsx"));
+const LeaveManagementPage = lazy(() => import("./pages/LeaveManagementPage.jsx"));
+const AppLayout = lazy(() => import("./components/AppLayout"));
+import ErrorBoundary from "./components/ErrorBoundary";
+const SupervisorLayout = lazy(() => import("./pages/supervisor/SupervisorLayout.jsx"));
+const SupervisorDashboardPage = lazy(() => import("./pages/supervisor/SupervisorDashboardPage.jsx"));
+const SupervisorAccountPage = lazy(() => import("./pages/supervisor/SupervisorAccountPage.jsx"));
 
 const CandidatePoolPage = lazy(() => import('./pages/CandidatePoolPage.jsx'));
 const AwardsPage = lazy(() => import('./pages/AwardsPage.jsx'));
+const StudentRegistrationPage = lazy(() => import('./components/customer/StudentRegistrationPage.jsx'));
+const CSManagerTaskMonitor = lazy(() => import("./components/customer/CSManagerTaskMonitor"));
 const FinanceERPPage = lazy(() => import("./pages/sales/FinanceERPPage.jsx"));
 const FinanceDashboardPage = lazy(() => import("./pages/sales/FinanceDashboardPage.jsx"));
 const FinanceReportsPage = lazy(() => import("./pages/sales/FinanceReportsPage.jsx"));
+const FinanceSalesFollowupPage = lazy(() => import("./pages/finance/FinanceSalesFollowupPage.jsx"));
 const InventoryPage = lazy(() => import("./pages/sales/InventoryPage.jsx"));
 const OrdersPage = lazy(() => import("./pages/sales/OrdersPage.jsx"));
 const FinanceDemandsPage = lazy(() => import("./components/finance/DemandsPage.jsx"));
@@ -109,6 +116,10 @@ const TessbinAdminDashboard = lazy(() => import("./pages/TessbinAdminDashboard")
 const ChatPage = lazy(() => import("./pages/ChatPage.jsx"));
 const PayrollPage = lazy(() => import("./components/Payroll/PayrollPage"));
 const AllSalesPage = lazy(() => import("./components/salesmanager/AllSalesPage"));
+const EcommerceSalesDataPage = lazy(() => import("./components/salesmanager/EcommerceSalesDataPage"));
+const EcommerceImportsPage = lazy(() => import("./components/salesmanager/EcommerceImportsPage"));
+const SalesActivityLogPage = lazy(() => import("./components/salesmanager/SalesActivityLogPage"));
+const SalesRemovalsPage = lazy(() => import("./components/salesmanager/SalesRemovalsPage"));
 const PerformancePage = lazy(() => import("./components/salesmanager/PerformancePage"));
 const TeamManagementPage = lazy(() => import("./components/salesmanager/TeamManagementPage"));
 const TaskManagementPage = lazy(() => import("./components/salesmanager/TaskManagementPage"));
@@ -136,7 +147,7 @@ const IT_ALLOWED_ROLES = [
   "hr",
 ];
 
-function App() {
+function LayoutWrapper({ children }) {
   const location = useLocation();
   const currentUser = useUserStore((state) => state.currentUser);
   const normalizedRole = (currentUser?.role || currentUser?.normalizedRole || '')
@@ -148,13 +159,13 @@ function App() {
   const noNavSidebarRoutes = [
     "/", "/login", "/secondpage", "/employee-info",
     ...(isHrOrAdmin ? [] : ["/employee-file-upload"]),
-    "/thirdpage", "/ttv", "/fourthpage", "/fifthpage", "/exam", "/sdashboard", "/sales", "/sales/dashboard", "/finance-dashboard", "/finance-dashboard/reports",
+    "/thirdpage", "/ttv", "/fourthpage", "/fifthpage", "/exam", "/sdashboard", "/sales", "/sales/dashboard", "/finance-dashboard", "/finance-dashboard/reports", "/finance-dashboard/sales-followup",
     "/finance-dashboard/inventory", "/finance-dashboard/orders", "/finance-dashboard/pricing", "/finance-dashboard/revenue", "/finance-dashboard/purchase",
     "/finance/messages", "/finance/team-requests", "/finance/demands", "/finance/payments", "/finance/inventory", "/finance/orders",
     "/addcustomer", "/resource", "/videolist", "/uploadpage", "/my-payroll",
     "/cdashboard", "/waitingforapproval", "/training", "/comingsoonpage", "/customerreport", "/followup-report", "/customerfollowup", "/b2b-dashboard",
-    "/coo-dashboard", "/ceo-dashboard", "/tradextv-dashboard", "/customer-settings", "/customer-user-management", "/customer/manager-tasks", "/customer-manager-tasks", "/admincustomerreport", "/it", "/salesmanager", "/social-media", "/requests", "/finance-dashboard/payroll", "/finance-dashboard/commission-approval", "/finance-dashboard/forms", "/supervisor", "/supervisor/account", "/finance/requests", "/reception-dashboard",
-    "/tessbin-dashboard", "/tessbin"
+    "/coo-dashboard", "/ceo-dashboard", "/coo", "/coo2", "/2-coo", "/coo-2", "/2coo", "/coo-v2", "/coo2-dashboard", "/coo2/dashboard", "/tradextv-dashboard", "/customer-settings", "/customer-user-management", "/customer/student-registration", "/customer/manager-tasks", "/customer-manager-tasks", "/admincustomerreport", "/it", "/salesmanager", "/social-media", "/requests", "/finance-dashboard/payroll", "/finance-dashboard/commission-approval", "/finance-dashboard/forms", "/supervisor", "/supervisor/account", "/finance/requests", "/reception-dashboard",
+    "/tessbin-dashboard", "/tessbin", "/verify", "/verify-student", "/tessbin/verify", "/enisra", "/enisra-dashboard"
   ].map((path) => path.toLowerCase());
 
   const normalizedPath = location.pathname.toLowerCase();
@@ -165,12 +176,13 @@ function App() {
     return normalizedPath === route || normalizedPath.startsWith(`${route}/`);
   });
 
-  const LayoutWrapper = ({ children }) => {
-    if (showNavAndSidebar) {
-      return <AppLayout>{children}</AppLayout>;
-    }
-    return children;
-  };
+  if (showNavAndSidebar) {
+    return <AppLayout>{children}</AppLayout>;
+  }
+  return children;
+}
+
+function App() {
 
   return (
     <Suspense fallback={<div style={{ padding: "24px" }}>Loading...</div>}>
@@ -198,6 +210,9 @@ function App() {
       <Route path="/finance-dashboard/tax" element={<DashboardPermitRoute><FinanceLayout><FinanceERPPage /></FinanceLayout></DashboardPermitRoute>} />
       <Route path="/finance-dashboard/settings" element={<DashboardPermitRoute><FinanceLayout><FinanceERPPage /></FinanceLayout></DashboardPermitRoute>} />
       <Route path="/finance-dashboard/reports" element={<DashboardPermitRoute><FinanceLayout><FinanceReportsPage /></FinanceLayout></DashboardPermitRoute>} />
+      <Route path="/finance-dashboard/sales-followup" element={<DashboardPermitRoute><FinanceLayout><FinanceSalesFollowupPage /></FinanceLayout></DashboardPermitRoute>} />
+      <Route path="/finance-dashboard/coo-kpis" element={<DashboardPermitRoute><FinanceLayout><FinanceCooKpiPage /></FinanceLayout></DashboardPermitRoute>} />
+      <Route path="/finance/coo-kpis" element={<Navigate to="/finance-dashboard/coo-kpis" replace />} />
       <Route path="/finance-dashboard/inventory" element={<DashboardPermitRoute><FinanceLayout><InventoryPage /></FinanceLayout></DashboardPermitRoute>} />
       <Route path="/finance-dashboard/orders" element={<DashboardPermitRoute><FinanceLayout><OrdersPage /></FinanceLayout></DashboardPermitRoute>} />
       <Route path="/finance-dashboard/demands" element={<DashboardPermitRoute><FinanceLayout><FinanceDemandsPage /></FinanceLayout></DashboardPermitRoute>} />
@@ -480,8 +495,21 @@ function App() {
       />
       <Route path="/b2b-dashboard" element={<DashboardPermitRoute><B2BDashboard /></DashboardPermitRoute>} />
       <Route path="/department-report" element={<ProtectedRoute><DepartmentReportPage /></ProtectedRoute>} />
-      <Route path="/coo-dashboard" element={<RoleProtectedRoute allowedRoles={["coo", "ceo", "admin"]}><COODashboard /></RoleProtectedRoute>} />
-      <Route path="/ceo-dashboard" element={<RoleProtectedRoute allowedRoles={["coo", "ceo", "admin"]}><COODashboard /></RoleProtectedRoute>} />
+      {/* COO, CEO and admin open the full COO dashboard; the 2 COO Hub keeps its own addresses. */}
+      {['/coo-dashboard', '/ceo-dashboard', '/coo-legacy'].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={<RoleProtectedRoute allowedRoles={['coo', 'ceo', 'admin']}><COODashboard /></RoleProtectedRoute>}
+        />
+      ))}
+      {['/coo', '/coo/dashboard', '/2-coo', '/coo-2', '/coo2', '/2coo', '/coo-v2', '/coo2-dashboard', '/coo2/dashboard'].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={<DashboardPermitRoute><CooTwoDashboard /></DashboardPermitRoute>}
+        />
+      ))}
       <Route path="/tradextv-dashboard" element={<DashboardPermitRoute><TradexTVDashboard /></DashboardPermitRoute>} />
       <Route path="/reception-dashboard" element={<DashboardPermitRoute><LayoutWrapper><ReceptionDashboard /></LayoutWrapper></DashboardPermitRoute>} />
       <Route
@@ -503,11 +531,26 @@ function App() {
         }
       />
       <Route path="/tessbin" element={<Navigate to="/tessbin-dashboard" replace />} />
+      {/* Public Student Verification Routes */}
+      <Route path="/verify/student/:id" element={<StudentVerificationPage />} />
+      <Route path="/verify-student/:id" element={<StudentVerificationPage />} />
+      <Route path="/verify/:id" element={<StudentVerificationPage />} />
+      <Route path="/tessbin/verify/:id" element={<StudentVerificationPage />} />
       <Route
         path="/customer-user-management"
         element={
           <ProtectedRoute>
             <CustomerUserManagement />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/customer/student-registration"
+        element={
+          <ProtectedRoute>
+            <ErrorBoundary>
+              <StudentRegistrationPage />
+            </ErrorBoundary>
           </ProtectedRoute>
         }
       />
@@ -608,14 +651,11 @@ function App() {
       </Route>
 
       {/* ENISRA section */}
-      <Route path="/enisra" element={<DashboardPermitRoute><ENISRALayout /></DashboardPermitRoute>}>
-        <Route index element={<ENISRAEnhancedDashboard />} />
-        <Route path="dashboard" element={<ENISRAEnhancedDashboard />} />
-        <Route path="follow-up" element={<ENISRAFollowUp />} />
-        <Route path="notice-board" element={<ENISRANoticeBoard />} />
-        <Route path="request" element={<ENISRARequestEmbedded />} />
-      </Route>
+      <Route path="/enisra" element={<DashboardPermitRoute><ENISRALayout /></DashboardPermitRoute>} />
+      <Route path="/enisra/*" element={<DashboardPermitRoute><ENISRALayout /></DashboardPermitRoute>} />
+      <Route path="/enisra-dashboard" element={<DashboardPermitRoute><ENISRALayout /></DashboardPermitRoute>} />
       <Route path="/payroll" element={<LayoutWrapper><PayrollPage /></LayoutWrapper>} />
+      <Route path="/payroll/*" element={<LayoutWrapper><PayrollPage /></LayoutWrapper>} />
       <Route path="/my-payroll" element={<EmployeePayrollView />} />
       <Route path="/messages" element={<RedirectMessagesPage />} />
       <Route path="/sales/messages" element={<SalesMessagesPage />} />
@@ -642,8 +682,13 @@ function App() {
         <Route path="employee-requests" element={<EmployeeRequestsPage />} />
         <Route path="course" element={<CourseManagerPage />} />
         <Route path="all-sales" element={<AllSalesPage />} />
+        <Route path="ecommerce-data" element={<EcommerceSalesDataPage />} />
+        <Route path="ecommerce-imports" element={<EcommerceImportsPage />} />
+        <Route path="activity-log" element={<SalesActivityLogPage />} />
+        <Route path="removed" element={<SalesRemovalsPage />} />
         <Route path="performance" element={<PerformancePage />} />
         <Route path="kpi" element={<KPIScorecardPage />} />
+        <Route path="coo-kpi" element={<SalesCooKpiPage />} />
         <Route path="team" element={<TeamManagementPage />} />
         <Route path="tasks" element={<TaskManagementPage />} />
         <Route path="reports" element={<ReportsPage />} />

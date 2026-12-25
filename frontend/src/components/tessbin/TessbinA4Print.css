@@ -1,0 +1,518 @@
+/* ==========================================================================
+   Tessbin Academy - Official A4 Hardcopy Document & Print Stylesheet
+   Standard Ethiopian Institutional Academic Registration Dossier Format
+   ========================================================================== */
+
+/* --- Screen Container: Formal Dark Draft Board --- */
+.tessbin-a4-screen-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 16px 8px 32px;
+  background-color: #0b0f19;
+  min-height: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* --- Official A4 Sheet (Standard 210mm x 297mm Hardcopy Paper) --- */
+.tessbin-a4-sheet {
+  background: #ffffff !important;
+  color: #0a0f1d !important;
+  width: 210mm;
+  max-width: 100%;
+  min-height: 290mm;
+  height: auto;
+  margin: 0 auto;
+  padding: 6mm 8mm 5mm;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.25);
+  border: 1px solid #94a3b8;
+  border-radius: 2px;
+  box-sizing: border-box;
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, Helvetica, 'Times New Roman', sans-serif;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* Formal Hardcopy Border Frame (Classic Academic / Government Dossier) */
+.tessbin-a4-frame {
+  border: 1.5px solid #0f172a;
+  outline: 0.5px solid #0f172a;
+  outline-offset: 1px;
+  padding: 4.5mm 5.5mm 3.5mm;
+  min-height: 276mm;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  background: #ffffff;
+}
+
+/* Background Seal Watermark */
+.tessbin-a4-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  width: 320px;
+  height: 320px;
+  opacity: 0.035;
+  pointer-events: none;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  z-index: 0;
+}
+
+.tessbin-a4-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  justify-content: space-between;
+}
+
+/* Header: Official Academy Letterhead & Photo */
+.tessbin-a4-header {
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 3.5px;
+  margin-bottom: 3px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.tessbin-a4-logo {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+}
+
+.tessbin-a4-org-title-en {
+  font-size: 13pt;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  color: #0f172a;
+  line-height: 1.1;
+  font-family: Georgia, 'Times New Roman', serif;
+  text-transform: uppercase;
+}
+
+.tessbin-a4-org-title-am {
+  font-size: 9.5pt;
+  font-weight: 800;
+  color: #1e1b4b;
+  letter-spacing: 0.2px;
+  margin: 1px 0;
+}
+
+.tessbin-a4-org-subtitle {
+  font-size: 6.5pt;
+  font-weight: 700;
+  color: #475569;
+  letter-spacing: 0.2px;
+}
+
+.tessbin-a4-org-contact {
+  font-size: 6.2pt;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+/* Header Meta Box (Ref No, Date, Academic Year) */
+.tessbin-a4-meta-box {
+  border: 1px solid #0f172a;
+  background: #f8fafc;
+  padding: 2.5px 5px;
+  font-size: 6.2pt;
+  line-height: 1.2;
+  min-width: 42mm;
+}
+
+/* Title Bar: High-Contrast Official Banner */
+.tessbin-a4-title-bar {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  text-align: center;
+  padding: 3px 5px;
+  margin: 2px 0 4.5px;
+  border-radius: 2px;
+  border: 1px solid #000;
+}
+
+.tessbin-a4-title-text-en {
+  font-size: 8.5pt;
+  font-weight: 900;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin: 0;
+  color: #ffffff !important;
+}
+
+.tessbin-a4-title-text-am {
+  font-size: 7.2pt;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  margin: 1px 0 0;
+  color: #cbd5e1 !important;
+}
+
+/* Section Container & Section Headings */
+.tessbin-a4-section {
+  margin-bottom: 3.5px;
+}
+
+.tessbin-a4-section-title {
+  background: #1e293b;
+  color: #ffffff !important;
+  font-size: 6.8pt;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 2px 5px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid #0f172a;
+  border-bottom: none;
+}
+
+/* High-Density Hardcopy Form Table */
+.tessbin-a4-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 6.8pt;
+  margin: 0;
+}
+
+.tessbin-a4-table th,
+.tessbin-a4-table td {
+  border: 1px solid #1e293b;
+  padding: 2px 4.5px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.tessbin-a4-table th {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  font-weight: 800;
+  font-size: 6.5pt;
+  text-transform: uppercase;
+}
+
+.tessbin-a4-table td.label-cell {
+  background-color: #f8fafc !important;
+  color: #334155 !important;
+  font-weight: 700;
+  width: 24%;
+  font-size: 6.5pt;
+}
+
+.tessbin-a4-table td.value-cell {
+  color: #000000 !important;
+  font-weight: 700;
+  font-size: 7pt;
+}
+
+/* Passport Photo Box (Standard 28mm x 35mm Hardcopy Format) */
+.tessbin-a4-photo-frame {
+  width: 26mm;
+  height: 32mm;
+  border: 1.5px solid #0f172a;
+  background: #f8fafc;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tessbin-a4-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tessbin-a4-photo-stamp {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #0f172a !important;
+  color: #ffffff !important;
+  font-size: 4.8pt;
+  font-weight: 900;
+  text-align: center;
+  padding: 1px;
+  letter-spacing: 0.3px;
+}
+
+/* Attachment Document Preview Cards */
+.tessbin-a4-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  border: 1px solid #1e293b;
+  border-top: none;
+  padding: 3px;
+  background: #ffffff;
+}
+
+.tessbin-a4-doc-item {
+  border: 1px solid #cbd5e1;
+  padding: 2.5px;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tessbin-a4-doc-thumb {
+  width: 36px;
+  height: 28px;
+  border: 1px solid #94a3b8;
+  object-fit: cover;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.tessbin-a4-doc-info {
+  font-size: 6pt;
+  line-height: 1.15;
+}
+
+/* Student Pledge & Declaration */
+.tessbin-a4-pledge-box {
+  border: 1px solid #1e293b;
+  background: #fafafa;
+  padding: 2.5px 5px;
+  margin-top: 2.5px;
+  font-size: 5.8pt;
+  line-height: 1.2;
+  color: #1e293b;
+  text-align: justify;
+}
+
+/* Signatures & Official Academy Seal Grid */
+.tessbin-a4-sign-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  align-items: center;
+  border: 1px solid #1e293b;
+  padding: 3px 6px;
+  background: #ffffff;
+  margin-top: 2.5px;
+}
+
+.tessbin-a4-sign-col {
+  text-align: center;
+  font-size: 6.2pt;
+}
+
+.tessbin-a4-sign-line {
+  border-bottom: 1px solid #0f172a;
+  width: 88%;
+  margin: 14px auto 2px;
+}
+
+/* Circular Official Academy Stamp */
+.tessbin-a4-wet-stamp {
+  width: 24mm;
+  height: 24mm;
+  display: block;
+  transform: rotate(-3deg);
+  margin: 0 auto;
+  overflow: visible;
+  color: #2563eb;
+}
+
+.tessbin-a4-stamp-ring {
+  fill: rgba(37, 99, 235, 0.03);
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-dasharray: 4 2.5;
+}
+
+.tessbin-a4-stamp-arc-text {
+  fill: currentColor;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+}
+
+.tessbin-a4-stamp-am {
+  fill: currentColor;
+  font-family: Arial, "Noto Sans Ethiopic", sans-serif;
+  font-size: 6.5px;
+  font-weight: 700;
+}
+
+.tessbin-a4-stamp-center {
+  fill: currentColor;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 7.5px;
+  font-weight: 900;
+  letter-spacing: 0.25px;
+}
+
+.tessbin-a4-stamp-rule {
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+
+.tessbin-a4-stamp-verified {
+  fill: currentColor;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 6.8px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+}
+
+/* Official Footer */
+.tessbin-a4-hardcopy-footer {
+  border-top: 1px solid #0f172a;
+  padding-top: 2px;
+  margin-top: 3px;
+  font-size: 5.5pt;
+  color: #475569;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ==========================================================================
+   PRINT RULES: STRICT 1-PAGE A4 PORTRAIT EXECUTION & MULTI-PAGE ROSTER
+   ========================================================================== */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 4mm 5mm;
+  }
+
+  /* 1. Global Reset - Hide EVERYTHING on the dashboard/app by default */
+  body, html {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  /* Hide root app UI, navigation, sidebars, modals wrappers */
+  #root > *:not(.chakra-portal),
+  header,
+  nav,
+  aside,
+  .no-print,
+  .chakra-modal__header,
+  .chakra-modal__close-btn,
+  .chakra-modal__footer,
+  .chakra-button,
+  button {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Un-nest modal containers so they never clip or add scrollbars */
+  .chakra-portal,
+  .chakra-modal__overlay,
+  .chakra-modal__content-container,
+  .chakra-modal__content,
+  .chakra-modal__body,
+  .tessbin-a4-screen-wrapper {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    max-width: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    visibility: visible !important;
+  }
+
+  /* Make sure the A4 sheet is visible, crisp, and properly positioned */
+  .tessbin-a4-sheet {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    visibility: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  .tessbin-a4-sheet * {
+    visibility: visible !important;
+  }
+
+  .tessbin-a4-frame {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    visibility: visible !important;
+    border: 1.5px solid #0f172a !important;
+    outline: 0.5px solid #0f172a !important;
+    outline-offset: 1px !important;
+    padding: 3mm 4.5mm 2.5mm !important;
+    box-sizing: border-box !important;
+    height: auto !important;
+    min-height: 270mm !important;
+    max-height: 282mm !important;
+    background: #ffffff !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+    box-sizing: border-box !important;
+  }
+
+  tr, .tessbin-a4-section, .tessbin-a4-sign-grid, .tessbin-a4-doc-grid {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  table thead {
+    display: table-header-group !important;
+  }
+
+  img {
+    max-width: 100% !important;
+  }
+}

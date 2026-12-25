@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   Box, 
   Heading, 
@@ -24,45 +24,72 @@ import {
   Input,
   InputGroup,
   InputLeftElement,
+  InputRightElement,
+  IconButton,
   Icon,
   Text,
   HStack,
+  Badge,
   Tabs,
   TabList,
   TabPanels,
   Tab,
-  TabPanel
+  TabPanel,
+  Divider,
+  Tooltip
 } from '@chakra-ui/react';
-import { AddIcon, SearchIcon } from '@chakra-ui/icons';
+import { AddIcon, SearchIcon, CloseIcon } from '@chakra-ui/icons';
 import { 
   FiUser, 
+  FiUsers,
   FiPhone, 
   FiCheckCircle, 
   FiTrendingUp, 
   FiDollarSign,
   FiClock,
   FiDownload,
-  FiUpload
+  FiUpload,
+  FiCalendar,
+  FiX,
+  FiLayers,
+  FiAlertTriangle,
+  FiPackage,
+  FiRefreshCw
 } from 'react-icons/fi';
 import FollowupCustomerTable from './FollowupCustomerTable';
+import FollowupCompletedTable from './FollowupCompletedTable';
 import PackageSalesTable from './PackageSalesTable';
 import PackageSalesTab from './PackageSalesTab';
-import { getAllCustomers, createCustomer, updateCustomer, deleteCustomer } from '../../services/customerService';
-import { serverMessage } from '../../utils/saleDate';
+import { getAllCustomers, getInitialCustomers, createCustomer, updateCustomer, deleteCustomer } from '../../services/customerService';
 import { fetchExternalCourses as fetchCoursesApi } from '../../services/api';
+import { fetchPackages } from '../../services/packageService';
+import { DEFAULT_ENISRA_PACKAGES } from '../../constants/enisraPackages';
 import axios from '../../services/axiosInstance';
+import { isMissingDocuments } from '../../utils/salesDocuments';
 
-const defaultCourses = [
-  { _id: 'external-seed-0', name: 'International Trade Import Export', price: 0 },
-  { _id: 'external-seed-1', name: 'Stock Market Trading', price: 0 },
-  { _id: 'external-seed-2', name: 'Data Science', price: 0 },
-  { _id: 'external-seed-3', name: 'Coffee Cupping', price: 0 },
-  { _id: 'external-seed-4', name: 'TradeEthiopia Business TV & Radio', price: 0 },
-  { _id: 'external-seed-5', name: 'Digital Marketing for International Trade', price: 0 },
-  { _id: 'external-seed-6', name: 'International Trade Brokerage', price: 0 },
+const sortCoursesAlphabetically = (items) => [...items].sort((a, b) =>
+  String(a?.shortName || a?.name || '').localeCompare(String(b?.shortName || b?.name || ''), undefined, { sensitivity: 'base' })
+);
+
+const defaultCoursesRaw = [
+  { _id: 'external-seed-0', name: 'Logistic', price: 9917 },
+  { _id: 'external-seed-1', name: 'Stock market', price: 9917 },
+  { _id: 'external-seed-2', name: 'digital marketing', price: 9917 },
+  { _id: 'external-seed-3', name: 'International trade', price: 9917 },
+  { _id: 'external-seed-4', name: 'Barista', price: 19899.99 },
+  { _id: 'external-seed-5', name: 'Coffee cupping', price: 35000 },
+  { _id: 'external-seed-6', name: 'coldcall', price: 0 },
 ];
 
-const FollowupPage = () => {
+const defaultCourses = defaultCoursesRaw.map(c => ({
+  _id: c._id,
+  name: c.price > 0 ? `${c.name} (ETB ${Number(c.price).toLocaleString()})` : c.name,
+  shortName: c.name,
+  price: c.price,
+  isTrainingCourse: true
+}));
+
+const FollowupPage = ({ documentsOnly = false, packageComponent = null, packageTabLabel = 'Package Sales', isEnisra = false }) => {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -120,6 +147,10 @@ const FollowupPage = () => {
   }, []);
 
   useEffect(() => {
+    loadCourses();
+  }, [isEnisra]);
+
+  useEffect(() => {
     const total = computeTotalCommission(customers);
     setStats(prev => ({ ...prev, totalCommission: total }));
   }, [customers]);
@@ -129,21 +160,64 @@ const FollowupPage = () => {
 
   const loadCourses = async () => {
     try {
-      const data = await fetchCoursesApi();
-      const normalized = (Array.isArray(data) ? data : []).map(course => {
-        const name = course?.name || course?.title || course?.courseName;
-        if (!name) return null;
-        const priceRaw = course?.price ?? course?.amount ?? course?.cost ?? 0;
-        const price = typeof priceRaw === 'number' ? priceRaw : Number(priceRaw) || 0;
-        return {
-          _id: course?._id || course?.id || name.toLowerCase().replace(/\s+/g, '-'),
-          name,
-          price
-        };
-      }).filter(Boolean);
-      setCourses(normalized.length ? normalized : defaultCourses);
+      // 1. Fetch training courses from sales external courses API
+      let trainingCourses = [];
+      try {
+        const rawData = await fetchCoursesApi();
+        if (Array.isArray(rawData) && rawData.length > 0) {
+          trainingCourses = rawData.map(c => {
+            const rawName = c?.name || c?.title || c?.courseName;
+            if (!rawName) return null;
+            const priceRaw = c?.price ?? c?.amount ?? c?.cost ?? 0;
+            const price = typeof priceRaw === 'number' ? priceRaw : Number(priceRaw) || 0;
+            return {
+              _id: c?._id || c?.id || rawName.toLowerCase().replace(/\s+/g, '-'),
+              name: price > 0 ? `${rawName} (ETB ${Number(price).toLocaleString()})` : rawName,
+              shortName: rawName,
+              price,
+              isTrainingCourse: true
+            };
+          }).filter(Boolean);
+        }
+      } catch (err) {
+        console.warn('Failed to fetch external courses, using fallback:', err.message);
+      }
+      if (!trainingCourses.length) {
+        trainingCourses = defaultCourses;
+      } else {
+        trainingCourses = sortCoursesAlphabetically(trainingCourses);
+      }
+
+      // 2. If Enisra dashboard: combine Enisra Packages + Sales Training Courses!
+      if (isEnisra) {
+        let pkgs = [];
+        try {
+          const pkgData = await fetchPackages('Enisra');
+          pkgs = Array.isArray(pkgData) && pkgData.length > 0 ? pkgData : DEFAULT_ENISRA_PACKAGES;
+        } catch {
+          pkgs = DEFAULT_ENISRA_PACKAGES;
+        }
+
+        const normalizedPkgs = pkgs.map(p => ({
+          _id: p._id || `enisra-pkg-${p.packageNumber}`,
+          name: `Enisra Package ${p.packageNumber} (ETB ${Number(p.price || 0).toLocaleString()})`,
+          shortName: `Enisra Package ${p.packageNumber}`,
+          packageNumber: p.packageNumber,
+          price: Number(p.price) || 0,
+          services: p.services || [],
+          description: p.description || '',
+          isEnisraPackage: true
+        })).sort((a, b) => a.packageNumber - b.packageNumber);
+
+        // Put Enisra Packages FIRST, followed by the Training Courses
+        setCourses([...normalizedPkgs, ...trainingCourses]);
+        return;
+      }
+
+      // If standard sales dashboard: show training courses with visible prices
+      setCourses(trainingCourses);
     } catch (err) {
-      console.error('Error fetching courses for training dropdown:', err);
+      console.error('Error in loadCourses:', err);
       setCourses(defaultCourses);
     }
   };
@@ -176,7 +250,10 @@ const FollowupPage = () => {
   const fetchCustomers = async () => {
     try {
       setLoading(true);
-      const data = await getAllCustomers();
+      // Paint one table page first; refresh the complete client-side data set in
+      // the background so existing filters/export behavior remains unchanged.
+      const initial = await getInitialCustomers(25);
+      const data = initial.data;
       // Map the data to match the expected structure in the table
       const mappedData = data.map(customer => ({
         ...customer,
@@ -195,6 +272,23 @@ const FollowupPage = () => {
         // ignore
       }
       setError(null);
+      setLoading(false);
+
+      if (initial.total > data.length) {
+        getAllCustomers().then((allCustomers) => {
+          const allMapped = allCustomers.map(customer => ({
+            ...customer,
+            contactTitle: customer.contactTitle || customer.courseName || '',
+            _id: customer._id,
+            id: customer._id,
+            date: customer.date || customer.createdAt || new Date().toISOString(),
+            schedulePreference: customer.schedulePreference || customer.schedule || 'Regular'
+          }));
+          setCustomers(allMapped);
+          const prospectCount = allMapped.filter(c => (c.followupStatus || '').toString().toLowerCase() === 'prospect').length;
+          setStats(prev => ({ ...prev, new: prospectCount }));
+        }).catch((err) => console.error('Background customer refresh failed:', err));
+      }
     } catch (err) {
       setError('Failed to fetch customers: ' + err.message);
       console.error('Error fetching customers:', err);
@@ -247,16 +341,20 @@ const FollowupPage = () => {
       });
       // Refresh stats
       fetchStats();
-      // No success toast - handled with visual indicator in table
+      if (isMissingDocuments(newCustomer)) {
+        toast({ title: 'Follow-up completed — submit the payment slip', description: 'Please upload the payment slip for this sale.', status: 'info', duration: 9000, isClosable: true });
+      }
+      return true;
     } catch (err) {
       setCustomers((previous) => previous.filter((customer) => customer.id !== temporaryId));
       toast({
         title: "Error adding customer",
-        description: serverMessage(err, "Failed to add customer"),
+        description: err.response?.data?.message || err.message || "Failed to add customer",
         status: "error",
         duration: 3000,
         isClosable: true,
       });
+      return false;
     }
   };
 
@@ -273,57 +371,77 @@ const FollowupPage = () => {
   const handleUpdate = async (id, customerData) => {
     // Optimistic update: apply change locally immediately
     let previousCustomers;
+    const targetId = id || customerData?._id || customerData?.id;
+    if (!targetId) return;
+
     try {
       setCustomers(prev => {
         previousCustomers = prev;
-        const next = prev.map(cust => cust.id === id ? { ...cust, ...customerData } : cust);
+        const next = prev.map(cust => (cust.id === targetId || cust._id === targetId) ? { ...cust, ...customerData } : cust);
         try {
-              const prospectCount = next.filter(c => (c.followupStatus || '').toString().toLowerCase() === 'prospect').length;
-              setStats(prevS => ({ ...prevS, new: prospectCount }));
+          const prospectCount = next.filter(c => (c.followupStatus || '').toString().toLowerCase() === 'prospect').length;
+          setStats(prevS => ({ ...prevS, new: prospectCount }));
         } catch (err) {}
         return next;
       });
 
       // Fire the API update in background
-      const updatedCustomer = await updateCustomer(id, customerData);
+      const updatedCustomer = await updateCustomer(targetId, customerData);
       // Reconcile with server response (ensure ids and dates are normalized)
       const mappedCustomer = {
         ...updatedCustomer,
-        _id: updatedCustomer._id,
-        id: updatedCustomer._id,
+        _id: updatedCustomer._id || targetId,
+        id: updatedCustomer._id || targetId,
         date: updatedCustomer.date || updatedCustomer.createdAt || new Date().toISOString(),
         schedulePreference: updatedCustomer.schedulePreference || updatedCustomer.schedule || 'Regular'
       };
-      setCustomers(prev => prev.map(cust => cust.id === id ? mappedCustomer : cust));
+      setCustomers(prev => prev.map(cust => (cust.id === targetId || cust._id === targetId) ? mappedCustomer : cust));
+      window.dispatchEvent(new Event('sales:documents-updated'));
       // Refresh stats after successful save
       fetchStats();
+      const needsDocuments = isMissingDocuments(mappedCustomer);
+      toast({
+        title: needsDocuments ? "Follow-up completed — submit the payment slip" : "Customer updated",
+        description: needsDocuments ? 'Please upload the payment slip for this sale.' : undefined,
+        status: needsDocuments ? "info" : "success",
+        duration: needsDocuments ? 9000 : 2500,
+        isClosable: true,
+      });
+      return true;
     } catch (err) {
       // Revert optimistic update on error
       if (previousCustomers) setCustomers(previousCustomers);
       toast({
         title: "Error updating customer",
-        description: serverMessage(err, "Failed to update customer"),
+        description: err.response?.data?.message || err.message || "Failed to update customer",
         status: "error",
         duration: 3000,
         isClosable: true,
       });
+      return false;
     }
   };
 
   const handleDelete = async (id) => {
+    if (!id) return;
     try {
       await deleteCustomer(id);
       setCustomers(prev => {
-        const next = prev.filter(cust => cust.id !== id);
+        const next = prev.filter(cust => cust.id !== id && cust._id !== id);
         try {
-              const prospectCount = next.filter(c => (c.followupStatus || '').toString().toLowerCase() === 'prospect').length;
-              setStats(prevS => ({ ...prevS, new: prospectCount }));
+          const prospectCount = next.filter(c => (c.followupStatus || '').toString().toLowerCase() === 'prospect').length;
+          setStats(prevS => ({ ...prevS, new: prospectCount }));
         } catch (err) {}
         return next;
       });
       // Refresh stats
       fetchStats();
-      // No success toast - handled with visual indicator in table
+      toast({
+        title: "Customer deleted",
+        status: "info",
+        duration: 2500,
+        isClosable: true,
+      });
     } catch (err) {
       toast({
         title: "Error deleting customer",
@@ -366,45 +484,47 @@ const FollowupPage = () => {
     return value.toString().trim().toLowerCase();
   };
 
-  const filteredCustomers = customers.filter(customer => {
-    // Search filter
-    if (filters.search) {
-      const searchTerm = filters.search.toLowerCase();
-      const matchesSearch = 
-        (customer.customerName && customer.customerName.toLowerCase().includes(searchTerm)) ||
-        (customer.contactTitle && customer.contactTitle.toLowerCase().includes(searchTerm)) ||
-        (customer.phone && customer.phone.toLowerCase().includes(searchTerm)) ||
-        (customer.email && customer.email.toLowerCase().includes(searchTerm));
-      if (!matchesSearch) return false;
-    }
-    const followupStatusNormalized = normalizeStatus(customer.followupStatus);
-    if (followupStatusNormalized === 'imported') {
-      return false;
-    }
-
-    // Call status filter
-    if (filters.callStatus && customer.callStatus !== filters.callStatus) {
-      return false;
-    }
-    
-    // Follow-up status filter
-    if (filters.followupStatus) {
-      const filterStatusNormalized = normalizeStatus(filters.followupStatus);
-      if (filterStatusNormalized === 'not imported') {
-        if (followupStatusNormalized === 'imported') {
-          return false;
-        }
-      } else if (followupStatusNormalized !== filterStatusNormalized) {
+  const filteredCustomers = useMemo(() => {
+    return (customers || []).filter(customer => {
+      // Search filter
+      if (filters.search) {
+        const searchTerm = filters.search.toLowerCase();
+        const matchesSearch = 
+          (customer.customerName && customer.customerName.toLowerCase().includes(searchTerm)) ||
+          (customer.contactTitle && customer.contactTitle.toLowerCase().includes(searchTerm)) ||
+          (customer.phone && customer.phone.toLowerCase().includes(searchTerm)) ||
+          (customer.email && customer.email.toLowerCase().includes(searchTerm));
+        if (!matchesSearch) return false;
+      }
+      const followupStatusNormalized = normalizeStatus(customer.followupStatus);
+      if (followupStatusNormalized === 'imported') {
         return false;
       }
-    }
-    // Schedule filter
-    if (scheduleFilter && (customer.schedulePreference || '') !== scheduleFilter) {
-      return false;
-    }
-    
-    return true;
-  });
+
+      // Call status filter
+      if (filters.callStatus && customer.callStatus !== filters.callStatus) {
+        return false;
+      }
+      
+      // Follow-up status filter
+      if (filters.followupStatus) {
+        const filterStatusNormalized = normalizeStatus(filters.followupStatus);
+        if (filterStatusNormalized === 'not imported') {
+          if (followupStatusNormalized === 'imported') {
+            return false;
+          }
+        } else if (followupStatusNormalized !== filterStatusNormalized) {
+          return false;
+        }
+      }
+      // Schedule filter
+      if (scheduleFilter && (customer.schedulePreference || '') !== scheduleFilter) {
+        return false;
+      }
+      
+      return true;
+    });
+  }, [customers, filters.search, filters.callStatus, filters.followupStatus, scheduleFilter]);
 
   // Apply optional date-based filtering on top of the current filters
   const normalizeDate = (d) => {
@@ -434,10 +554,10 @@ const FollowupPage = () => {
     return [start, end];
   };
 
-  const applyDateFilter = (items) => {
-    if (!items) return [];
-    if (dateFilterType === 'All') return items;
-    return items.filter(item => {
+  const dateFilteredCustomers = useMemo(() => {
+    if (!filteredCustomers) return [];
+    if (dateFilterType === 'All') return filteredCustomers;
+    return filteredCustomers.filter(item => {
       const itemDate = normalizeDate(item.date || item.createdAt || item.updatedAt);
       if (!itemDate) return false;
       if (dateFilterType === 'DateRange') {
@@ -463,25 +583,31 @@ const FollowupPage = () => {
       }
       return true;
     });
-  };
-
-  const dateFilteredCustomers = applyDateFilter(filteredCustomers);
+  }, [filteredCustomers, dateFilterType, startDate, endDate, weekValue, yearValue]);
 
   // Sort customers
-  const sortedCustomers = [...dateFilteredCustomers].sort((a, b) => {
-    if (filters.sortBy === 'name') {
-      return a.customerName.localeCompare(b.customerName);
-    } else if (filters.sortBy === 'callStatus') {
-      return a.callStatus.localeCompare(b.callStatus);
-    } else if (filters.sortBy === 'followupStatus') {
-      return a.followupStatus.localeCompare(b.followupStatus);
-    } else {
-      // Default sort by date (newest first)
-      const dateA = new Date(a.date);
-      const dateB = new Date(b.date);
-      return dateB - dateA;
-    }
-  });
+  const sortedCustomers = useMemo(() => {
+    return [...dateFilteredCustomers].sort((a, b) => {
+      if (filters.sortBy === 'name') {
+        return (a.customerName || '').localeCompare(b.customerName || '');
+      } else if (filters.sortBy === 'callStatus') {
+        return (a.callStatus || '').localeCompare(b.callStatus || '');
+      } else if (filters.sortBy === 'followupStatus') {
+        return (a.followupStatus || '').localeCompare(b.followupStatus || '');
+      } else {
+        // Default sort by date (newest first)
+        const dateA = new Date(a.date || a.createdAt || 0);
+        const dateB = new Date(b.date || b.createdAt || 0);
+        return dateB - dateA;
+      }
+    });
+  }, [dateFilteredCustomers, filters.sortBy]);
+
+  const completedCount = useMemo(() => {
+    return (customers || []).filter(c => (c.followupStatus || '').toString().trim().toLowerCase() === 'completed').length;
+  }, [customers]);
+
+  const missingDocumentsCount = useMemo(() => (customers || []).filter(isMissingDocuments).length, [customers]);
 
   const handleFilterChange = (filterName, value) => {
     setFilters(prev => ({
@@ -544,7 +670,8 @@ const FollowupPage = () => {
       note: noteRaw ? noteRaw.toString().trim() : undefined,
       supervisorComment: supervisorCommentRaw ? supervisorCommentRaw.toString().trim() : undefined,
       callStatus: normalizeEnumValue(callStatusRaw, ['Called', 'Not Called', 'Busy', 'No Answer', 'Callback', '2x Called']),
-      followupStatus: normalizeEnumValue(followupStatusRaw, ['Prospect', 'Pending', 'Completed', 'Scheduled', 'Cancelled']),
+      // Imports carry no payment slip, so completed rows come in as Pending.
+      followupStatus: normalizeEnumValue(followupStatusRaw, ['Prospect', 'Pending', 'Scheduled', 'Cancelled']),
       schedulePreference: normalizeEnumValue(scheduleRaw, ['Regular', 'Weekend', 'Night', 'Online']),
       packageScope: normalizeEnumValue(packageScopeRaw, ['Local', 'International']),
       pipelineStatus: normalizeEnumValue(pipelineStatusRaw, ['New', 'Pending Assignment', 'Assigned', 'In Progress', 'Closed']),
@@ -706,8 +833,27 @@ const FollowupPage = () => {
     }
   };
 
+  if (documentsOnly) {
+    if (loading) return <Flex justify="center" p={8}><Spinner color="teal.500" /><Text ml={3}>Loading document records...</Text></Flex>;
+    if (error) return <Text role="alert" color="red.600" p={4}>{error}</Text>;
+    return (
+      <Box>
+        <Text fontSize="sm" color={secondaryTextColor} px={4} pt={2}>
+          Only completed follow-ups without a payment slip appear here. Use Edit to upload it.
+        </Text>
+        <FollowupCompletedTable documentsOnly customers={customers} courses={courses} onUpdate={handleUpdate} onDelete={handleDelete} />
+      </Box>
+    );
+  }
+
   return (
-    <Box pt={4}>
+    <Box pt={0} w="100%" minW={0}>
+      <Box mb={5}>
+        <Heading as="h1" fontSize={{ md: '26px', xl: '30px' }} lineHeight="1.15" color="#132238" _dark={{ color: 'gray.100' }} letterSpacing="-0.035em">
+          Customer Followup
+        </Heading>
+        <Text mt={1} fontSize="sm" color="#64748b" _dark={{ color: 'gray.400' }}>Manage customer follow-ups, calls, and conversion progress.</Text>
+      </Box>
       {/* <Heading 
         as="h1" 
         size={{ base: "lg", md: "xl" }} 
@@ -721,363 +867,675 @@ const FollowupPage = () => {
       
       {/* Stats Overview */}
       <SimpleGrid 
-        columns={{ base: 1, sm: 2, md: 2, lg: 5 }} 
-        spacing={{ base: 4, md: 6 }} 
-        mb={{ base: 6, md: 8 }}
+        columns={{ base: 1, sm: 2, md: 3, xl: 5 }} 
+        spacing={{ base: 3, md: 4 }} 
+        mb={5}
       >
-        <Card 
+        {/* Card 1: Total Customers */}
+        <Box 
           bg={cardBg} 
-          boxShadow="lg" 
-          borderRadius="xl" 
+          borderRadius="14px"
           borderWidth="1px" 
           borderColor={borderColor}
-          transition="all 0.3s"
-          _hover={{ transform: "translateY(-5px)", boxShadow: "xl" }}
-          h="100%"
+          p={3.5}
+          boxShadow="0 6px 20px rgba(15, 23, 42, 0.055)"
+          transition="all 0.25s ease"
+          _hover={{ transform: "translateY(-3px)", boxShadow: "md", borderColor: "blue.300" }}
+          position="relative"
+          overflow="hidden"
         >
-          <CardBody p={3}>
-            <Stat>
-              <Flex alignItems="center">
-                <Box
-                  p={2}
-                  borderRadius="lg"
-                  bg="blue.100"
-                  color="blue.500"
-                  mr={3}
-                >
-                  <Icon as={FiUser} boxSize={5} />
-                </Box>
-                <Box>
-                  <StatLabel fontSize="xs" fontWeight="medium" color={secondaryTextColor} mb={0}>
-                    Total Customers
-                  </StatLabel>
-                  <StatNumber fontSize="xl" fontWeight="bold" color="blue.500" mt={0}>
-                    {stats.total}
-                  </StatNumber>
-                </Box>
-              </Flex>
-            </Stat>
-          </CardBody>
-        </Card>
+          <Flex align="center" justify="space-between">
+            <Box>
+              <Text fontSize="2xs" fontWeight="700" color={secondaryTextColor} textTransform="uppercase" letterSpacing="0.05em">
+                Total Customers
+              </Text>
+              <Text fontSize="2xl" fontWeight="800" color="teal.600" _dark={{ color: 'teal.300' }} lineHeight="1.1" mt={1}>
+                {stats.total}
+              </Text>
+              <Text fontSize="2xs" color="gray.400" mt={1}>All assigned leads</Text>
+            </Box>
+            <Box p={2.5} borderRadius="lg" bg="teal.50" color="teal.600" _dark={{ bg: 'whiteAlpha.100', color: 'teal.300' }}>
+              <Icon as={FiUsers} boxSize={5} />
+            </Box>
+          </Flex>
+        </Box>
 
-        <Card 
+        {/* Card 2: Completed Deals */}
+        <Box 
           bg={cardBg} 
-          boxShadow="lg" 
-          borderRadius="xl" 
+          borderRadius="14px"
           borderWidth="1px" 
           borderColor={borderColor}
-          transition="all 0.3s"
-          _hover={{ transform: "translateY(-5px)", boxShadow: "xl" }}
-          h="100%"
+          p={3.5}
+          boxShadow="0 6px 20px rgba(15, 23, 42, 0.055)"
+          transition="all 0.25s ease"
+          _hover={{ transform: "translateY(-3px)", boxShadow: "md", borderColor: "green.300" }}
+          position="relative"
+          overflow="hidden"
         >
-          <CardBody p={3}>
-            <Stat>
-              <Flex alignItems="center">
-                <Box
-                  p={2}
-                  borderRadius="lg"
-                  bg="green.100"
-                  color="green.500"
-                  mr={3}
-                >
-                  <Icon as={FiCheckCircle} boxSize={5} />
-                </Box>
-                <Box>
-                  <StatLabel fontSize="xs" fontWeight="medium" color={secondaryTextColor} mb={0}>
-                    Completed Deals
-                  </StatLabel>
-                  <StatNumber fontSize="xl" fontWeight="bold" color="green.500" mt={0}>
-                    {stats.completedDeals}
-                  </StatNumber>
-                </Box>
-              </Flex>
-            </Stat>
-          </CardBody>
-        </Card>
+          <Flex align="center" justify="space-between">
+            <Box>
+              <Text fontSize="2xs" fontWeight="700" color={secondaryTextColor} textTransform="uppercase" letterSpacing="0.05em">
+                Completed Deals
+              </Text>
+              <Text fontSize="2xl" fontWeight="800" color="teal.600" _dark={{ color: 'teal.300' }} lineHeight="1.1" mt={1}>
+                {stats.completedDeals}
+              </Text>
+              <Text fontSize="2xs" color="teal.600" _dark={{ color: 'gray.300' }} fontWeight="600" mt={1}>Successfully closed</Text>
+            </Box>
+            <Box p={2.5} borderRadius="lg" bg="teal.50" color="teal.600" _dark={{ bg: 'whiteAlpha.100', color: 'teal.300' }}>
+              <Icon as={FiCheckCircle} boxSize={5} />
+            </Box>
+          </Flex>
+        </Box>
 
-        <Card 
+        {/* Card 3: Total Commission */}
+        <Box 
           bg={cardBg} 
-          boxShadow="lg" 
-          borderRadius="xl" 
+          borderRadius="14px"
           borderWidth="1px" 
           borderColor={borderColor}
-          transition="all 0.3s"
-          _hover={{ transform: "translateY(-5px)", boxShadow: "xl" }}
-          h="100%"
+          p={3.5}
+          boxShadow="0 6px 20px rgba(15, 23, 42, 0.055)"
+          transition="all 0.25s ease"
+          _hover={{ transform: "translateY(-3px)", boxShadow: "md", borderColor: "yellow.400" }}
+          position="relative"
+          overflow="hidden"
         >
-          <CardBody p={3}>
-            <Stat>
-              <Flex alignItems="center">
-                <Box
-                  p={2}
-                  borderRadius="lg"
-                  bg="yellow.100"
-                  color="yellow.600"
-                  mr={3}
-                >
-                  <Icon as={FiDollarSign} boxSize={5} />
-                </Box>
-                <Box>
-                  <StatLabel fontSize="xs" fontWeight="medium" color={secondaryTextColor} mb={0}>
-                    Total Commission
-                  </StatLabel>
-                  <StatNumber fontSize="xl" fontWeight="bold" color="yellow.600" mt={0}>
-                    ETB {typeof stats.totalCommission === 'number' ? stats.totalCommission.toFixed(2) : '0.00'}
-                  </StatNumber>
-                  <StatHelpText fontSize="xs" color={secondaryTextColor}>from all sales</StatHelpText>
-                </Box>
-              </Flex>
-            </Stat>
-          </CardBody>
-        </Card>
+          <Flex align="center" justify="space-between">
+            <Box minW={0}>
+              <Text fontSize="2xs" fontWeight="700" color={secondaryTextColor} textTransform="uppercase" letterSpacing="0.05em">
+                Total Commission
+              </Text>
+              <Text fontSize="lg" fontWeight="800" color="teal.600" _dark={{ color: 'teal.300' }} lineHeight="1.2" mt={1} noOfLines={1} title={`ETB ${typeof stats.totalCommission === 'number' ? stats.totalCommission.toFixed(2) : '0.00'}`}>
+                ETB {typeof stats.totalCommission === 'number' ? stats.totalCommission.toFixed(2) : '0.00'}
+              </Text>
+              <Text fontSize="2xs" color="gray.400" mt={1}>From closed sales</Text>
+            </Box>
+            <Box p={2.5} borderRadius="lg" bg="teal.50" color="teal.600" _dark={{ bg: 'whiteAlpha.100', color: 'teal.300' }} flexShrink={0} ml={2}>
+              <Icon as={FiDollarSign} boxSize={5} />
+            </Box>
+          </Flex>
+        </Box>
 
-        <Card 
+        {/* Card 4: Called Customers */}
+        <Box 
           bg={cardBg} 
-          boxShadow="lg" 
-          borderRadius="xl" 
+          borderRadius="14px"
           borderWidth="1px" 
           borderColor={borderColor}
-          transition="all 0.3s"
-          _hover={{ transform: "translateY(-5px)", boxShadow: "xl" }}
-          h="100%"
+          p={3.5}
+          boxShadow="0 6px 20px rgba(15, 23, 42, 0.055)"
+          transition="all 0.25s ease"
+          _hover={{ transform: "translateY(-3px)", boxShadow: "md", borderColor: "purple.300" }}
+          position="relative"
+          overflow="hidden"
         >
-          <CardBody p={3}>
-            <Stat>
-              <Flex alignItems="center">
-                <Box
-                  p={2}
-                  borderRadius="lg"
-                  bg="purple.100"
-                  color="purple.500"
-                  mr={3}
-                >
-                  <Icon as={FiPhone} boxSize={5} />
-                </Box>
-                <Box>
-                  <StatLabel fontSize="xs" fontWeight="medium" color={secondaryTextColor} mb={0}>
-                    Called Customers
-                  </StatLabel>
-                  <StatNumber fontSize="xl" fontWeight="bold" color="purple.500" mt={0}>
-                    {stats.calledCustomers}
-                  </StatNumber>
-                </Box>
-              </Flex>
-            </Stat>
-          </CardBody>
-        </Card>
+          <Flex align="center" justify="space-between">
+            <Box>
+              <Text fontSize="2xs" fontWeight="700" color={secondaryTextColor} textTransform="uppercase" letterSpacing="0.05em">
+                Called Customers
+              </Text>
+              <Text fontSize="2xl" fontWeight="800" color="teal.600" _dark={{ color: 'teal.300' }} lineHeight="1.1" mt={1}>
+                {stats.calledCustomers}
+              </Text>
+              <Text fontSize="2xs" color="teal.600" _dark={{ color: 'gray.300' }} fontWeight="600" mt={1}>
+                {stats.total > 0 ? Math.round((stats.calledCustomers / stats.total) * 100) : 0}% contacted
+              </Text>
+            </Box>
+            <Box p={2.5} borderRadius="lg" bg="teal.50" color="teal.600" _dark={{ bg: 'whiteAlpha.100', color: 'teal.300' }}>
+              <Icon as={FiPhone} boxSize={5} />
+            </Box>
+          </Flex>
+        </Box>
 
-        <Card 
+        {/* Card 5: New Prospects */}
+        <Box 
           bg={cardBg} 
-          boxShadow="lg" 
-          borderRadius="xl" 
+          borderRadius="14px"
           borderWidth="1px" 
           borderColor={borderColor}
-          transition="all 0.3s"
-          _hover={{ transform: "translateY(-5px)", boxShadow: "xl" }}
-          h="100%"
+          p={3.5}
+          boxShadow="0 6px 20px rgba(15, 23, 42, 0.055)"
+          transition="all 0.25s ease"
+          _hover={{ transform: "translateY(-3px)", boxShadow: "md", borderColor: "teal.300" }}
+          position="relative"
+          overflow="hidden"
         >
-          <CardBody p={3}>
-            <Stat>
-              <Flex alignItems="center">
-                <Box
-                  p={2}
-                  borderRadius="lg"
-                  bg="teal.100"
-                  color="teal.500"
-                  mr={3}
-                >
-                  <Icon as={FiTrendingUp} boxSize={5} />
-                </Box>
-                <Box>
-                  <StatLabel fontSize="xs" fontWeight="medium" color={secondaryTextColor} mb={0}>
-                    New Prospects
-                  </StatLabel>
-                  <StatNumber fontSize="xl" fontWeight="bold" color="teal.500" mt={0}>
-                    {stats.new}
-                  </StatNumber>
-                  <StatHelpText mt={1} fontSize="xs">
-                    <StatArrow type='increase' />
-                    {stats.total > 0 ? Math.round((stats.new / stats.total) * 100) : 0}% this month
-                  </StatHelpText>
-                </Box>
-              </Flex>
-            </Stat>
-          </CardBody>
-        </Card>
+          <Flex align="center" justify="space-between">
+            <Box>
+              <Text fontSize="2xs" fontWeight="700" color={secondaryTextColor} textTransform="uppercase" letterSpacing="0.05em">
+                New Prospects
+              </Text>
+              <Text fontSize="2xl" fontWeight="800" color="teal.600" lineHeight="1.1" mt={1}>
+                {stats.new}
+              </Text>
+              <Text fontSize="2xs" color="teal.600" fontWeight="600" mt={1}>
+                {stats.total > 0 ? Math.round((stats.new / stats.total) * 100) : 0}% pipeline share
+              </Text>
+            </Box>
+            <Box p={2.5} borderRadius="lg" bg="teal.50" color="teal.500">
+              <Icon as={FiTrendingUp} boxSize={5} />
+            </Box>
+          </Flex>
+        </Box>
       </SimpleGrid>
 
-      {/* Filters and Search */}
-      <Box bg={cardBg} p={4} borderRadius="lg" boxShadow="md" mb={6}>
+      {/* Filters and Search Toolbar */}
+      <Box 
+        bg="transparent"
+        py={1}
+        mb={4}
+      >
         <Flex 
-          direction={{ base: 'column', md: 'row' }} 
-          wrap="wrap" 
-          gap={4} 
-          align="center"
+          direction={{ base: 'column', lg: 'row' }} 
+          gap={3} 
+          align={{ base: 'stretch', lg: 'center' }}
+          justify="space-between"
+          flexWrap="wrap"
         >
-          <InputGroup width={{ base: '100%', md: '250px' }}>
-            <InputLeftElement pointerEvents="none">
-              <SearchIcon color="gray.300" />
-            </InputLeftElement>
-            <Input
-              placeholder="Search prospects..."
-              value={filters.search}
-              onChange={(e) => handleFilterChange('search', e.target.value)}
+          {/* Left: Search and Select Filters */}
+          <Flex 
+            wrap="wrap" 
+            gap={2.5} 
+            align="center" 
+            flex="1" 
+            minW="0"
+          >
+            {/* Search Input */}
+            <InputGroup size="sm" maxW={{ base: '100%', sm: '280px' }}>
+              <InputLeftElement pointerEvents="none">
+                <SearchIcon color="gray.400" />
+              </InputLeftElement>
+              <Input
+                placeholder="Search customers, phone, or notes..."
+                value={filters.search}
+                onChange={(e) => handleFilterChange('search', e.target.value)}
+                borderRadius="lg"
+                bg="white"
+                _dark={{ bg: 'gray.800', borderColor: 'gray.600' }}
+                borderColor="gray.200"
+                _focus={{ borderColor: 'teal.500', boxShadow: '0 0 0 1px #319795' }}
+              />
+              {filters.search && (
+                <InputRightElement>
+                  <IconButton
+                    icon={<CloseIcon boxSize={2} />}
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => handleFilterChange('search', '')}
+                    aria-label="Clear search"
+                  />
+                </InputRightElement>
+              )}
+            </InputGroup>
+
+            {/* Call Status */}
+            <Select 
+              size="sm"
+              w={{ base: '100%', sm: '125px' }}
+              borderRadius="lg"
+              placeholder="Call Status"
+              value={filters.callStatus}
+              onChange={(e) => handleFilterChange('callStatus', e.target.value)}
+              bg="white"
+              _dark={{ bg: 'gray.800', borderColor: 'gray.600' }}
+              borderColor="gray.200"
+            >
+              <option value="Called">Called</option>
+              <option value="Not Called">Not Called</option>
+              <option value="Busy">Busy</option>
+              <option value="No Answer">No Answer</option>
+              <option value="Callback">Callback</option>
+              <option value="2x Called">2x Called</option>
+            </Select>
+
+            {/* Follow-up Status */}
+            <Select 
+              size="sm"
+              w={{ base: '100%', sm: '135px' }}
+              borderRadius="lg"
+              placeholder="Follow-up Status"
+              value={filters.followupStatus}
+              onChange={(e) => handleFilterChange('followupStatus', e.target.value)}
+              bg="white"
+              _dark={{ bg: 'gray.800', borderColor: 'gray.600' }}
+              borderColor="gray.200"
+            >
+              <option value="">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Completed">Completed</option>
+              <option value="Scheduled">Scheduled</option>
+              <option value="Cancelled">Cancelled</option>
+              <option value="Not Imported">Not Imported</option>
+            </Select>
+
+            {/* Schedule */}
+            <Select 
+              size="sm"
+              w={{ base: '100%', sm: '120px' }}
+              borderRadius="lg"
+              placeholder="Schedule"
+              value={scheduleFilter} 
+              onChange={(e) => setScheduleFilter(e.target.value)}
+              bg="white"
+              _dark={{ bg: 'gray.800', borderColor: 'gray.600' }}
+              borderColor="gray.200"
+            >
+              <option value="">All Schedules</option>
+              <option value="Regular">Regular</option>
+              <option value="Weekend">Weekend</option>
+              <option value="Night">Night</option>
+              <option value="Online">Online</option>
+            </Select>
+
+            {/* Sort By */}
+            <Select 
+              size="sm"
+              w={{ base: '100%', sm: '115px' }}
+              borderRadius="lg"
+              placeholder="Sort By"
+              value={filters.sortBy}
+              onChange={(e) => handleFilterChange('sortBy', e.target.value)}
+              bg="white"
+              _dark={{ bg: 'gray.800', borderColor: 'gray.600' }}
+              borderColor="gray.200"
+            >
+              <option value="date">Date</option>
+              <option value="name">Name</option>
+              <option value="callStatus">Call Status</option>
+              <option value="followupStatus">Status</option>
+            </Select>
+
+            {/* Date Filter Type */}
+            <Select 
+              size="sm"
+              w={{ base: '100%', sm: '115px' }}
+              borderRadius="lg"
+              value={dateFilterType} 
+              onChange={(e) => setDateFilterType(e.target.value)}
+              bg="white"
+              _dark={{ bg: 'gray.800', borderColor: 'gray.600' }}
+              borderColor="gray.200"
+            >
+              <option value="All">All Dates</option>
+              <option value="DateRange">Date Range</option>
+              <option value="Day">Day</option>
+              <option value="Week">Week</option>
+              <option value="Year">Year</option>
+            </Select>
+          </Flex>
+
+          {/* Right: Actions (Import, Export, Clear) */}
+          <HStack spacing={2} justify={{ base: 'flex-start', lg: 'flex-end' }} flexShrink={0}>
+            <Button
+              size="sm"
+              borderRadius="lg"
+              leftIcon={<Icon as={FiUpload} boxSize={3.5} />}
+              colorScheme="blue"
+              variant="outline"
+              type="button"
+              onClick={() => customerImportRef.current?.click()}
+              isLoading={isImportingCustomers}
+              isDisabled={isImportingCustomers}
+            >
+              Import Excel
+            </Button>
+            <input
+              ref={customerImportRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleImportCustomers}
+              style={{ display: 'none' }}
             />
-          </InputGroup>
-          
-          <Select 
-            width={{ base: '100%', md: '150px' }} 
-            placeholder="Call Status"
-            value={filters.callStatus}
-            onChange={(e) => handleFilterChange('callStatus', e.target.value)}
-          >
-            <option value="Called">Called</option>
-            <option value="Not Called">Not Called</option>
-            <option value="Busy">Busy</option>
-            <option value="No Answer">No Answer</option>
-            <option value="Callback">Callback</option>
-            <option value="2x Called">2x Called</option>
-          </Select>
-          
-          <Select 
-            width={{ base: '100%', md: '150px' }} 
-            placeholder="Follow-up Status"
-            value={filters.followupStatus}
-            onChange={(e) => handleFilterChange('followupStatus', e.target.value)}
-          >
-            <option value="">All</option>
-            <option value="Pending">Pending</option>
-            <option value="Completed">Completed</option>
-            <option value="Scheduled">Scheduled</option>
-            <option value="Cancelled">Cancelled</option>
-            <option value="Not Imported">Not Imported</option>
-          </Select>
-          
-          <Select 
-            width={{ base: '100%', md: '150px' }} 
-            placeholder="Sort By"
-            value={filters.sortBy}
-            onChange={(e) => handleFilterChange('sortBy', e.target.value)}
-          >
-            <option value="date">Date</option>
-            <option value="name">Name</option>
-            <option value="callStatus">Call Status</option>
-            <option value="followupStatus">Follow-up Status</option>
-          </Select>
 
-          <Select width={{ base: '100%', md: '150px' }} placeholder="Schedule" value={scheduleFilter} onChange={(e) => setScheduleFilter(e.target.value)}>
-            <option value="">All Schedules</option>
-            <option value="Regular">Regular</option>
-            <option value="Weekend">Weekend</option>
-            <option value="Night">Night</option>
-            <option value="Online">Online</option>
-          </Select>
-
-          {/* Date filters: All, Date Range, Week, Year */}
-          <Select width={{ base: '100%', md: '150px' }} value={dateFilterType} onChange={(e) => setDateFilterType(e.target.value)}>
-            <option value="All">All Dates</option>
-            <option value="DateRange">Date Range</option>
-            <option value="Day">Day</option>
-            <option value="Week">Week</option>
-            <option value="Year">Year</option>
-          </Select>
-
-          {dateFilterType === 'DateRange' && (
-            <>
-              <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} width={{ base: '100%', md: '150px' }} />
-              <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} width={{ base: '100%', md: '150px' }} />
-            </>
-          )}
-
-          {dateFilterType === 'Day' && (
-            <Input type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setEndDate(e.target.value); }} width={{ base: '100%', md: '150px' }} />
-          )}
-
-          {dateFilterType === 'Week' && (
-            <Input type="week" value={weekValue} onChange={(e) => setWeekValue(e.target.value)} width={{ base: '100%', md: '150px' }} />
-          )}
-
-          {dateFilterType === 'Year' && (
-            <Input type="number" placeholder="Year" value={yearValue} onChange={(e) => setYearValue(e.target.value)} width={{ base: '100%', md: '120px' }} />
-          )}
-
-          <Menu>
-            <MenuButton as={Button} colorScheme="teal" leftIcon={<Icon as={FiDownload} />} type="button">
-              Export
-            </MenuButton>
-            <MenuList minW="220px">
-              {Object.keys(exportColumns).map(col => (
-                <MenuItem key={col} minH="40px" closeOnSelect={false}>
-                  <Checkbox isChecked={exportColumns[col]} onChange={(e) => setExportColumns(prev => ({ ...prev, [col]: e.target.checked }))}>
-                    {col}
-                  </Checkbox>
+            <Menu>
+              <MenuButton 
+                as={Button} 
+                size="sm"
+                borderRadius="lg"
+                colorScheme="teal" 
+                leftIcon={<Icon as={FiDownload} boxSize={3.5} />} 
+                type="button"
+              >
+                Export
+              </MenuButton>
+              <MenuList minW="220px" shadow="lg" borderRadius="xl">
+                {Object.keys(exportColumns).map(col => (
+                  <MenuItem key={col} minH="36px" closeOnSelect={false} py={1} px={3}>
+                    <Checkbox isChecked={exportColumns[col]} onChange={(e) => setExportColumns(prev => ({ ...prev, [col]: e.target.checked }))} colorScheme="teal" fontSize="xs">
+                      {col}
+                    </Checkbox>
+                  </MenuItem>
+                ))}
+                <Divider my={1} />
+                <MenuItem closeOnSelect={false} py={1} px={3}>
+                  <HStack spacing={2} w="100%">
+                    <Button variant="ghost" size="xs" type="button" onClick={() => setExportColumns(Object.keys(exportColumns).reduce((acc, c) => (acc[c]=true, acc), {}))} flex="1">Select All</Button>
+                    <Button variant="ghost" size="xs" type="button" onClick={() => setExportColumns(Object.keys(exportColumns).reduce((acc, c) => (acc[c]=false, acc), {}))} flex="1">Clear</Button>
+                  </HStack>
                 </MenuItem>
-              ))}
-              <MenuItem closeOnSelect={false}>
-                <Box display="flex" gap={2}>
-                  <Button variant="ghost" size="sm" type="button" onClick={() => setExportColumns(Object.keys(exportColumns).reduce((acc, c) => (acc[c]=true, acc), {}))}>Select All</Button>
-                  <Button variant="ghost" size="sm" type="button" onClick={() => setExportColumns(Object.keys(exportColumns).reduce((acc, c) => (acc[c]=false, acc), {}))}>Clear</Button>
-                </Box>
-              </MenuItem>
-              <MenuItem closeOnSelect={false}>
-                <Button colorScheme="teal" size="sm" type="button" onClick={exportVisible}>Download</Button>
-              </MenuItem>
-            </MenuList>
-          </Menu>
+                <MenuItem closeOnSelect={false} py={1.5} px={3}>
+                  <Button colorScheme="teal" size="sm" w="100%" type="button" onClick={exportVisible}>Download Excel/CSV</Button>
+                </MenuItem>
+              </MenuList>
+            </Menu>
 
-          <Button
-            leftIcon={<Icon as={FiUpload} />}
-            colorScheme="blue"
-            variant="outline"
-            type="button"
-            onClick={() => customerImportRef.current?.click()}
-            isLoading={isImportingCustomers}
-            isDisabled={isImportingCustomers}
-          >
-            Import Excel
-          </Button>
-          <input
-            ref={customerImportRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            onChange={handleImportCustomers}
-            style={{ display: 'none' }}
-          />
-
-          <Button onClick={() => { setDateFilterType('All'); setStartDate(''); setEndDate(''); setWeekValue(''); setYearValue(''); }} variant="ghost">Clear Date</Button>
+            {/* Quick Reset All button */}
+            {(filters.search || filters.callStatus || filters.followupStatus || scheduleFilter || dateFilterType !== 'All') && (
+              <Tooltip label="Reset all active filters" hasArrow>
+                <IconButton
+                  size="sm"
+                  borderRadius="lg"
+                  variant="ghost"
+                  colorScheme="red"
+                  icon={<Icon as={FiX} boxSize={4} />}
+                  onClick={() => {
+                    setFilters({ search: '', callStatus: '', followupStatus: '', sortBy: 'date' });
+                    setScheduleFilter('');
+                    setDateFilterType('All');
+                    setStartDate('');
+                    setEndDate('');
+                    setWeekValue('');
+                    setYearValue('');
+                  }}
+                  aria-label="Reset all filters"
+                />
+              </Tooltip>
+            )}
+          </HStack>
         </Flex>
+
+        {/* Secondary Date Range Controls (Conditional) */}
+        {dateFilterType !== 'All' && (
+          <Flex align="center" gap={2} mt={3} pt={2.5} borderTop="1px solid" borderColor="gray.100" flexWrap="wrap">
+            <Text fontSize="xs" fontWeight="600" color="gray.600">
+              <Icon as={FiCalendar} mr={1} verticalAlign="middle" />
+              Date Filter ({dateFilterType}):
+            </Text>
+            {dateFilterType === 'DateRange' && (
+              <HStack spacing={2}>
+                <Input type="date" size="sm" borderRadius="lg" value={startDate} onChange={(e) => setStartDate(e.target.value)} w="140px" bg="white" />
+                <Text fontSize="xs" color="gray.400">to</Text>
+                <Input type="date" size="sm" borderRadius="lg" value={endDate} onChange={(e) => setEndDate(e.target.value)} w="140px" bg="white" />
+              </HStack>
+            )}
+            {dateFilterType === 'Day' && (
+              <Input type="date" size="sm" borderRadius="lg" value={startDate} onChange={(e) => { setStartDate(e.target.value); setEndDate(e.target.value); }} w="140px" bg="white" />
+            )}
+            {dateFilterType === 'Week' && (
+              <Input type="week" size="sm" borderRadius="lg" value={weekValue} onChange={(e) => setWeekValue(e.target.value)} w="150px" bg="white" />
+            )}
+            {dateFilterType === 'Year' && (
+              <Input type="number" size="sm" borderRadius="lg" placeholder="Year" value={yearValue} onChange={(e) => setYearValue(e.target.value)} w="100px" bg="white" />
+            )}
+            <Button
+              size="xs"
+              variant="ghost"
+              colorScheme="red"
+              onClick={() => { setDateFilterType('All'); setStartDate(''); setEndDate(''); setWeekValue(''); setYearValue(''); }}
+            >
+              Clear Date Filter
+            </Button>
+          </Flex>
+        )}
       </Box>
 
-      <Box bg="white" p={0} borderRadius="lg" boxShadow="md" w="100%" maxW="100%">
-        <Tabs isFitted variant="enclosed">
-          <TabList mb="1em">
-            <Tab>Customer Followups</Tab>
-            <Tab>Package Sales</Tab>
+      {/* Main Tabs Panel */}
+      <Box bg="transparent" w="100%" maxW="100%">
+        <Tabs variant="unstyled" colorScheme="teal" defaultIndex={documentsOnly ? 1 : 0}>
+          <TabList 
+            mb={4} 
+            bg="white" 
+            _dark={{ bg: 'gray.800', borderColor: 'gray.700' }}
+            p={1.5} 
+            borderRadius="xl" 
+            borderWidth="1px" 
+            borderColor={borderColor} 
+            boxShadow="xs"
+            display="inline-flex"
+            w={{ base: '100%', md: 'auto' }}
+            gap={1}
+            overflowX="auto"
+          >
+            <Tab 
+              borderRadius="lg" 
+              px={4} 
+              py={2} 
+              fontSize="sm" 
+              fontWeight="600" 
+              color="gray.600"
+              _selected={{ bg: 'teal.500', color: 'white', shadow: 'sm' }}
+              _hover={{ bg: 'gray.100', _selected: { bg: 'teal.500' } }}
+              transition="all 0.2s"
+              whiteSpace="nowrap"
+            >
+              <HStack spacing={2}>
+                <Icon as={FiUsers} boxSize={3.5} />
+                <Text>Customer Followups</Text>
+              </HStack>
+            </Tab>
+            <Tab 
+              borderRadius="lg" 
+              px={4} 
+              py={2} 
+              fontSize="sm" 
+              fontWeight="600" 
+              color="gray.600"
+              _selected={{ bg: 'teal.500', color: 'white', shadow: 'sm' }}
+              _hover={{ bg: 'gray.100', _selected: { bg: 'teal.500' } }}
+              transition="all 0.2s"
+              whiteSpace="nowrap"
+            >
+              <HStack spacing={2}>
+                <Icon as={FiCheckCircle} boxSize={3.5} />
+                <Text>Followup Completed</Text>
+                {completedCount > 0 && (
+                  <Badge 
+                    colorScheme="green" 
+                    bg="green.100" 
+                    color="green.700" 
+                    borderRadius="full" 
+                    px={2} 
+                    py={0.5} 
+                    fontSize="xs"
+                    fontWeight="bold"
+                  >
+                    {completedCount}
+                  </Badge>
+                )}
+              </HStack>
+            </Tab>
+            {!isEnisra && (
+              <Tab 
+                borderRadius="lg" 
+                px={4} 
+                py={2} 
+                fontSize="sm" 
+                fontWeight="600" 
+                color="gray.600"
+                _selected={{ bg: 'teal.500', color: 'white', shadow: 'sm' }}
+                _hover={{ bg: 'gray.100', _selected: { bg: 'teal.500' } }}
+                transition="all 0.2s"
+                whiteSpace="nowrap"
+              >
+                <HStack spacing={2}>
+                  <Icon as={FiLayers} boxSize={3.5} />
+                  <Text>{packageTabLabel}</Text>
+                </HStack>
+              </Tab>
+            )}
+            <Tab 
+              borderRadius="lg" 
+              px={4} 
+              py={2} 
+              fontSize="sm" 
+              fontWeight="600" 
+              color="gray.600"
+              _selected={{ bg: 'teal.500', color: 'white', shadow: 'sm' }}
+              _hover={{ bg: 'gray.100', _selected: { bg: 'teal.500' } }}
+              transition="all 0.2s"
+              whiteSpace="nowrap"
+            >
+              <HStack spacing={2}>
+                <Icon as={FiAlertTriangle} boxSize={3.5} />
+                <Text>Missing Payment Slips</Text>
+                {missingDocumentsCount > 0 && (
+                  <Badge 
+                    bg="red.500" 
+                    color="white" 
+                    borderRadius="full" 
+                    px={2} 
+                    py={0.5} 
+                    fontSize="xs"
+                    fontWeight="bold"
+                  >
+                    {missingDocumentsCount}
+                  </Badge>
+                )}
+              </HStack>
+            </Tab>
           </TabList>
+
           <TabPanels>
             <TabPanel p={0}>
               {loading ? (
-                <Flex justify="center" align="center" minH="300px">
+                <Flex justify="center" align="center" minH="300px" bg="white" borderRadius="xl" borderWidth="1px" borderColor={borderColor}>
                   <Spinner size="xl" color="teal.500" thickness="4px" />
                 </Flex>
-              ) : error ? (
-                <Box bg="red.50" p={4} borderRadius="lg" mb={4}>
-                  <Text color="red.500" fontWeight="medium">{error}</Text>
-                </Box>
               ) : (
-                <FollowupCustomerTable
-                  customers={sortedCustomers}
-                  courses={courses}
-                  onDelete={handleDelete}
-                  onUpdate={handleUpdate}
-                  onAdd={handleAdd}
-                />
+                <>
+                  {error && (
+                    <Box bg="red.50" _dark={{ bg: 'red.900' }} p={3.5} borderRadius="xl" borderWidth="1px" borderColor="red.200" mb={4}>
+                      <Flex justify="space-between" align="center" wrap="wrap" gap={2}>
+                        <HStack spacing={2.5}>
+                          <Icon as={FiAlertTriangle} color="red.500" boxSize={5} />
+                          <Box>
+                            <Text color="red.700" _dark={{ color: 'red.200' }} fontWeight="bold" fontSize="sm">
+                              Server Connection Notice
+                            </Text>
+                            <Text color="red.600" _dark={{ color: 'red.300' }} fontSize="xs">
+                              {error}
+                            </Text>
+                          </Box>
+                        </HStack>
+                        <Button
+                          size="xs"
+                          colorScheme="red"
+                          variant="solid"
+                          leftIcon={<FiRefreshCw />}
+                          onClick={() => {
+                            fetchCustomers();
+                            loadCourses();
+                          }}
+                        >
+                          Retry Connection
+                        </Button>
+                      </Flex>
+                    </Box>
+                  )}
+                  <FollowupCustomerTable
+                    customers={sortedCustomers}
+                    courses={courses}
+                    isEnisra={isEnisra}
+                    onDelete={handleDelete}
+                    onUpdate={handleUpdate}
+                    onAdd={handleAdd}
+                  />
+                </>
               )}
             </TabPanel>
-            <TabPanel p={4}>
-              <PackageSalesTab />
+            <TabPanel p={0}>
+              {loading ? (
+                <Flex justify="center" align="center" minH="300px" bg="white" borderRadius="xl" borderWidth="1px" borderColor={borderColor}>
+                  <Spinner size="xl" color="teal.500" thickness="4px" />
+                </Flex>
+              ) : (
+                <>
+                  {error && (
+                    <Box bg="red.50" _dark={{ bg: 'red.900' }} p={3.5} borderRadius="xl" borderWidth="1px" borderColor="red.200" mb={4}>
+                      <Flex justify="space-between" align="center" wrap="wrap" gap={2}>
+                        <HStack spacing={2.5}>
+                          <Icon as={FiAlertTriangle} color="red.500" boxSize={5} />
+                          <Text color="red.600" _dark={{ color: 'red.300' }} fontSize="xs">
+                            {error}
+                          </Text>
+                        </HStack>
+                        <Button
+                          size="xs"
+                          colorScheme="red"
+                          variant="solid"
+                          leftIcon={<FiRefreshCw />}
+                          onClick={() => {
+                            fetchCustomers();
+                            loadCourses();
+                          }}
+                        >
+                          Retry
+                        </Button>
+                      </Flex>
+                    </Box>
+                  )}
+                  <FollowupCompletedTable
+                    documentsOnly={documentsOnly}
+                    customers={customers}
+                    courses={courses}
+                    isEnisra={isEnisra}
+                    onUpdate={handleUpdate}
+                    onDelete={handleDelete}
+                  />
+                </>
+              )}
             </TabPanel>
-          </TabPanels>        </Tabs>
+            {!isEnisra && (
+              <TabPanel p={0}>
+                {packageComponent || <PackageSalesTab />}
+              </TabPanel>
+            )}
+            <TabPanel p={0}>
+              {loading ? (
+                <Flex justify="center" align="center" minH="300px" bg="white" borderRadius="xl" borderWidth="1px" borderColor={borderColor}>
+                  <Spinner size="xl" color="teal.500" thickness="4px" />
+                </Flex>
+              ) : (
+                <>
+                  {error && (
+                    <Box bg="red.50" _dark={{ bg: 'red.900' }} p={3.5} borderRadius="xl" borderWidth="1px" borderColor="red.200" mb={4}>
+                      <Flex justify="space-between" align="center" wrap="wrap" gap={2}>
+                        <HStack spacing={2.5}>
+                          <Icon as={FiAlertTriangle} color="red.500" boxSize={5} />
+                          <Text color="red.600" _dark={{ color: 'red.300' }} fontSize="xs">
+                            {error}
+                          </Text>
+                        </HStack>
+                        <Button
+                          size="xs"
+                          colorScheme="red"
+                          variant="solid"
+                          leftIcon={<FiRefreshCw />}
+                          onClick={() => {
+                            fetchCustomers();
+                            loadCourses();
+                          }}
+                        >
+                          Retry
+                        </Button>
+                      </Flex>
+                    </Box>
+                  )}
+                  <FollowupCompletedTable
+                    documentsOnly
+                    customers={customers}
+                    courses={courses}
+                    isEnisra={isEnisra}
+                    onUpdate={handleUpdate}
+                    onDelete={handleDelete}
+                  />
+                </>
+              )}
+            </TabPanel>
+          </TabPanels>
+        </Tabs>
       </Box>
     </Box>
   );

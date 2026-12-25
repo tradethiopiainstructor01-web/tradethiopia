@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { attachListEvents } = require('../utils/listCache');
 
 const commissionSchema = new mongoose.Schema({
   grossCommission: { type: Number, default: 0 },
@@ -24,6 +25,13 @@ const salesCustomerSchema = new mongoose.Schema({
   completedAt: { type: Date },
   // The day the sale happened, as the agent entered it. completedAt is when it was entered.
   saleDate: { type: Date },
+  studentRegistrationId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'StudentRegistration',
+    unique: true,
+    sparse: true,
+    index: true
+  },
   agentId: {
     type: String,
     default: null,
@@ -42,6 +50,10 @@ const salesCustomerSchema = new mongoose.Schema({
     index: true
   },
   productInterest: {
+    type: String,
+    default: ''
+  },
+  sms: {
     type: String,
     default: ''
   },
@@ -89,7 +101,7 @@ const salesCustomerSchema = new mongoose.Schema({
   },
   schedulePreference: {
     type: String,
-    enum: ['Regular', 'Weekend', 'Night', 'Online'],
+    enum: ['Regular', 'Morning', 'Afternoon', 'Night', 'Weekend', 'Online', 'VIP', ''],
     default: 'Regular'
   },
   email: {
@@ -106,6 +118,35 @@ const salesCustomerSchema = new mongoose.Schema({
   },
   courseId: {
     type: String
+  },
+  // Verification and payment proof fields for Completed sales
+  passportPhoto: {
+    type: String,
+    default: ''
+  },
+  nationalIdFrontImage: {
+    type: String,
+    default: ''
+  },
+  nationalIdBackImage: {
+    type: String,
+    default: ''
+  },
+  paymentScreenshot: {
+    type: String,
+    default: ''
+  },
+  paymentOption: {
+    type: String,
+    default: 'Full Payment'
+  },
+  paymentBank: {
+    type: String,
+    default: ''
+  },
+  fsNumber: {
+    type: String,
+    default: ''
   },
   // Commission fields
   coursePrice: {
@@ -128,9 +169,56 @@ const salesCustomerSchema = new mongoose.Schema({
   approvedBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
+  },
+  // When the follow-up was marked Completed (set by the hooks below; empty for
+  // sales completed before this field existed).
+  completedAt: {
+    type: Date,
+    default: null
   }
 }, {
   timestamps: true
 });
 
-module.exports = mongoose.model('SalesCustomer', salesCustomerSchema);
+const isCompletedStatus = (status) => String(status || '').trim().toLowerCase() === 'completed';
+
+// Stamp completedAt when a follow-up becomes Completed and clear it if it is
+// reopened. Only a status change stamps it, so editing an old completed sale
+// never gives it a made-up completion time.
+salesCustomerSchema.pre('save', function stampCompletedAt() {
+  if (!this.isNew && !this.isModified('followupStatus')) return;
+  if (isCompletedStatus(this.followupStatus)) {
+    if (!this.completedAt) this.completedAt = new Date();
+  } else if (this.completedAt) {
+    this.completedAt = null;
+  }
+});
+
+salesCustomerSchema.pre('findOneAndUpdate', async function stampCompletedAtOnUpdate() {
+  const update = this.getUpdate() || {};
+  const status = update.$set?.followupStatus !== undefined ? update.$set.followupStatus : update.followupStatus;
+  if (status === undefined) return;
+  const before = await this.model.findOne(this.getFilter()).select('followupStatus completedAt').lean();
+  if (isCompletedStatus(status)) {
+    if (!before || !isCompletedStatus(before.followupStatus)) this.set('completedAt', new Date());
+  } else if (before?.completedAt) {
+    this.set('completedAt', null);
+  }
+});
+
+// Support high-speed querying and sorting without collection scans
+salesCustomerSchema.index({ createdAt: -1, _id: -1 });
+salesCustomerSchema.index({ agentId: 1, createdAt: -1 });
+salesCustomerSchema.index({ agentId: 1, followupStatus: 1, createdAt: -1 });
+salesCustomerSchema.index({ followupStatus: 1, packageScope: 1, createdAt: -1 });
+salesCustomerSchema.index({ customerName: 1 });
+salesCustomerSchema.index({ phone: 1 });
+salesCustomerSchema.index({ email: 1 });
+
+// Change notifications keep the in-memory sales follow-up list current.
+const listEvents = attachListEvents(salesCustomerSchema);
+
+const SalesCustomer = mongoose.model('SalesCustomer', salesCustomerSchema);
+SalesCustomer.listEvents = listEvents;
+
+module.exports = SalesCustomer;

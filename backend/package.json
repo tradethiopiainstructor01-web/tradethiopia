@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node tests/finance_erp_core.test.js && node --test tests/userAccess.test.js tests/documentAccess.test.js tests/recordAccess.test.js tests/cooSales.test.js tests/departmentReport.test.js tests/saleDate.test.js tests/resignation.test.js tests/payrollHelpers.test.js tests/payrollAttendance.test.js tests/employeePersonalInfoValidation.test.js",
+    "test": "node tests/finance_erp_core.test.js && node --test tests/userAccess.test.js tests/documentAccess.test.js tests/recordAccess.test.js tests/cooSales.test.js tests/departmentReport.test.js tests/saleDate.test.js tests/resignation.test.js tests/payrollHelpers.test.js tests/payrollAttendance.test.js tests/employeePersonalInfoValidation.test.js && node tests/responseCache.test.js && node tests/salesActivity.test.js && node tests/calledCall.test.js",
     "test:finance": "node tests/finance_erp_core.test.js",
+    "test:ecommerce": "node --test tests/ecommerceTable.test.js tests/ecommerceTableController.test.js",
     "test:finance:e2e": "node tests/finance_erp_flow.e2e.js",
     "start": "node server.js",
     "seed:coo": "node scripts/seedCOO.js",
@@ -24,6 +25,7 @@
     "axios": "^1.12.2",
     "bcryptjs": "^2.4.3",
     "body-parser": "^2.2.2",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.1",

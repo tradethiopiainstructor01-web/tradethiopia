@@ -1,4 +1,5 @@
-import React from "react";
+import PageNumberButtons from "./PageNumberButtons";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Box,
   Button,
@@ -71,6 +72,20 @@ const TrainingTabPage = ({
   handleTrainingSubmit,
   isMobile,
 }) => {
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 15;
+  const salesRows = Array.isArray(completedSales) ? completedSales : [];
+  const totalPages = Math.max(1, Math.ceil(salesRows.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const pagedSales = useMemo(
+    () => salesRows.slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize),
+    [salesRows, safeCurrentPage]
+  );
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
   return (
     <Card bg={cardBg} boxShadow="md" borderRadius="lg">
       <CardBody>
@@ -125,8 +140,8 @@ const TrainingTabPage = ({
                   </Tr>
                 </Thead>
                 <Tbody>
-                  {Array.isArray(completedSales) && completedSales.length > 0 ? (
-                    completedSales.map((item) => (
+                  {pagedSales.length > 0 ? (
+                    pagedSales.map((item) => (
                       <Tr
                         key={item.id || item._id}
                         _hover={{ bg: rowHoverBg }}
@@ -147,6 +162,40 @@ const TrainingTabPage = ({
                   )}
                 </Tbody>
               </Table>
+              {salesRows.length > 0 && (
+                <Flex
+                  justify="space-between"
+                  align="center"
+                  px={4}
+                  py={3}
+                  borderTop="1px solid"
+                  borderColor={tableBorderColor}
+                >
+                  <Text fontSize="sm" color="gray.500">
+                    Showing {(safeCurrentPage - 1) * pageSize + 1}-
+                    {Math.min(safeCurrentPage * pageSize, salesRows.length)} of {salesRows.length}
+                  </Text>
+                  <HStack spacing={2}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      isDisabled={safeCurrentPage <= 1}
+                      onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <PageNumberButtons page={safeCurrentPage} totalPages={totalPages} onChange={setCurrentPage} />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      isDisabled={safeCurrentPage >= totalPages}
+                      onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                    >
+                      Next
+                    </Button>
+                  </HStack>
+                </Flex>
+              )}
             </TableContainer>
           )}
 
@@ -329,10 +378,11 @@ const TrainingTabPage = ({
                     }
                   >
                     <option value="">Select schedule</option>
-                    <option value="Regular">Regular</option>
+                    <option value="Morning">Morning</option>
+                    <option value="Afternoon">Afternoon</option>
                     <option value="Night">Night</option>
                     <option value="Weekend">Weekend</option>
-                    <option value="Night/Weekend">Night/Weekend</option>
+                    <option value="VIP">VIP</option>
                   </Input>
                 </Box>
               </Stack>
@@ -379,12 +429,11 @@ const TrainingTabPage = ({
                   </Text>
                   <Input
                     as="select"
-                    value={trainingForm.materialStatus}
+                    value={trainingForm.materialStatus || "Not Delivered"}
                     onChange={(e) =>
                       setTrainingForm((prev) => ({ ...prev, materialStatus: e.target.value }))
                     }
                   >
-                    <option value="">Select status</option>
                     <option value="Not Delivered">Not Delivered</option>
                     <option value="Delivered">Delivered</option>
                   </Input>
@@ -421,23 +470,6 @@ const TrainingTabPage = ({
                     }
                     placeholder="ID number or link to ID"
                   />
-                </Box>
-                <Box flex={1}>
-                  <Text mb={1} fontWeight="medium">
-                    Package Status
-                  </Text>
-                  <Input
-                    as="select"
-                    value={trainingForm.packageStatus}
-                    onChange={(e) =>
-                      setTrainingForm((prev) => ({ ...prev, packageStatus: e.target.value }))
-                    }
-                  >
-                    <option value="">Select status</option>
-                    <option value="Interested">Interested</option>
-                    <option value="Not Interested">Not Interested</option>
-                    <option value="Not Sure">Not Sure</option>
-                  </Input>
                 </Box>
               </Stack>
 

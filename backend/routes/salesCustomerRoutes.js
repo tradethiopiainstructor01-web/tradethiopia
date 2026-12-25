@@ -4,7 +4,9 @@ const { protect } = require('../middleware/auth');
 const { authorize } = require('../middleware/roleAuth');
 const {
   getCustomers,
+  getDocumentReminders,
   getCustomerById,
+  getCustomerPaymentSlip,
   createCustomer,
   updateCustomer,
   sendCustomerEmail,
@@ -22,8 +24,12 @@ router.route('/')
 router.route('/stats')
   .get(protect, getSalesStats);
 
+router.get('/document-reminders', protect, getDocumentReminders);
+
 router.post('/:id/email', protect, sendCustomerEmail);
 router.post('/:id/sms', protect, sendCustomerSms);
+
+router.get('/:id/payment-slip', protect, getCustomerPaymentSlip);
 
 router.route('/:id')
   .get(protect, getCustomerById)
