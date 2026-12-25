@@ -14,6 +14,48 @@ const ITTaskSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   attachments: [{ type: String }], // Array of file URLs
   status: { type: String, enum: ['pending', 'ongoing', 'done'], default: 'pending' },
+  taskKind: { type: String, enum: ['project', 'quick'], default: 'project' },
+  // Business area for reporting; '' = inherit from the project.
+  workCategory: { type: String, enum: ['', 'ecommerce', 'tesbinn', 'enisra', 'tradex', 'internal_systems', 'external_systems', 'it_support'], default: '' },
+  project: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
+  sprint: { type: mongoose.Schema.Types.ObjectId, ref: 'Sprint', default: null },
+  // Jira-style issue tracking fields (project tasks)
+  issueType: { type: String, enum: ['task', 'story', 'bug', 'epic', 'improvement'], default: 'task' },
+  issueKey: { type: String, default: '' },
+  issueNumber: { type: Number },
+  storyPoints: { type: Number, min: 0, default: null },
+  labels: [{ type: String, trim: true }],
+  epic: { type: mongoose.Schema.Types.ObjectId, ref: 'ITTask', default: null },
+  rank: { type: Number, default: 0 },
+  estimateHours: { type: Number, min: 0, default: null },
+  subtasks: [{
+    title: { type: String, required: true, trim: true },
+    done: { type: Boolean, default: false },
+    assignee: { type: String, default: '' },
+    createdAt: { type: Date, default: Date.now }
+  }],
+  workLogs: [{
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: false },
+    userName: { type: String, default: '' },
+    hours: { type: Number, required: true, min: 0 },
+    note: { type: String, default: '' },
+    loggedAt: { type: Date, default: Date.now },
+    createdAt: { type: Date, default: Date.now }
+  }],
+  links: [{
+    linkType: { type: String, enum: ['blocks', 'blocked_by', 'relates_to', 'duplicates', 'duplicated_by'], required: true },
+    task: { type: mongoose.Schema.Types.ObjectId, ref: 'ITTask', required: true },
+    createdAt: { type: Date, default: Date.now }
+  }],
+  watchers: [{ type: String }],
+  delegations: [{
+    from: { type: String, default: '' },
+    to: { type: String, required: true },
+    note: { type: String, default: '' },
+    byUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date, default: Date.now }
+  }],
+  resolvedAt: { type: Date },
   workflowStatus: {
     type: String,
     enum: ['pending', 'assigned', 'in_progress', 'submitted', 'approved', 'rejected', 'completed'],
@@ -93,5 +135,17 @@ const ITTaskSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
   }]
 }, { timestamps: true, strict: false });
+
+ITTaskSchema.index({ project: 1, sprint: 1 });
+
+// Keep resolvedAt in step with completion so burndown / created-vs-resolved
+// reports have a real resolution timestamp regardless of which endpoint
+// changed the status.
+ITTaskSchema.pre('save', function setResolvedAt(next) {
+  const isDone = this.status === 'done' || this.workflowStatus === 'completed';
+  if (isDone && !this.resolvedAt) this.resolvedAt = new Date();
+  if (!isDone && this.resolvedAt) this.resolvedAt = undefined;
+  next();
+});
 
 module.exports = mongoose.model('ITTask', ITTaskSchema);

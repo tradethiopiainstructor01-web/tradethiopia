@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const itController = require('../controllers/it.controller');
+const itIssueController = require('../controllers/itIssue.controller');
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
 const { isClosedAccount } = require('../middleware/auth');
@@ -47,6 +48,9 @@ router.post('/:id/support/report', itController.recordSupportReport);
 router.patch('/:id/ticket-records/:recordId/approval', itController.updateTicketRecordApproval);
 router.delete('/:id/ticket-records/:recordId', itController.deleteTicketRecord);
 
+// Bulk actions (must come before the /:id routes below)
+router.post('/bulk', itController.bulkUpdateTasks);
+
 // Task routes
 router.get('/:id', itController.getTaskById);
 router.post('/', itController.createTask);
@@ -59,6 +63,12 @@ router.post('/:id/feedback', itController.submitFeedback);
 router.post('/:id/reassign', itController.reassignTask);
 router.post('/:id/reminders', itController.addReminder);
 router.patch('/:id/reminders/:reminderId', itController.updateReminder);
+router.post('/:id/worklog', itIssueController.addWorkLog);
+router.delete('/:id/worklog/:logId', itIssueController.deleteWorkLog);
+router.post('/:id/links', itIssueController.addLink);
+router.delete('/:id/links/:linkId', itIssueController.removeLink);
+router.post('/:id/watch', itIssueController.toggleWatch);
+router.post('/:id/delegate', itIssueController.delegateTask);
 router.put('/:id', itController.updateTask);
 router.delete('/:id', itController.deleteTask);
 

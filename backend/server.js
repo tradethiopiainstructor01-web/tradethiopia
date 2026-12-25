@@ -1,5 +1,6 @@
 const express = require('express');
 const bodyParser = require('body-parser');
+const compression = require('compression');
 const cors = require('cors');
 const dotenv = require('dotenv');
 const path = require('path');
@@ -188,6 +189,7 @@ const corsOptions = {
 
 
 // Middleware
+app.use(compression());
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
@@ -340,6 +342,7 @@ app.use('/api/external-courses', require('./routes/externalCourseRoutes'));
 app.use('/api/internal-courses', require('./routes/internalCourseRoutes'));
 app.use('/api/product-followups', productFollowupRoutes);
 app.use('/api/it', itRoutes);
+app.use('/api/it-projects', require('./routes/itProjectRoutes'));
 app.use('/api/notices', require('./routes/noticeRoutes'));
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/finance', require('./routes/financeRoutes'));

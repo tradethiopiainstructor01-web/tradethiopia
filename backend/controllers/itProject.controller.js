@@ -1,0 +1,331 @@
+const Project = require('../models/Project');
+const Sprint = require('../models/Sprint');
+const ITTask = require('../models/ITTask');
+const { generateUniqueKey, ensureProjectKey, backfillIssueKeys } = require('../services/itIssueKeys');
+
+const isDoneTask = (task = {}) => task.status === 'done' || task.workflowStatus === 'completed';
+const pointsOf = (task = {}) => Number(task.storyPoints) || 0;
+const clampWip = (value) => Math.max(0, Math.min(99, Number(value) || 0));
+
+const normalizeRole = (role = '') => role.toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+const isItManagerRole = (role) => ['admin', 'itmanager', 'itadmin'].includes(normalizeRole(role));
+
+const requireManager = (req, res) => {
+  if (!isItManagerRole(req.user?.role)) {
+    res.status(403).json({ success: false, message: 'Only an IT Manager can do this.' });
+    return false;
+  }
+  return true;
+};
+
+const getProjects = async (req, res) => {
+  try {
+    // Never send vault values, access logs or guideline history with the list.
+    const projects = await Project.find({}).select('-envVars -envAccessLog -guidelines.history').sort({ createdAt: -1 }).lean();
+    const withCounts = await Promise.all(projects.map(async (project) => {
+      const key = await ensureProjectKey(project);
+      await backfillIssueKeys(project);
+      const [sprintCount, taskCount, completedCount, activeSprint] = await Promise.all([
+        Sprint.countDocuments({ project: project._id }),
+        ITTask.countDocuments({ project: project._id }),
+        ITTask.countDocuments({ project: project._id, status: 'done' }),
+        Sprint.findOne({ project: project._id, status: 'active' }).select('name endDate').lean(),
+      ]);
+      return { ...project, key, sprintCount, taskCount, completedCount, activeSprint };
+    }));
+    res.json({ success: true, data: withCounts });
+  } catch (error) {
+    console.error('getProjects error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const WORK_CATEGORIES = Project.schema.path('workCategory').enumValues;
+const cleanCategory = (value) => (WORK_CATEGORIES.includes(value) ? value : '');
+
+const createProject = async (req, res) => {
+  if (!requireManager(req, res)) return;
+  try {
+    const { name, description, startDate, endDate, status, key, lead, color, wipLimits, workCategory } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Project name is required' });
+    }
+    const uniqueKey = key && String(key).trim()
+      ? await generateUniqueKey(key, null, { explicit: true })
+      : await generateUniqueKey(name);
+    const project = await Project.create({
+      name: name.trim(),
+      key: uniqueKey,
+      lead: lead || '',
+      workCategory: cleanCategory(workCategory),
+      color: color || '#2d6a4f',
+      wipLimits: {
+        in_progress: clampWip(wipLimits?.in_progress),
+        review: clampWip(wipLimits?.review),
+      },
+      description: description || '',
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      status: status || 'planning',
+      createdBy: req.user?._id,
+    });
+    res.status(201).json({ success: true, data: project });
+  } catch (error) {
+    console.error('createProject error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const updateProject = async (req, res) => {
+  if (!requireManager(req, res)) return;
+  try {
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+    const { name, description, startDate, endDate, status, lead, color, wipLimits, workCategory } = req.body;
+    if (name !== undefined) project.name = String(name).trim();
+    if (workCategory !== undefined) project.workCategory = cleanCategory(workCategory);
+    if (lead !== undefined) project.lead = lead || '';
+    if (color !== undefined) project.color = color || '#2d6a4f';
+    if (wipLimits !== undefined) {
+      project.wipLimits = {
+        in_progress: clampWip(wipLimits?.in_progress),
+        review: clampWip(wipLimits?.review),
+      };
+    }
+    if (description !== undefined) project.description = description;
+    if (startDate !== undefined) project.startDate = startDate || undefined;
+    if (endDate !== undefined) project.endDate = endDate || undefined;
+    if (status !== undefined) project.status = status;
+    await project.save();
+    const safe = project.toObject();
+    delete safe.envVars;
+    delete safe.envAccessLog;
+    if (safe.guidelines) delete safe.guidelines.history;
+    res.json({ success: true, data: safe });
+  } catch (error) {
+    console.error('updateProject error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const deleteProject = async (req, res) => {
+  if (!requireManager(req, res)) return;
+  try {
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+
+    await Sprint.deleteMany({ project: project._id });
+    await ITTask.updateMany({ project: project._id }, { $set: { project: null, sprint: null } });
+    await Project.findByIdAndDelete(project._id);
+
+    res.json({ success: true, message: 'Project deleted' });
+  } catch (error) {
+    console.error('deleteProject error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const getSprints = async (req, res) => {
+  try {
+    const sprints = await Sprint.find({ project: req.params.id }).sort({ createdAt: -1 }).lean();
+    res.json({ success: true, data: sprints });
+  } catch (error) {
+    console.error('getSprints error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const createSprint = async (req, res) => {
+  if (!requireManager(req, res)) return;
+  try {
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+
+    const { name, goal, startDate, endDate, status } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Sprint name is required' });
+    }
+    const sprint = await Sprint.create({
+      project: project._id,
+      name: name.trim(),
+      goal: goal || '',
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      status: status || 'planned',
+      createdBy: req.user?._id,
+    });
+    res.status(201).json({ success: true, data: sprint });
+  } catch (error) {
+    console.error('createSprint error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const updateSprint = async (req, res) => {
+  if (!requireManager(req, res)) return;
+  try {
+    const sprint = await Sprint.findById(req.params.sprintId);
+    if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
+    const { name, goal, startDate, endDate, status, starred } = req.body;
+    if (starred !== undefined) sprint.starred = Boolean(starred);
+    if (name !== undefined) sprint.name = String(name).trim();
+    if (goal !== undefined) sprint.goal = goal;
+    if (startDate !== undefined) sprint.startDate = startDate || undefined;
+    if (endDate !== undefined) sprint.endDate = endDate || undefined;
+    if (status !== undefined) sprint.status = status;
+    await sprint.save();
+    res.json({ success: true, data: sprint });
+  } catch (error) {
+    console.error('updateSprint error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const deleteSprint = async (req, res) => {
+  if (!requireManager(req, res)) return;
+  try {
+    const sprint = await Sprint.findById(req.params.sprintId);
+    if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
+
+    await ITTask.updateMany({ sprint: sprint._id }, { $set: { sprint: null } });
+    await Sprint.findByIdAndDelete(sprint._id);
+
+    res.json({ success: true, message: 'Sprint deleted' });
+  } catch (error) {
+    console.error('deleteSprint error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Start a sprint: only one active sprint per project (as in Jira). Takes a
+// snapshot of the committed scope for the velocity chart.
+const startSprint = async (req, res) => {
+  if (!requireManager(req, res)) return;
+  try {
+    const sprint = await Sprint.findById(req.params.sprintId);
+    if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
+    if (sprint.status !== 'planned') {
+      return res.status(400).json({ success: false, message: 'Only a planned sprint can be started.' });
+    }
+    const alreadyActive = await Sprint.findOne({ project: sprint.project, status: 'active', _id: { $ne: sprint._id } }).lean();
+    if (alreadyActive) {
+      return res.status(400).json({ success: false, message: `"${alreadyActive.name}" is still active. Complete it before starting another sprint.` });
+    }
+
+    const sprintTasks = await ITTask.find({ sprint: sprint._id }).select('storyPoints status workflowStatus').lean();
+    if (sprintTasks.length === 0) {
+      return res.status(400).json({ success: false, message: 'Add at least one issue to the sprint before starting it.' });
+    }
+
+    const { startDate, endDate, goal } = req.body || {};
+    const start = startDate ? new Date(startDate) : (sprint.startDate || new Date());
+    const end = endDate ? new Date(endDate) : (sprint.endDate || new Date(start.getTime() + 14 * 24 * 60 * 60 * 1000));
+    if (end < start) {
+      return res.status(400).json({ success: false, message: 'Sprint end date must be after its start date.' });
+    }
+
+    sprint.status = 'active';
+    sprint.startDate = start;
+    sprint.endDate = end;
+    if (goal !== undefined) sprint.goal = goal;
+    sprint.startedAt = new Date();
+    sprint.committedCount = sprintTasks.length;
+    sprint.committedPoints = sprintTasks.reduce((sum, t) => sum + pointsOf(t), 0);
+    await sprint.save();
+
+    await Project.updateOne({ _id: sprint.project, status: 'planning' }, { $set: { status: 'active' } });
+
+    res.json({ success: true, data: sprint });
+  } catch (error) {
+    console.error('startSprint error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Complete a sprint: record what was finished, move unfinished issues to the
+// backlog or to another (planned/active) sprint of the same project.
+const completeSprint = async (req, res) => {
+  if (!requireManager(req, res)) return;
+  try {
+    const sprint = await Sprint.findById(req.params.sprintId);
+    if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
+    if (sprint.status === 'completed') {
+      return res.status(400).json({ success: false, message: 'This sprint is already completed.' });
+    }
+
+    const moveTo = req.body?.moveTo || 'backlog';
+    let targetSprintId = null;
+    if (moveTo !== 'backlog') {
+      const target = await Sprint.findOne({ _id: moveTo, project: sprint.project, status: { $ne: 'completed' } }).lean();
+      if (!target || String(target._id) === String(sprint._id)) {
+        return res.status(400).json({ success: false, message: 'Choose a planned sprint of this project, or the backlog.' });
+      }
+      targetSprintId = target._id;
+    }
+
+    const sprintTasks = await ITTask.find({ sprint: sprint._id }).select('storyPoints status workflowStatus').lean();
+    const done = sprintTasks.filter(isDoneTask);
+    const notDone = sprintTasks.filter((t) => !isDoneTask(t));
+
+    if (notDone.length) {
+      await ITTask.updateMany(
+        { _id: { $in: notDone.map((t) => t._id) } },
+        { $set: { sprint: targetSprintId } },
+      );
+    }
+
+    sprint.status = 'completed';
+    sprint.completedAt = new Date();
+    sprint.completedCount = done.length;
+    sprint.completedPoints = done.reduce((sum, t) => sum + pointsOf(t), 0);
+    sprint.carriedOverCount = notDone.length;
+    sprint.completedIssueIds = done.map((t) => t._id);
+    if (!sprint.startedAt) {
+      sprint.startedAt = sprint.startDate || sprint.createdAt;
+      sprint.committedCount = sprintTasks.length;
+      sprint.committedPoints = sprintTasks.reduce((sum, t) => sum + pointsOf(t), 0);
+    }
+    await sprint.save();
+
+    res.json({ success: true, data: sprint, moved: notDone.length });
+  } catch (error) {
+    console.error('completeSprint error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Persist a manual order (backlog / sprint ranking). Body: { orderedIds: [] }
+const rankTasks = async (req, res) => {
+  if (!req.user) return res.status(401).json({ success: false, message: 'Login required' });
+  try {
+    const { orderedIds } = req.body || {};
+    if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+      return res.status(400).json({ success: false, message: 'orderedIds is required' });
+    }
+    const ops = orderedIds.slice(0, 1000).map((id, index) => ({
+      updateOne: {
+        filter: { _id: id, project: req.params.id },
+        update: { $set: { rank: (index + 1) * 1000 } },
+      },
+    }));
+    await ITTask.bulkWrite(ops);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('rankTasks error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+module.exports = {
+  getProjects,
+  createProject,
+  updateProject,
+  deleteProject,
+  getSprints,
+  createSprint,
+  updateSprint,
+  deleteSprint,
+  startSprint,
+  completeSprint,
+  rankTasks,
+};

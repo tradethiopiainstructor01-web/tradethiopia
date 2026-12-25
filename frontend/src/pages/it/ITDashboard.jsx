@@ -1,203 +1,140 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Alert,
-  AlertIcon,
+  Avatar,
   Badge,
   Box,
   Button,
+  Divider,
   Flex,
-  Heading,
   HStack,
   Icon,
-  Select,
-  SimpleGrid,
-  Stat,
-  StatLabel,
-  StatNumber,
+  IconButton,
+  Kbd,
+  Progress,
+  Tooltip,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
   Text,
+  useColorMode,
   useColorModeValue,
 } from '@chakra-ui/react';
-import { FiActivity, FiCheckCircle, FiClock, FiMessageSquare, FiPlus, FiUsers } from 'react-icons/fi';
+import { FiAlertCircle, FiCheckSquare, FiInfo, FiLogOut, FiMessageSquare, FiMoon, FiPlus, FiSearch, FiSun, FiUser } from 'react-icons/fi';
 import axios from 'axios';
 
-// Component imports
 import ITSidebar from './components/ITSidebar';
-import OverviewTab from './components/OverviewTab';
-import ITProjectWorkspace from './components/ITProjectWorkspace';
-import PerformanceTab from './components/PerformanceTab';
-import KPITab from './components/KPITab';
-import ReportsTab from './components/ReportsTab';
-import AddTaskForm from './components/AddTaskForm';
+import OverviewView from './components/OverviewView';
+import ProjectsSection from './components/ProjectsSection';
+import TeamScorecards from './components/TeamScorecards';
+import KPIView from './components/KPIView';
+import ReportsView from './components/ReportsView';
 import ITProfilePanel from './components/ITProfilePanel';
-import ITNotesPanel from './components/ITNotesPanel';
-import ITAdminPanel from './components/ITAdminPanel';
-import ITCollapsibleSection from './components/ITCollapsibleSection';
-import ITRemindersPanel from './components/ITRemindersPanel';
-import TicketManagementTab from './components/TicketManagementTab';
-import EmployeeFileUploadForm from '../EmployeeFileUploadForm';
+import NewTaskModal from './components/NewTaskModal';
+import ProjectFormModal from './components/ProjectFormModal';
+import MyWorkView from './components/MyWorkView';
+import IssueSearchModal from './components/IssueSearchModal';
+import TaskDetailModal from './components/TaskDetailModal';
+import ProjectIcon from './components/ProjectIcon';
+import { ITWorkspaceProvider } from './ITWorkspaceContext';
 
-// Global shared imports
-import NoticeBoardPanel from '../../components/NoticeBoardPanel';
 import NotesLauncher from '../../components/notes/NotesLauncher';
 import ChatLauncher from '../../components/chat/ChatLauncher';
 import NotificationBall from '../../components/notifications/NotificationBall';
 import { useUserStore } from '../../store/user';
-import { filterTasksForPersona, getItPersona } from './utils/itRbac';
-import { buildTaskReminders, filterReadReminders } from './utils/itWorkflow';
+import { isReportLeader } from '../../utils/departmentReports';
+import { getItPersona, filterTasksForPersona } from './utils/itRbac';
+import { isOverdue, isProjectTask } from './utils/itProject';
 
-const TARGET_STORAGE_KEY = 'tradethiopia_weekly_target';
-const WEEKLY_TARGET_POINTS = 40;
-
-const isCSExternalProjectRequest = (task = {}) => (
-  task.projectType === 'external'
-  && (
-    task.requestSource === 'staff_request'
-    || task.actionType === 'CS External IT Request'
-    || task.actionType === 'External CS Task Request'
-    || String(task.description || task.supportRequestNote || '').includes('CS External')
-  )
-);
-
-const isSupportTicketTask = (task = {}) => (
-  !isCSExternalProjectRequest(task)
-  && (
-    task.requestSource === 'employee_call'
-    || Boolean(task.supportRequestNote)
-    || Boolean(task.requestedAt)
-    || (task.ticketRecords || []).length > 0
-  )
-);
+const SECTION_TITLES = {
+  dashboard: 'Overview',
+  mywork: 'Your work',
+  projects: 'Projects',
+  team: 'Team',
+  kpis: 'Department KPIs',
+  reports: 'Reports',
+  profile: 'Profile',
+};
 
 export default function ITDashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTabFromUrl = searchParams.get('tab') || 'dashboard';
-  const focusedTaskId = searchParams.get('task') || '';
-  const focusedCommentId = searchParams.get('comment') || '';
+  const activeSection = searchParams.get('tab') || 'dashboard';
+  const selectedProjectId = searchParams.get('projectId') || null;
 
   const { currentUser, users, loading: usersLoading, error: usersError, fetchUsers, clearUser } = useUserStore();
   const token = currentUser?.token;
   const persona = getItPersona(currentUser || {});
+  const greetingName = (currentUser?.fullName || currentUser?.username || '').split(' ')[0];
 
-  const [activeSection, setActiveSection] = useState(activeTabFromUrl);
   const [tasks, setTasks] = useState([]);
   const [reports, setReports] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [loadingReports, setLoadingReports] = useState(true);
-  const [isModalOpen, setModalOpen] = useState(false);
   const [isSidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [reminderReadVersion, setReminderReadVersion] = useState(0);
+  const [sideTaskOpen, setSideTaskOpen] = useState(false);
+  const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [openIssueId, setOpenIssueId] = useState(null);
+  // Set by the open project page so its breadcrumb and actions live in the navbar.
+  const [projectHeader, setProjectHeader] = useState(null);
 
-  const [weeklyTarget, setWeeklyTarget] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const stored = window.localStorage.getItem(TARGET_STORAGE_KEY);
-      if (stored) {
-        const parsed = Number(stored);
-        if (!Number.isNaN(parsed)) {
-          return parsed;
-        }
-      }
-    }
-    return WEEKLY_TARGET_POINTS;
-  });
-
-  const pageBg = useColorModeValue('#eef4fb', '#07111f');
-  const pagePattern = useColorModeValue(
-    'linear-gradient(135deg, rgba(14,165,233,0.10), transparent 28%), linear-gradient(225deg, rgba(16,185,129,0.10), transparent 30%), linear-gradient(180deg, #f8fafc, #eef4fb)',
-    'linear-gradient(135deg, rgba(14,165,233,0.14), transparent 28%), linear-gradient(225deg, rgba(16,185,129,0.10), transparent 30%), linear-gradient(180deg, #07111f, #0f172a)'
-  );
-  const heroBg = useColorModeValue(
-    'linear-gradient(135deg, rgba(255,255,255,0.96), rgba(239,246,255,0.92) 54%, rgba(240,253,250,0.94))',
-    'linear-gradient(135deg, rgba(15,23,42,0.98), rgba(15,23,42,0.92) 54%, rgba(12,74,110,0.30))'
-  );
-  const heroBorder = useColorModeValue('rgba(37, 99, 235, 0.16)', 'whiteAlpha.200');
-  const heroShadow = useColorModeValue('0 24px 70px rgba(15, 23, 42, 0.13)', '0 24px 70px rgba(0, 0, 0, 0.42)');
-  const statBg = useColorModeValue('rgba(255,255,255,0.82)', 'whiteAlpha.100');
-  const statBorder = useColorModeValue('rgba(37, 99, 235, 0.12)', 'whiteAlpha.200');
-  const statShadow = useColorModeValue('0 18px 36px rgba(15, 23, 42, 0.09)', '0 18px 36px rgba(0, 0, 0, 0.28)');
-  const controlBg = useColorModeValue('whiteAlpha.900', 'whiteAlpha.100');
-  const toolbarBg = useColorModeValue('rgba(255,255,255,0.72)', 'rgba(15,23,42,0.62)');
-  const toolbarShadow = useColorModeValue('0 14px 34px rgba(15,23,42,0.08)', '0 14px 34px rgba(0,0,0,0.24)');
-  const gridOpacity = useColorModeValue(0.46, 0.22);
-  const contentBg = useColorModeValue('transparent', 'transparent');
-  const softText = useColorModeValue('gray.600', 'gray.400');
-  const toolbarIconColor = useColorModeValue('#1e293b', '#e2e8f0');
-  const safeUsers = Array.isArray(users) ? users : [];
-  const safeTasks = Array.isArray(tasks) ? tasks : [];
-  const safeReports = Array.isArray(reports) ? reports : [];
-  const visibleTasks = filterTasksForPersona(safeTasks, persona, currentUser || {});
-  const nonTicketVisibleTasks = visibleTasks.filter((task) => !isSupportTicketTask(task));
-  const visibleTaskIds = new Set(visibleTasks.map((task) => String(task._id || task.id)));
-  const visibleReports = persona.canViewAllTasks
-    ? safeReports
-    : safeReports.filter((report) => {
-      const taskRef = report?.taskRef?._id || report?.taskRef || report?.taskId;
-      return taskRef && visibleTaskIds.has(String(taskRef));
-    });
-  const dueSoonCount = nonTicketVisibleTasks.filter((task) => {
-    if (!task?.endDate || task?.status === 'done') return false;
-    const due = new Date(task.endDate).getTime();
-    const now = Date.now();
-    return due >= now && due - now <= 3 * 24 * 60 * 60 * 1000;
-  }).length;
-  const reminderCount = filterReadReminders(buildTaskReminders(visibleTasks), currentUser || {}).length;
-  const dashboardStats = [
-    {
-      label: 'Visible tasks',
-      value: nonTicketVisibleTasks.length,
-      helper: `${nonTicketVisibleTasks.filter((task) => task?.status === 'ongoing').length} in progress`,
-      icon: FiActivity,
-      color: 'blue',
-    },
-    {
-      label: 'Completed',
-      value: nonTicketVisibleTasks.filter((task) => task?.status === 'done').length,
-      helper: 'approved work stream',
-      icon: FiCheckCircle,
-      color: 'green',
-    },
-    {
-      label: 'Due soon',
-      value: dueSoonCount,
-      helper: 'next 3 days',
-      icon: FiClock,
-      color: 'orange',
-    },
-    {
-      label: 'IT users',
-      value: safeUsers.filter((user) => String(user?.role || '').toLowerCase().includes('it')).length,
-      helper: persona.canManageUsers ? 'managed directory' : 'team directory',
-      icon: FiUsers,
-      color: 'purple',
-    },
-  ];
-
-  // Sync tab status with URL query parameters
+  // Jira-style shortcuts: Ctrl/Cmd+K or "/" opens issue search.
   useEffect(() => {
-    const tab = searchParams.get('tab') || 'dashboard';
-    setActiveSection(['internal', 'external'].includes(tab) ? 'projects' : tab);
-  }, [searchParams]);
+    const onKey = (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase();
+      const typing = ['input', 'textarea', 'select'].includes(tag) || e.target?.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (e.key === '/' && !typing) {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
-  const handleTabChange = (newTab) => {
-    if (newTab === 'dashboard') {
-      setSearchParams({});
-    } else {
-      setSearchParams({ tab: newTab });
-    }
-    setActiveSection(newTab);
-  };
+  const { colorMode, toggleColorMode } = useColorMode();
+  const pageBg = useColorModeValue('gray.50', 'gray.900');
+  const topBarBg = useColorModeValue('white', 'rgba(15, 23, 42, 0.95)');
+  const borderColor = useColorModeValue('gray.200', 'rgba(255,255,255,0.08)');
+  const breadcrumbMuted = useColorModeValue('gray.400', 'gray.500');
+  const breadcrumbSep = useColorModeValue('gray.300', 'gray.600');
+  const breadcrumbActive = useColorModeValue('gray.800', 'white');
+  const menuBorderColor = useColorModeValue('gray.100', 'gray.700');
+  const logoutHoverBg = useColorModeValue('red.50', 'red.900');
+  const iconMutedColor = useColorModeValue('gray.500', 'gray.400');
+  const iconHoverBg = useColorModeValue('gray.100', 'whiteAlpha.100');
+
+  const navPhotoSrc = currentUser?.photoUrl || currentUser?.photo || currentUser?.photoURL;
+  const safeNavPhoto =
+    navPhotoSrc &&
+    typeof navPhotoSrc === 'string' &&
+    navPhotoSrc.trim() !== '' &&
+    navPhotoSrc !== 'null' &&
+    navPhotoSrc !== 'undefined'
+      ? navPhotoSrc
+      : undefined;
+
+  const hasLoadedTasksRef = useRef(false);
 
   const fetchTasks = useCallback(async () => {
     if (!token) return;
-    setLoadingTasks(true);
+    // Only show the full loading state on the first load — a drag, edit, or
+    // bulk action triggers this same refetch in the background and shouldn't
+    // make the board (or its spinner) disappear and reappear.
+    if (!hasLoadedTasksRef.current) setLoadingTasks(true);
     try {
       const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/it`, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
+        headers: { Authorization: `Bearer ${token}` },
       });
       setTasks(response.data.data || response.data || []);
+      hasLoadedTasksRef.current = true;
     } catch (err) {
       console.error('Failed to fetch tasks', err);
     } finally {
@@ -210,9 +147,7 @@ export default function ITDashboard() {
     setLoadingReports(true);
     try {
       const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/it/reports/all`, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
+        headers: { Authorization: `Bearer ${token}` },
       });
       setReports(response.data.data || response.data || []);
     } catch (err) {
@@ -222,12 +157,25 @@ export default function ITDashboard() {
     }
   }, [token]);
 
+  const fetchProjects = useCallback(async () => {
+    if (!token) return;
+    try {
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/it-projects`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setProjects(response.data.data || response.data || []);
+    } catch (err) {
+      console.error('Failed to fetch projects', err);
+    }
+  }, [token]);
+
   useEffect(() => {
     if (token) {
       fetchTasks();
       fetchReports();
+      fetchProjects();
     }
-  }, [token, fetchTasks, fetchReports]);
+  }, [token, fetchTasks, fetchReports, fetchProjects]);
 
   useEffect(() => {
     if (users.length === 0 && !usersLoading && !usersError) {
@@ -235,14 +183,22 @@ export default function ITDashboard() {
     }
   }, [users.length, usersLoading, usersError, fetchUsers]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(TARGET_STORAGE_KEY, String(weeklyTarget));
-    } catch (err) {
-      console.warn('Unable to persist weekly target', err);
+  const handleTabChange = (tab) => {
+    if (tab === 'dashboard') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ tab });
     }
-  }, [weeklyTarget]);
+  };
+
+  const handleOpenProject = (project) => {
+    const id = typeof project === 'string' ? project : project?._id;
+    if (id) {
+      setSearchParams({ tab: 'projects', projectId: id });
+    } else {
+      setSearchParams({ tab: 'projects' });
+    }
+  };
 
   const handleLogout = () => {
     clearUser();
@@ -255,308 +211,449 @@ export default function ITDashboard() {
     navigate('/login');
   };
 
+  const safeUsers = Array.isArray(users) ? users : [];
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const visibleTasks = filterTasksForPersona(safeTasks, persona, currentUser || {});
+  const safeProjects = Array.isArray(projects) ? projects : [];
+  const activeProjectsCount = safeProjects.filter((p) => p.status === 'active').length;
+  const overdueTasksCount = visibleTasks.filter((t) => isProjectTask(t) && isOverdue(t)).length;
+  const pendingReviewCount = visibleTasks.filter(
+    (t) => t.workflowStatus === 'submitted' || t.approvalStatus === 'pending_approval',
+  ).length;
+
+  const myDisplayName = currentUser?.fullName || currentUser?.name || currentUser?.username || '';
+  const myOpenCount = visibleTasks.filter((t) => (t.assignedTo || []).includes(myDisplayName)
+    && !(t.status === 'done' || t.workflowStatus === 'completed')).length;
+
+  const sidebarBadges = {
+    dashboard: overdueTasksCount > 0 ? { count: overdueTasksCount, color: 'red' } : undefined,
+    projects: activeProjectsCount > 0 ? { count: activeProjectsCount, color: 'blue' } : undefined,
+    kpis: pendingReviewCount > 0 ? { count: pendingReviewCount, color: 'orange' } : undefined,
+    mywork: myOpenCount > 0 ? { count: myOpenCount, color: 'blue' } : undefined,
+  };
+
+  const workspaceValue = {
+    tasks: visibleTasks,
+    projects: safeProjects,
+    users: safeUsers,
+    permissions: persona,
+    currentUser,
+    fetchTasks,
+    fetchProjects,
+    openIssue: (id) => setOpenIssueId(id ? String(id) : null),
+    setProjectHeader,
+    // Replace one task in place (no full refetch) — used for instant edits.
+    patchTask: (updated) => {
+      if (!updated?._id) return;
+      setTasks((prev) => prev.map((t) => (String(t._id) === String(updated._id) ? { ...t, ...updated } : t)));
+    },
+    removeTask: (id) => setTasks((prev) => prev.filter((t) => String(t._id) !== String(id))),
+  };
+  const inProject = activeSection === 'projects' && Boolean(projectHeader?.project);
+  const openIssueTask = openIssueId ? visibleTasks.find((t) => String(t._id) === openIssueId) : null;
+
   const renderContent = () => {
     switch (activeSection) {
-      case 'dashboard':
-        return (
-          <OverviewTab
-            tasks={nonTicketVisibleTasks}
-            weeklyTarget={weeklyTarget}
-            setWeeklyTarget={setWeeklyTarget}
-            fetchTasks={fetchTasks}
-            permissions={persona}
-          />
-        );
+      case 'mywork':
+        return <MyWorkView />;
       case 'projects':
         return (
-          <ITProjectWorkspace
-            tasks={nonTicketVisibleTasks}
-            loading={loadingTasks}
-            fetchTasks={fetchTasks}
-            permissions={persona}
-            focusedTaskId={focusedTaskId}
-            focusedCommentId={focusedCommentId}
-          />
-        );
-      case 'tickets':
-        return (
-          <TicketManagementTab
+          <ProjectsSection
             tasks={visibleTasks}
-            users={users}
-            currentUser={currentUser}
-            persona={persona}
+            users={safeUsers}
+            loadingTasks={loadingTasks}
+            fetchTasks={fetchTasks}
             permissions={persona}
-            focusedTaskId={focusedTaskId}
+            selectedProjectId={selectedProjectId}
+            onSelectProjectId={handleOpenProject}
+            onProjectsChanged={fetchProjects}
+          />
+        );
+      case 'team':
+        return (
+          <TeamScorecards
+            tasks={visibleTasks}
+            reports={reports}
+            projects={safeProjects}
+            users={safeUsers}
+            usersLoading={usersLoading}
+            permissions={persona}
+            fetchUsers={fetchUsers}
+          />
+        );
+      case 'kpis':
+        return (
+          <KPIView
+            tasks={visibleTasks}
+            reports={reports}
+            projects={safeProjects}
+            users={safeUsers}
+            permissions={persona}
             fetchTasks={fetchTasks}
           />
         );
-      case 'performance':
-        return <PerformanceTab tasks={visibleTasks} users={users} persona={persona} currentUser={currentUser} />;
-      case 'kpi':
-        return <KPITab users={users} usersLoading={usersLoading} tasks={visibleTasks} fetchTasks={fetchTasks} />;
       case 'reports':
         return (
-          <ReportsTab
-            reports={visibleReports}
+          <ReportsView
+            reports={reports}
             loading={loadingReports}
-            fetchReports={fetchReports}
-          />
-        );
-      case 'notes':
-        return <ITNotesPanel user={currentUser} />;
-      case 'reminders':
-        return (
-          <ITRemindersPanel
-            tasks={visibleTasks}
-            fetchTasks={fetchTasks}
-            onReminderRead={() => setReminderReadVersion((value) => value + 1)}
+            isReportLeader={isReportLeader(currentUser)}
           />
         );
       case 'profile':
         return <ITProfilePanel user={currentUser} persona={persona} tasks={visibleTasks} />;
-      case 'upload-documents':
-        return <EmployeeFileUploadForm embedded />;
-      case 'admin':
-        return persona.canManageUsers ? (
-          <ITAdminPanel tasks={tasks} users={users} refreshUsers={fetchUsers} />
-        ) : (
-          <Alert status="warning" borderRadius="xl">
-            <AlertIcon />
-            This area is available only to IT Manager/Admin users.
-          </Alert>
-        );
-      case 'admin-users':
-        return persona.canManageUsers ? (
-          <ITAdminPanel tasks={tasks} users={users} refreshUsers={fetchUsers} initialPanel="users" />
-        ) : (
-          <Alert status="warning" borderRadius="xl">
-            <AlertIcon />
-            User Management is available only to IT Manager/Admin users.
-          </Alert>
-        );
+      case 'dashboard':
       default:
         return (
-          <OverviewTab
+          <OverviewView
             tasks={visibleTasks}
-            weeklyTarget={weeklyTarget}
-            setWeeklyTarget={setWeeklyTarget}
+            users={safeUsers}
+            projects={safeProjects}
             fetchTasks={fetchTasks}
+            loading={loadingTasks}
             permissions={persona}
+            greetingName={greetingName}
+            onOpenProject={handleOpenProject}
+            onNavigateTab={handleTabChange}
+            onNewProject={() => setNewProjectOpen(true)}
+            onNewSideTask={() => setSideTaskOpen(true)}
           />
         );
     }
   };
 
   return (
-    <Flex
-      minH="100vh"
-      bg={pageBg}
-      bgImage={pagePattern}
-      w="100%"
-      overflowX="hidden"
-      fontSize={{ base: 'sm', xl: '0.94rem' }}
-    >
+    <ITWorkspaceProvider value={workspaceValue}>
+    <Flex minH="100vh" bg={pageBg} w="100%" overflowX="clip">
       <ITSidebar
         activeSection={activeSection}
         setActiveSection={handleTabChange}
-        setModalOpen={setModalOpen}
+        onNewProject={() => setNewProjectOpen(true)}
         handleLogout={handleLogout}
-        permissions={persona}
-        reminderCount={reminderCount}
         isCollapsed={isSidebarCollapsed}
         setIsCollapsed={setSidebarCollapsed}
+        badges={sidebarBadges}
+        currentUser={currentUser}
+        personaLabel={persona.label}
       />
 
       <Box
         flex="1"
-        ml={{ base: '76px', lg: isSidebarCollapsed ? '78px' : '244px' }}
-        p={{ base: 3, md: 4, xl: 4 }}
+        ml={{ base: '60px', lg: isSidebarCollapsed ? '60px' : '220px' }}
+        w={{ base: 'calc(100% - 60px)', lg: isSidebarCollapsed ? 'calc(100% - 60px)' : 'calc(100% - 220px)' }}
+        transition="margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1), width 0.25s cubic-bezier(0.4, 0, 0.2, 1)"
         minW={0}
-        w={{ base: 'calc(100% - 76px)', lg: isSidebarCollapsed ? 'calc(100% - 78px)' : 'calc(100% - 244px)' }}
-        transition="margin-left 0.22s ease, width 0.22s ease"
       >
-        {activeSection === 'notice-board' ? (
-          <NoticeBoardPanel
-            title="IT Notice Board"
-            subtitle="Internal technical announcements, deployment notes, system maintenance alerts, and operational policies."
-            department="IT"
-          />
-        ) : (
-          <>
-            <Box
-              bg={heroBg}
-              border="1px solid"
-              borderColor={heroBorder}
-              borderRadius={{ base: '18px', md: '22px' }}
-              boxShadow={heroShadow}
-              backdropFilter="blur(18px)"
-              p={{ base: 4, md: 4 }}
-              mb={4}
-              position="relative"
-              overflow="hidden"
-            >
-              <Box
-                position="absolute"
-                inset={0}
-                opacity={gridOpacity}
-                pointerEvents="none"
-                bgImage="linear-gradient(rgba(59,130,246,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(59,130,246,0.08) 1px, transparent 1px)"
-                bgSize="38px 38px"
-              />
-              <Box position="relative">
-              <Flex justify="space-between" align={{ base: 'stretch', lg: 'flex-start' }} direction={{ base: 'column', lg: 'row' }} gap={3}>
-                <Box maxW="680px">
-                  <HStack spacing={2} wrap="wrap" mb={2}>
-                    <Badge colorScheme="cyan" borderRadius="full" px={2.5} py={0.5} fontSize="10px" boxShadow="0 8px 18px rgba(14, 165, 233, 0.18)">
-                      IT Operations Command
-                    </Badge>
-                    <Badge colorScheme="purple" borderRadius="full" px={2.5} py={0.5} fontSize="10px" boxShadow="0 8px 18px rgba(124, 58, 237, 0.14)">
+        <Box position="sticky" top={0} zIndex={20} bg={topBarBg} borderBottom="1px solid" borderColor={borderColor} boxShadow={inProject ? 'xs' : undefined}>
+        <Flex
+          h="56px"
+          align="center"
+          justify="space-between"
+          px={{ base: 3, md: 5 }}
+          gap={3}
+          transition="all 0.25s ease"
+        >
+          {/* Left: Classic HR-style Breadcrumb */}
+          <HStack spacing={2} minW={0} flexShrink={0}>
+            <Text fontSize="13px" fontWeight="500" color={breadcrumbMuted} display={{ base: 'none', sm: 'inline' }}>
+              IT Workspace
+            </Text>
+            <Text fontSize="13px" color={breadcrumbSep} display={{ base: 'none', sm: 'inline' }}>/</Text>
+            {inProject ? (
+              <>
+                <Text
+                  as="button"
+                  fontSize="13px"
+                  fontWeight="500"
+                  color={breadcrumbMuted}
+                  _hover={{ color: breadcrumbActive, textDecoration: 'underline' }}
+                  onClick={projectHeader.onBack}
+                >
+                  Projects
+                </Text>
+                <Text fontSize="13px" color={breadcrumbSep}>/</Text>
+                <Tooltip label="Project details, plan & documents">
+                  <HStack as="button" spacing={2} onClick={projectHeader.onOpenDetails} _hover={{ opacity: 0.85 }}>
+                    <ProjectIcon project={projectHeader.project} size={26} />
+                    <Text fontSize="13px" fontWeight="700" color={breadcrumbActive} noOfLines={1} maxW={{ base: '120px', md: '260px' }}>
+                      {projectHeader.project.name}
+                    </Text>
+                  </HStack>
+                </Tooltip>
+              </>
+            ) : (
+              <Text fontSize="13px" fontWeight="700" color={breadcrumbActive} noOfLines={1}>
+                {SECTION_TITLES[activeSection] || 'Overview'}
+              </Text>
+            )}
+            {overdueTasksCount > 0 && (
+              <Badge
+                colorScheme="red"
+                variant="subtle"
+                borderRadius="full"
+                px={2}
+                py={0.5}
+                fontSize="10px"
+                fontWeight="700"
+                display={{ base: 'none', md: 'inline-flex' }}
+                alignItems="center"
+              >
+                <Icon as={FiAlertCircle} boxSize={2.5} mr={1} />
+                {overdueTasksCount} overdue
+              </Badge>
+            )}
+          </HStack>
+
+          {/* Right: Actions + User Menu + Theme Toggle */}
+          <HStack spacing={2.5} align="center" flexShrink={0}>
+            {inProject && projectHeader.canManage && (
+              <Button
+                size="xs"
+                variant="outline"
+                borderColor={borderColor}
+                borderRadius="lg"
+                fontWeight="600"
+                leftIcon={<FiPlus />}
+                onClick={projectHeader.onNewSprint}
+                display={{ base: 'none', md: 'inline-flex' }}
+              >
+                New sprint
+              </Button>
+            )}
+            {persona.canCreateTasks && (
+              <>
+                <Button
+                  size="xs"
+                  bg="#2d6a4f"
+                  color="white"
+                  _hover={{ bg: '#3a7d5c' }}
+                  borderRadius="lg"
+                  fontWeight="700"
+                  leftIcon={<FiCheckSquare />}
+                  onClick={() => (inProject ? projectHeader.onNewIssue() : setNewTaskOpen(true))}
+                >
+                  Create issue
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  borderColor={borderColor}
+                  borderRadius="lg"
+                  fontWeight="600"
+                  leftIcon={<FiPlus />}
+                  onClick={() => setSideTaskOpen(true)}
+                  display={{ base: 'none', md: 'inline-flex' }}
+                >
+                  Side task
+                </Button>
+              </>
+            )}
+            <Tooltip label="Search issues (Ctrl+K)">
+              <Button
+                size="xs"
+                variant="outline"
+                borderColor={borderColor}
+                borderRadius="lg"
+                leftIcon={<FiSearch />}
+                color={iconMutedColor}
+                fontWeight="500"
+                onClick={() => setSearchOpen(true)}
+                display={{ base: 'none', md: 'inline-flex' }}
+              >
+                Search <Kbd ml={2} fontSize="9px">Ctrl K</Kbd>
+              </Button>
+            </Tooltip>
+            <IconButton
+              aria-label="Search issues"
+              icon={<FiSearch />}
+              size="sm"
+              variant="ghost"
+              color={iconMutedColor}
+              display={{ base: 'inline-flex', md: 'none' }}
+              onClick={() => setSearchOpen(true)}
+            />
+            <NotificationBall />
+            <ChatLauncher
+              icon={<FiMessageSquare />}
+              ariaLabel="Open IT workspace chat"
+              preferredView="it"
+              iconButtonProps={{ size: 'sm', variant: 'ghost', color: iconMutedColor, borderRadius: 'lg' }}
+            />
+            <NotesLauncher
+              buttonProps={{ size: 'sm', variant: 'ghost', color: iconMutedColor, borderRadius: 'lg', 'aria-label': 'Notes' }}
+              tooltipLabel="Notes"
+            />
+
+            {/* User Profile Dropdown (matches HR Navbar) */}
+            <Menu>
+              <MenuButton cursor="pointer">
+                <HStack spacing={2}>
+                  <Avatar
+                    size="sm"
+                    name={currentUser?.fullName || currentUser?.username}
+                    src={safeNavPhoto}
+                    ignoreFallback={!safeNavPhoto}
+                    bg="#2d6a4f"
+                    color="white"
+                  />
+                  <Box display={{ base: 'none', lg: 'block' }} textAlign="left">
+                    <Text fontSize="xs" fontWeight="700" lineHeight="short" color={breadcrumbActive}>
+                      {currentUser?.fullName || currentUser?.username}
+                    </Text>
+                    <Badge fontSize="9px" colorScheme="green" variant="subtle" borderRadius="full" px={1.5} textTransform="capitalize">
                       {persona.label}
                     </Badge>
-                  </HStack>
-                  <Heading size={{ base: 'md', md: 'lg' }} letterSpacing="0" lineHeight="1.12" fontWeight="750">
-                    IT Department Dashboard
-                  </Heading>
-                  <Text color={softText} mt={2} fontSize={{ base: 'sm', xl: '13px' }}>
-                    {persona.description}
-                  </Text>
-                </Box>
-                <HStack
-                  spacing={2}
-                  flexWrap="wrap"
-                  justify={{ base: 'flex-start', lg: 'flex-end' }}
-                  bg={toolbarBg}
-                  border="1px solid"
-                  borderColor={heroBorder}
-                  borderRadius="16px"
-                  p={2}
-                  boxShadow={toolbarShadow}
-                  backdropFilter="blur(14px)"
-                >
-                  <Select
-                    size="sm"
-                    value={activeSection}
-                    onChange={(event) => handleTabChange(event.target.value)}
-                    maxW="180px"
-                    borderRadius="12px"
-                    bg={controlBg}
-                    borderColor={heroBorder}
-                    fontSize="sm"
-                  >
-                    <option value="dashboard">Overview</option>
-                    <option value="projects">Projects</option>
-                    <option value="tickets">Tickets</option>
-                    <option value="performance">Performance</option>
-                    <option value="kpi">KPI</option>
-                    <option value="reports">Reports</option>
-                    <option value="notes">Notes</option>
-                    <option value="reminders">Reminders</option>
-                    <option value="profile">Profile</option>
-                    {persona.canManageUsers && <option value="admin">Admin</option>}
-                    {persona.canManageUsers && <option value="admin-users">User Management</option>}
-                  </Select>
-                  <Button size="sm" colorScheme="blue" leftIcon={<FiPlus />} onClick={() => setModalOpen(true)} isDisabled={!persona.canCreateTasks} borderRadius="12px" boxShadow="0 12px 24px rgba(37, 99, 235, 0.20)">
-                    New Task
-                  </Button>
-                  <Button size="sm" colorScheme="teal" variant="outline" onClick={() => navigate("/requests")} borderRadius="12px" bg={controlBg}>
-                    Requests
-                  </Button>
-                  <NotificationBall iconColor={toolbarIconColor} />
-                  <ChatLauncher
-                    icon={<FiMessageSquare />}
-                    ariaLabel="Open IT workspace chat"
-                    preferredView="it"
-                    iconButtonProps={{
-                      size: 'sm',
-                      variant: 'ghost',
-                      colorScheme: 'blue',
-                      borderRadius: 'full',
-                    }}
-                  />
-                  <NotesLauncher
-                    buttonProps={{
-                      size: 'sm',
-                      variant: 'ghost',
-                      colorScheme: 'blue',
-                      'aria-label': 'Notes',
-                    }}
-                    tooltipLabel="Notes"
-                  />
+                  </Box>
                 </HStack>
-                
-              </Flex>
-
-              <Box mt={4}>
-                <ITCollapsibleSection
-                  title="Operational Snapshot"
-                  subtitle="Collapse or expand the live command metrics."
-                  defaultOpen
-                  bodyProps={{ pt: 0 }}
+              </MenuButton>
+              <MenuList borderRadius="xl" boxShadow="lg" border="1px solid" borderColor={menuBorderColor} p={2}>
+                <Box p={3} textAlign="center">
+                  <Avatar
+                    size="lg"
+                    name={currentUser?.fullName || currentUser?.username}
+                    src={safeNavPhoto}
+                    ignoreFallback={!safeNavPhoto}
+                    mb={2}
+                    bg="#2d6a4f"
+                    color="white"
+                  />
+                  <Text fontSize="sm" fontWeight="bold">{currentUser?.fullName || currentUser?.username}</Text>
+                  <Text fontSize="xs" color="gray.500">{currentUser?.jobTitle || persona.label}</Text>
+                </Box>
+                <Divider />
+                <MenuItem
+                  icon={<Icon as={FiUser} boxSize={4} />}
+                  borderRadius="lg"
+                  fontSize="sm"
+                  mt={1}
+                  onClick={() => handleTabChange('profile')}
                 >
-                  <SimpleGrid columns={{ base: 1, sm: 2, xl: 4 }} spacing={3}>
-                    {dashboardStats.map((stat) => (
-                      <Box
+                  My Profile
+                </MenuItem>
+                <MenuItem
+                  icon={<Icon as={FiLogOut} boxSize={4} />}
+                  borderRadius="lg"
+                  fontSize="sm"
+                  mt={1}
+                  color="red.500"
+                  _hover={{ bg: logoutHoverBg }}
+                  onClick={handleLogout}
+                >
+                  Logout
+                </MenuItem>
+              </MenuList>
+            </Menu>
 
-                        key={stat.label}
-                        border="1px solid"
-                        borderColor={statBorder}
-                        bg={statBg}
-                        borderRadius="14px"
-                        p={3}
-                        boxShadow={statShadow}
-                        backdropFilter="blur(14px)"
-                        transition="transform 0.18s ease, box-shadow 0.18s ease"
-                        _hover={{ transform: 'translateY(-2px)', boxShadow: heroShadow }}
-                      >
-                        <HStack justify="space-between" align="flex-start">
-                          <Stat>
-                            <StatLabel color={softText} fontWeight="650" fontSize="xs">{stat.label}</StatLabel>
-                            <StatNumber fontSize={{ base: '2xl', xl: '2xl' }} lineHeight="1.1" fontWeight="750">{stat.value}</StatNumber>
-                            <Text fontSize="xs" color={softText}>{stat.helper}</Text>
-                          </Stat>
-                          <Flex
-                            boxSize="40px"
-                            borderRadius="14px"
-                            align="center"
-                            justify="center"
-                            bg={`${stat.color}.50`}
-                            color={`${stat.color}.500`}
-                            boxShadow="inset 0 0 0 1px rgba(255,255,255,0.72)"
-                          >
-                            <Icon as={stat.icon} boxSize={5} />
-                          </Flex>
-                        </HStack>
-                      </Box>
-                    ))}
-                  </SimpleGrid>
-                </ITCollapsibleSection>
-              </Box>
-              </Box>
-            </Box>
+            <IconButton
+              aria-label={colorMode === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+              icon={<Icon as={colorMode === 'light' ? FiMoon : FiSun} boxSize={3.5} />}
+              onClick={toggleColorMode}
+              variant="ghost"
+              rounded="lg"
+              size="sm"
+              color={iconMutedColor}
+              _hover={{ bg: iconHoverBg }}
+            />
+          </HStack>
+        </Flex>
 
-            {dueSoonCount > 0 && (
-              <Alert status="info" borderRadius="16px" mb={6} boxShadow={statShadow}>
-                <AlertIcon />
-                {dueSoonCount} assigned IT task{dueSoonCount === 1 ? '' : 's'} due within the next 3 days.
-              </Alert>
-            )}
-            <Box
-              bg={contentBg}
-              borderRadius="16px"
-            >
-              {renderContent()}
-            </Box>
-          </>
+        {inProject && (
+          <Flex
+            h="42px"
+            align="center"
+            justify="space-between"
+            px={{ base: 2, md: 4 }}
+            borderTop="1px solid"
+            borderColor={borderColor}
+            gap={3}
+          >
+            <HStack spacing={0.5} overflowX="auto" h="100%" sx={{ scrollbarWidth: 'none' }}>
+              {(projectHeader.tabs || []).map((tab) => {
+                const active = projectHeader.viewMode === tab.key;
+                return (
+                  <Button
+                    key={tab.key}
+                    size="sm"
+                    variant="ghost"
+                    h="100%"
+                    leftIcon={<Icon as={tab.icon} />}
+                    borderRadius="0"
+                    borderBottom="2px solid"
+                    borderColor={active ? '#2d6a4f' : 'transparent'}
+                    color={active ? '#2d6a4f' : iconMutedColor}
+                    _dark={{ color: active ? 'green.300' : 'gray.400', borderColor: active ? 'green.300' : 'transparent' }}
+                    fontWeight="700"
+                    fontSize="13px"
+                    onClick={() => projectHeader.onChangeView(tab.key)}
+                    flexShrink={0}
+                  >
+                    {tab.label}
+                  </Button>
+                );
+              })}
+            </HStack>
+            <HStack spacing={3} flexShrink={0}>
+              {projectHeader.health && (
+                <Badge colorScheme={projectHeader.health.color} variant="subtle" borderRadius="full" fontSize="10px" display={{ base: 'none', md: 'inline-flex' }}>
+                  {projectHeader.health.label}
+                </Badge>
+              )}
+              {projectHeader.stats && (
+                <Tooltip label={`${projectHeader.stats.completed} of ${projectHeader.stats.total} issues done`}>
+                  <HStack spacing={2} w="130px" display={{ base: 'none', lg: 'flex' }}>
+                    <Progress value={projectHeader.stats.completionPct} size="xs" borderRadius="full" colorScheme="green" flex={1} />
+                    <Text fontSize="11px" fontWeight="700" color={breadcrumbActive}>{projectHeader.stats.completionPct}%</Text>
+                  </HStack>
+                </Tooltip>
+              )}
+              <Button size="xs" variant="ghost" leftIcon={<FiInfo />} onClick={projectHeader.onOpenDetails} fontWeight="600" color={iconMutedColor}>
+                Project details
+              </Button>
+            </HStack>
+          </Flex>
         )}
+        </Box>
+
+        <Box p={{ base: 3, md: 4, lg: 5 }}>
+          {renderContent()}
+        </Box>
       </Box>
 
-
-      <AddTaskForm
-        isOpen={isModalOpen}
-        onClose={() => setModalOpen(false)}
-        onDone={fetchTasks}
+      <NewTaskModal
+        isOpen={sideTaskOpen}
+        defaultKind="quick"
+        onClose={() => setSideTaskOpen(false)}
+        onCreated={fetchTasks}
       />
 
+      <NewTaskModal
+        isOpen={newTaskOpen}
+        defaultKind="project"
+        projects={safeProjects}
+        onClose={() => setNewTaskOpen(false)}
+        onCreated={() => { fetchTasks(); fetchProjects(); }}
+      />
+
+      <ProjectFormModal
+        isOpen={newProjectOpen}
+        onClose={() => setNewProjectOpen(false)}
+        onSaved={() => { fetchProjects(); handleTabChange('projects'); }}
+      />
+
+      <IssueSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+
+      {openIssueTask && (
+        <TaskDetailModal
+          task={openIssueTask}
+          users={safeUsers}
+          permissions={persona}
+          onClose={() => setOpenIssueId(null)}
+          onChanged={(updated, deletedId) => {
+            if (deletedId) setOpenIssueId(null);
+          }}
+        />
+      )}
     </Flex>
+    </ITWorkspaceProvider>
   );
 }
