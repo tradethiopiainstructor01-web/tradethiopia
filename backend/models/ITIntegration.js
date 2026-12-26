@@ -7,6 +7,9 @@ const ITIntegrationSchema = new mongoose.Schema({
   // 'org' = GitHub organization, 'user' = personal account that owns the repos.
   ownerType: { type: String, enum: ['org', 'user'], default: 'org' },
   tokenEnc: { type: String, default: '' },
+  // Secret shared with GitHub webhooks (encrypted), and small job state.
+  webhookSecretEnc: { type: String, default: '' },
+  meta: { type: mongoose.Schema.Types.Mixed, default: {} },
   login: { type: String, default: '' },
   connectedByName: { type: String, default: '' },
   connectedAt: { type: Date },

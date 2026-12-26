@@ -46,6 +46,19 @@ const ProjectSchema = new mongoose.Schema({
     private: { type: Boolean, default: true },
     linkedAt: { type: Date },
     linkedByName: { type: String, default: '' },
+    webhookId: { type: Number },
+    automation: {
+      enabled: { type: Boolean, default: false },
+      lastEventAt: { type: Date },
+      lastSyncAt: { type: Date },
+      processed: [{ type: String }], // event ids already applied (commit sha / PR action)
+      log: [{
+        at: { type: Date, default: Date.now },
+        text: { type: String, default: '' },
+        issueKey: { type: String, default: '' },
+        url: { type: String, default: '' },
+      }],
+    },
   },
   // Official project guideline document — only the IT Manager can edit.
   guidelines: {

@@ -47,6 +47,7 @@ import { useUserStore } from '../../../store/user';
 import { useITWorkspace } from '../ITWorkspaceContext';
 import { displayNameForUser, isActiveTeamMember } from '../utils/itProject';
 import { timeAgo } from '../utils/itIssue';
+import AutomationCard from './AutomationCard';
 
 const API = () => import.meta.env.VITE_API_URL;
 const BRAND = '#2d6a4f';
@@ -426,6 +427,8 @@ export default function ProjectCodePanel({ project }) {
         <IconButton as="a" href={repo.url || `https://github.com/${repo.fullName}`} target="_blank" rel="noreferrer" size="xs" variant="ghost" icon={<FiExternalLink />} aria-label="Open on GitHub" />
         {canManage && <Tooltip label="Unlink repository"><IconButton size="xs" variant="ghost" colorScheme="red" icon={<FiX />} aria-label="Unlink" onClick={unlink} /></Tooltip>}
       </Flex>
+
+      <AutomationCard project={project} />
 
       {error && <Text fontSize="sm" color="red.400">{error}</Text>}
       {!overview && loading && <Flex justify="center" py={4}><Spinner size="sm" /></Flex>}
