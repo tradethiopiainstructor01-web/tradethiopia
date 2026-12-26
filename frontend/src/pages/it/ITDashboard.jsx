@@ -31,6 +31,7 @@ import TeamScorecards from './components/TeamScorecards';
 import KPIView from './components/KPIView';
 import ReportsView from './components/ReportsView';
 import PerformanceView from './components/PerformanceView';
+import RecurringDutiesView from './components/RecurringDutiesView';
 import EmployeeRequestsPage from '../EmployeeRequestsPage';
 import ITProfilePanel from './components/ITProfilePanel';
 import NewTaskModal from './components/NewTaskModal';
@@ -58,6 +59,7 @@ const SECTION_TITLES = {
   projects: 'Projects',
   team: 'Team',
   performance: 'Team performance',
+  duties: 'Recurring duties',
   kpis: 'Department KPIs',
   reports: 'Reports',
   profile: 'Profile',
@@ -285,6 +287,8 @@ export default function ITDashboard() {
         );
       case 'performance':
         return <PerformanceView permissions={persona} />;
+      case 'duties':
+        return <RecurringDutiesView />;
       case 'team':
         return (
           <TeamScorecards

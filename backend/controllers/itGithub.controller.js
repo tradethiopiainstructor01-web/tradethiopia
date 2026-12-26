@@ -540,7 +540,162 @@ const cancelInvitation = async (req, res) => {
   }
 };
 
+// ── Automation (webhook + sync) ─────────────────────────────
+
+const crypto = require('crypto');
+const { eventsFromWebhook, syncProject, applyEvents, findProjectByRepo } = require('../services/itAutomation');
+const { runDailyJobs } = require('../services/itSchedule');
+
+const getWebhookSecret = async () => {
+  const doc = await ITIntegration.findOne({ provider: 'github' });
+  if (!doc) return null;
+  if (!doc.webhookSecretEnc) {
+    doc.webhookSecretEnc = encrypt(crypto.randomBytes(24).toString('hex'));
+    await doc.save();
+  }
+  return decrypt(doc.webhookSecretEnc);
+};
+
+const publicBaseUrl = (req) => {
+  const host = req.headers['x-forwarded-host'] || req.headers.host || '';
+  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0];
+  return `${proto}://${host}`;
+};
+
+// POST /:id/repo/automation { enabled } — create or remove the repo webhook.
+const setAutomation = async (req, res) => {
+  if (!requireManager(req, res)) return;
+  try {
+    const conn = await needConnection(res);
+    if (!conn) return;
+    const project = await Project.findById(req.params.id);
+    if (!project?.repo?.fullName) return res.status(400).json({ success: false, message: 'Link a repository first.' });
+    const full = project.repo.fullName;
+    const auto = project.repo.automation || {};
+    if (req.body?.enabled) {
+      const base = publicBaseUrl(req);
+      if (/localhost|127\.0\.0\.1|192\.168\.|10\.\d/.test(base)) {
+        return res.status(400).json({ success: false, message: 'GitHub can only reach a public server. Turn this on from the live site; locally, use "Sync now".' });
+      }
+      const secret = await getWebhookSecret();
+      const token = crypto.createHash('sha256').update(`url:${secret}`).digest('hex').slice(0, 32);
+      const url = `${base}/api/it-projects/github/webhook?token=${token}`;
+      if (project.repo.webhookId) {
+        await gh(conn.token, 'DELETE', `/repos/${full}/hooks/${project.repo.webhookId}`).catch(() => {});
+      }
+      const hook = await gh(conn.token, 'POST', `/repos/${full}/hooks`, {
+        name: 'web',
+        active: true,
+        events: ['push', 'pull_request'],
+        config: { url, content_type: 'json', secret, insecure_ssl: '0' },
+      });
+      project.repo.webhookId = hook.id;
+      auto.enabled = true;
+    } else {
+      if (project.repo.webhookId) {
+        await gh(conn.token, 'DELETE', `/repos/${full}/hooks/${project.repo.webhookId}`).catch(() => {});
+      }
+      project.repo.webhookId = undefined;
+      auto.enabled = false;
+    }
+    project.repo.automation = auto;
+    project.markModified('repo');
+    await project.save();
+    res.json({ success: true, data: { enabled: auto.enabled } });
+  } catch (error) {
+    sendError(res, error, 'Could not change automation');
+  }
+};
+
+// GET /:id/repo/automation — status + recent automatic moves.
+const getAutomation = async (req, res) => {
+  if (!requireUser(req, res)) return;
+  try {
+    const project = await Project.findById(req.params.id).select('repo').lean();
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+    const auto = project.repo?.automation || {};
+    res.json({
+      success: true,
+      data: {
+        enabled: Boolean(auto.enabled && project.repo?.webhookId),
+        lastEventAt: auto.lastEventAt,
+        lastSyncAt: auto.lastSyncAt,
+        log: (auto.log || []).slice().reverse(),
+        canManage: isItManagerRole(req.user.role),
+      },
+    });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// POST /:id/repo/sync — apply recent commits / PRs now (works without a webhook).
+const syncNow = async (req, res) => {
+  if (!requireUser(req, res)) return;
+  try {
+    const conn = await needConnection(res);
+    if (!conn) return;
+    const project = await Project.findById(req.params.id);
+    if (!project?.repo?.fullName) return res.status(400).json({ success: false, message: 'Link a repository first.' });
+    if (!project.repo.automation) project.repo.automation = {};
+    const result = await syncProject(project, conn.token);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    sendError(res, error, 'Sync failed');
+  }
+};
+
+// POST /github/webhook?token=… — called by GitHub. No login; verified by the
+// URL token and (when the raw body is available) GitHub's HMAC signature.
+const receiveWebhook = async (req, res) => {
+  try {
+    const secret = await getWebhookSecret();
+    if (!secret) return res.status(404).json({ success: false });
+    const expected = crypto.createHash('sha256').update(`url:${secret}`).digest('hex').slice(0, 32);
+    const given = String(req.query.token || '');
+    const safeEqual = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+    if (!safeEqual(given, expected)) return res.status(401).json({ success: false, message: 'Bad token' });
+    const signature = String(req.headers['x-hub-signature-256'] || '');
+    if (req.rawBody && signature) {
+      const digest = `sha256=${crypto.createHmac('sha256', secret).update(req.rawBody).digest('hex')}`;
+      if (!safeEqual(signature, digest)) return res.status(401).json({ success: false, message: 'Bad signature' });
+    }
+    const eventName = String(req.headers['x-github-event'] || '');
+    if (eventName === 'ping') return res.json({ success: true, pong: true });
+    const fullName = req.body?.repository?.full_name;
+    if (!fullName) return res.json({ success: true, ignored: true });
+    const project = await findProjectByRepo(fullName);
+    if (!project) return res.json({ success: true, ignored: 'repo not linked' });
+    if (!project.repo.automation) project.repo.automation = {};
+    const result = await applyEvents(project, eventsFromWebhook(eventName, req.body));
+    res.json({ success: true, ...result, log: undefined });
+  } catch (error) {
+    console.error('webhook error', error);
+    res.status(500).json({ success: false });
+  }
+};
+
+// GET /cron/daily — Vercel Cron (or a manual run by the IT Manager).
+const dailyCron = async (req, res) => {
+  try {
+    const cronSecret = process.env.CRON_SECRET;
+    const viaCron = cronSecret && req.headers.authorization === `Bearer ${cronSecret}`;
+    const viaManager = req.user && isItManagerRole(req.user.role);
+    if (cronSecret && !viaCron && !viaManager) return res.status(401).json({ success: false });
+    const result = await runDailyJobs({ force: Boolean(viaManager && req.query.force === '1') });
+    res.json({ success: true, data: result });
+  } catch (error) {
+    console.error('daily cron error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
+  setAutomation,
+  getAutomation,
+  syncNow,
+  receiveWebhook,
+  dailyCron,
   getStatus,
   saveSettings,
   disconnect,

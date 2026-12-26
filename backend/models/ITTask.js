@@ -99,6 +99,10 @@ const ITTaskSchema = new mongoose.Schema({
   requestedDepartment: { type: String, default: '' },
   requestSource: { type: String, default: '' },
   // Requests inbox: 'new' waits for triage, then 'accepted' or 'declined'.
+  // Recurring duties: which duty created this task, and for which due date.
+  recurringDuty: { type: mongoose.Schema.Types.ObjectId, ref: 'ITRecurringDuty', default: null },
+  recurrenceDate: { type: String, default: '' },
+  lastReminderAt: { type: Date },
   intakeStatus: { type: String, enum: ['', 'new', 'accepted', 'declined'], default: '' },
   requestType: { type: String, default: '' },
   declineReason: { type: String, default: '' },
@@ -191,5 +195,11 @@ ITTaskSchema.pre('save', function trackLifecycle(next) {
   this.$locals.prevWorkflow = this.workflowStatus;
   next();
 });
+
+// One task per duty occurrence, even if two servers run the scheduler at once.
+ITTaskSchema.index(
+  { recurringDuty: 1, recurrenceDate: 1 },
+  { unique: true, partialFilterExpression: { recurringDuty: { $type: 'objectId' } } },
+);
 
 module.exports = mongoose.model('ITTask', ITTaskSchema);

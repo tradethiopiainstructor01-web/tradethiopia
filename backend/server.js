@@ -201,7 +201,8 @@ const corsOptions = {
 app.use(compression());
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
-app.use(express.json({ limit: '10mb' }));
+// Keep the raw body so GitHub webhook signatures can be verified.
+app.use(express.json({ limit: '10mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(bodyParser.json({ limit: '10mb' }));
 // Removed static uploads directory since we're using Appwrite for file storage
 // app.use('/uploads', express.static(path.join(__dirname, 'uploads')));

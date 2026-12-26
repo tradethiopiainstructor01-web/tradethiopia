@@ -14,6 +14,7 @@ import {
 } from '@chakra-ui/react';
 import {
   FiAward,
+  FiRepeat,
   FiBarChart2,
   FiCheckCircle,
   FiInbox,
@@ -270,6 +271,13 @@ export default function ITSidebar({
           icon={FiAward}
           isActive={activeSection === 'performance'}
           onClick={() => setActiveSection('performance')}
+          isCollapsed={isCollapsed}
+        />
+        <SidebarItem
+          label="Recurring duties"
+          icon={FiRepeat}
+          isActive={activeSection === 'duties'}
+          onClick={() => setActiveSection('duties')}
           isCollapsed={isCollapsed}
         />
         <SidebarItem

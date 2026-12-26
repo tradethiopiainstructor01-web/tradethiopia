@@ -853,6 +853,8 @@ const getTasks = async (req, res) => {
   try {
     const filter = {};
     if (req.query.projectType) filter.projectType = req.query.projectType;
+    // First IT dashboard load of the day runs the daily job (duties + reminders) in the background.
+    void safeNotify(require('../services/itSchedule').runDailyJobs);
     const tasks = await ITTask.find(buildTaskAccessFilter(req, filter)).sort({ createdAt: -1 }).lean();
 
     const sanitized = tasks.map((taskObj) => {

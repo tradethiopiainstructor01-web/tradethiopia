@@ -5,6 +5,7 @@ const itProjectController = require('../controllers/itProject.controller');
 const docsController = require('../controllers/itProjectDocs.controller');
 const githubController = require('../controllers/itGithub.controller');
 const vaultController = require('../controllers/itVault.controller');
+const dutyController = require('../controllers/itDuty.controller');
 
 const ALLOWED_DOC_TYPES = new Set([
   'application/pdf',
@@ -64,6 +65,14 @@ router.delete('/github/settings', githubController.disconnect);
 router.get('/github/identities', githubController.listIdentities);
 router.put('/github/identities', githubController.saveIdentity);
 router.get('/github/repos', githubController.listOrgRepos);
+router.post('/github/webhook', githubController.receiveWebhook);
+
+// Daily job (Vercel Cron) and recurring duties
+router.get('/cron/daily', githubController.dailyCron);
+router.get('/duties', dutyController.listDuties);
+router.post('/duties', dutyController.createDuty);
+router.put('/duties/:dutyId', dutyController.updateDuty);
+router.delete('/duties/:dutyId', dutyController.deleteDuty);
 
 router.get('/', itProjectController.getProjects);
 router.post('/', itProjectController.createProject);
@@ -90,6 +99,9 @@ router.put('/:id/repo', githubController.linkRepo);
 router.delete('/:id/repo', githubController.unlinkRepo);
 router.get('/:id/repo/overview', githubController.getOverview);
 router.get('/:id/repo/dependencies', githubController.getDependencies);
+router.get('/:id/repo/automation', githubController.getAutomation);
+router.post('/:id/repo/automation', githubController.setAutomation);
+router.post('/:id/repo/sync', githubController.syncNow);
 router.post('/:id/repo/collaborators', githubController.addCollaborator);
 router.delete('/:id/repo/collaborators/:login', githubController.removeCollaborator);
 router.delete('/:id/repo/invitations/:invitationId', githubController.cancelInvitation);
