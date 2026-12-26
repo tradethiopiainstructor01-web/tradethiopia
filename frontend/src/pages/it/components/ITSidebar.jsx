@@ -13,8 +13,10 @@ import {
   VStack,
 } from '@chakra-ui/react';
 import {
+  FiAward,
   FiBarChart2,
   FiCheckCircle,
+  FiInbox,
   FiChevronLeft,
   FiClipboard,
   FiFileText,
@@ -228,13 +230,22 @@ export default function ITSidebar({
           badgeColor={badges.dashboard?.color || 'red'}
         />
         <SidebarItem
-          label="Your work"
+          label="My day"
           icon={FiCheckCircle}
           isActive={activeSection === 'mywork'}
           onClick={() => setActiveSection('mywork')}
           isCollapsed={isCollapsed}
           badgeCount={badges.mywork?.count || 0}
           badgeColor={badges.mywork?.color || 'blue'}
+        />
+        <SidebarItem
+          label="Requests"
+          icon={FiInbox}
+          isActive={activeSection === 'requests'}
+          onClick={() => setActiveSection('requests')}
+          isCollapsed={isCollapsed}
+          badgeCount={badges.requests?.count || 0}
+          badgeColor={badges.requests?.color || 'red'}
         />
         <SidebarItem
           label="Projects"
@@ -252,6 +263,13 @@ export default function ITSidebar({
           icon={FiUsers}
           isActive={activeSection === 'team'}
           onClick={() => setActiveSection('team')}
+          isCollapsed={isCollapsed}
+        />
+        <SidebarItem
+          label="Performance"
+          icon={FiAward}
+          isActive={activeSection === 'performance'}
+          onClick={() => setActiveSection('performance')}
           isCollapsed={isCollapsed}
         />
         <SidebarItem

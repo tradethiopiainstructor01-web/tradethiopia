@@ -53,6 +53,15 @@ const normalizeIssueFields = (data = {}) => {
   delete data.workLogs;
   delete data.links;
   delete data.resolvedAt;
+  delete data.startedAt;
+  delete data.reopenCount;
+  delete data.returnCount;
+  delete data.qualityReview;
+  delete data.kudos;
+  delete data.intakeStatus;
+  delete data.triagedAt;
+  delete data.triagedByName;
+  delete data.declineReason;
   return data;
 };
 
@@ -2293,7 +2302,7 @@ const bulkUpdateTasks = async (req, res) => {
 };
 
 module.exports = {
-  _helpers: { notifyOnTaskAssignment, safeNotify, appendAudit, canAccessTask, filterTaskCommentsForUser, getUserDisplayName, isItManagerRole, normalizeRole },
+  _helpers: { emitNotification, notifyOnTaskAssignment, safeNotify, appendAudit, canAccessTask, filterTaskCommentsForUser, getUserDisplayName, isItManagerRole, normalizeRole },
   createTask,
   bulkUpdateTasks,
   getTasks,

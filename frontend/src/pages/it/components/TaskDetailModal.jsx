@@ -68,6 +68,7 @@ import { useUserStore } from '../../../store/user';
 import { useITWorkspace } from '../ITWorkspaceContext';
 import IssueTypeIcon from './IssueTypeIcon';
 import IssueDevelopment from './IssueDevelopment';
+import WorkRecognition from './WorkRecognition';
 import { CATEGORY_BY_ID, WORK_CATEGORIES } from '../utils/itCategories';
 import {
   KANBAN_COLUMNS,
@@ -740,6 +741,14 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
                   </VStack>
                 </Box>
               )}
+
+              {/* Result: time taken, deadline, quality review, kudos */}
+              <WorkRecognition
+                task={task}
+                myName={myName}
+                request={request}
+                canReview={Boolean(permissions?.canApproveTasks || permissions?.canManageUsers)}
+              />
 
               {/* Development (GitHub) */}
               <IssueDevelopment project={project} issueKey={key} title={task.title} issueType={task.issueType} />
