@@ -6,6 +6,7 @@ import {
   isOverdue,
   isSideTask,
 } from './itProject';
+import { getResolvedTime } from './itIssue';
 
 export const TIMEFRAMES = [
   { key: 'day', label: 'Today' },
@@ -80,7 +81,7 @@ export function evaluateTeamMember(user = {}, tasks = [], reports = [], timefram
 
   const allOwnedTasks = tasks.filter((t) => taskMatchesUser(t, aliases));
   const scopedTasks = allOwnedTasks.filter((t) => (
-    isInTimeframe(t.updatedAt || t.completionDate || t.createdAt, timeframe)
+    isInTimeframe(isCompletedTask(t) ? (getResolvedTime(t) || t.createdAt) : (t.updatedAt || t.createdAt), timeframe)
   ));
 
   const completed = scopedTasks.filter(isCompletedTask);
@@ -89,14 +90,15 @@ export function evaluateTeamMember(user = {}, tasks = [], reports = [], timefram
 
   const completedWithDue = completed.filter((t) => t.endDate);
   const onTimeCompleted = completedWithDue.filter((t) => {
-    const doneAt = new Date(t.updatedAt || t.completionDate || t.createdAt).getTime();
-    const dueAt = new Date(t.endDate).getTime();
-    return !Number.isNaN(doneAt) && !Number.isNaN(dueAt) && doneAt <= dueAt;
+    const doneAt = getResolvedTime(t);
+    const due = new Date(t.endDate);
+    due.setHours(23, 59, 59, 999);
+    return doneAt !== null && !Number.isNaN(due.getTime()) && doneAt <= due.getTime();
   });
 
   const onTimeRate = completedWithDue.length > 0
     ? Math.round((onTimeCompleted.length / completedWithDue.length) * 100)
-    : (overdue.length > 0 ? Math.max(0, 100 - overdue.length * 20) : null);
+    : null;
 
   const completionRate = scopedTasks.length > 0
     ? Math.round((completed.length / scopedTasks.length) * 100)
@@ -129,16 +131,15 @@ export function evaluateTeamMember(user = {}, tasks = [], reports = [], timefram
   // Weighted 0–100 Performance Index:
   // 35% Completion Rate, 30% On-Time SLA (defaults to 75 if no due-dated tasks yet & 0 overdue),
   // 20% Output Points (capped at 100 around 15 pts), 15% Priority Execution
-  const effectiveSla = onTimeRate !== null ? onTimeRate : (scopedTasks.length > 0 ? 75 : 0);
+  // No due-dated work finished yet → on-time is left out of the score, not guessed.
+  const effectiveSla = onTimeRate;
   const outputScore = Math.min(100, Math.round((totalPoints / 15) * 100));
-  const rawScore = scopedTasks.length === 0 && totalPoints === 0
+  const scoreParts = [[completionRate, 0.35], [effectiveSla, 0.30], [outputScore, 0.20], [priorityRate, 0.15]]
+    .filter(([v]) => v !== null && v !== undefined);
+  const weightSum = scoreParts.reduce((s, [, w]) => s + w, 0);
+  const rawScore = (scopedTasks.length === 0 && totalPoints === 0) || !weightSum
     ? 0
-    : Math.round(
-      completionRate * 0.35
-      + effectiveSla * 0.30
-      + outputScore * 0.20
-      + priorityRate * 0.15,
-    );
+    : Math.round(scoreParts.reduce((s, [v, w]) => s + v * w, 0) / weightSum);
   const score = Math.max(0, Math.min(100, rawScore));
   const gradeInfo = getPerformanceGrade(score);
 
@@ -207,7 +208,7 @@ export function buildMemberTrendSeries(tasks = [], timeframe = 'month') {
         if (b) b.assigned += 1;
       }
       if (isCompletedTask(t)) {
-        const done = new Date(t.updatedAt || t.completionDate || t.createdAt);
+        const done = new Date(getResolvedTime(t) || t.createdAt);
         if (!Number.isNaN(done.getTime())) {
           done.setHours(0, 0, 0, 0);
           const b = buckets.find((x) => x.ts === done.getTime());
@@ -237,7 +238,7 @@ export function buildMemberTrendSeries(tasks = [], timeframe = 'month') {
       if (b) b.assigned += 1;
     }
     if (isCompletedTask(t)) {
-      const done = new Date(t.updatedAt || t.completionDate || t.createdAt);
+      const done = new Date(getResolvedTime(t) || t.createdAt);
       if (!Number.isNaN(done.getTime())) {
         const b = buckets.find((x) => x.year === done.getFullYear() && x.month === done.getMonth());
         if (b) b.completed += 1;

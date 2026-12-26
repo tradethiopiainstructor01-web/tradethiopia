@@ -235,6 +235,9 @@ export const describeAuditEntry = (entry = {}) => {
     link_removed: 'removed a link',
     task_moved: 'moved the issue',
     task_reassigned: 'reassigned the issue',
+    request_submitted: 'submitted this request',
+    request_triaged: to.action === 'decline' ? `declined the request${entry.note ? ` — "${entry.note}"` : ''}` : `accepted the request${(to.assignedTo || [])[0] ? ` and assigned it to ${to.assignedTo[0]}` : ''}`,
+    quality_reviewed: to.rating ? `reviewed the work: ${to.rating}/5${to.creative ? ', creative solution' : ''}` : 'cleared the review',
     category_changed: `set the business area to ${String(entry.to || 'not set').replace(/_/g, ' ')}`,
     task_delegated: `delegated the issue to ${(to.assignedTo || [])[0] || 'someone'}${entry.note ? ` — "${entry.note}"` : ''}`,
   };

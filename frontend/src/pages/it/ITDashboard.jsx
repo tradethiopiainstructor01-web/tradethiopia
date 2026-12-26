@@ -30,11 +30,14 @@ import ProjectsSection from './components/ProjectsSection';
 import TeamScorecards from './components/TeamScorecards';
 import KPIView from './components/KPIView';
 import ReportsView from './components/ReportsView';
+import PerformanceView from './components/PerformanceView';
 import EmployeeRequestsPage from '../EmployeeRequestsPage';
 import ITProfilePanel from './components/ITProfilePanel';
 import NewTaskModal from './components/NewTaskModal';
 import ProjectFormModal from './components/ProjectFormModal';
-import MyWorkView from './components/MyWorkView';
+import MyDayView from './components/MyDayView';
+import RequestsInbox from './components/RequestsInbox';
+import { isHiddenFromBoards, isRequest, intakeState } from './utils/itRequests';
 import IssueSearchModal from './components/IssueSearchModal';
 import TaskDetailModal from './components/TaskDetailModal';
 import ProjectIcon from './components/ProjectIcon';
@@ -50,9 +53,11 @@ import { isOverdue, isProjectTask } from './utils/itProject';
 
 const SECTION_TITLES = {
   dashboard: 'Overview',
-  mywork: 'Your work',
+  mywork: 'My day',
+  requests: 'Requests',
   projects: 'Projects',
   team: 'Team',
+  performance: 'Team performance',
   kpis: 'Department KPIs',
   reports: 'Reports',
   profile: 'Profile',
@@ -215,7 +220,11 @@ export default function ITDashboard() {
 
   const safeUsers = Array.isArray(users) ? users : [];
   const safeTasks = Array.isArray(tasks) ? tasks : [];
-  const visibleTasks = filterTasksForPersona(safeTasks, persona, currentUser || {});
+  const personaTasks = filterTasksForPersona(safeTasks, persona, currentUser || {});
+  // New and declined requests live only in the Requests inbox.
+  const visibleTasks = personaTasks.filter((t) => !isHiddenFromBoards(t));
+  const requestTasks = personaTasks.filter(isRequest);
+  const newRequestCount = requestTasks.filter((t) => intakeState(t) === 'new').length;
   const safeProjects = Array.isArray(projects) ? projects : [];
   const activeProjectsCount = safeProjects.filter((p) => p.status === 'active').length;
   const overdueTasksCount = visibleTasks.filter((t) => isProjectTask(t) && isOverdue(t)).length;
@@ -232,6 +241,7 @@ export default function ITDashboard() {
     projects: activeProjectsCount > 0 ? { count: activeProjectsCount, color: 'blue' } : undefined,
     kpis: pendingReviewCount > 0 ? { count: pendingReviewCount, color: 'orange' } : undefined,
     mywork: myOpenCount > 0 ? { count: myOpenCount, color: 'blue' } : undefined,
+    requests: newRequestCount > 0 ? { count: newRequestCount, color: 'red' } : undefined,
   };
 
   const workspaceValue = {
@@ -252,12 +262,14 @@ export default function ITDashboard() {
     removeTask: (id) => setTasks((prev) => prev.filter((t) => String(t._id) !== String(id))),
   };
   const inProject = activeSection === 'projects' && Boolean(projectHeader?.project);
-  const openIssueTask = openIssueId ? visibleTasks.find((t) => String(t._id) === openIssueId) : null;
+  const openIssueTask = openIssueId ? personaTasks.find((t) => String(t._id) === openIssueId) : null;
 
   const renderContent = () => {
     switch (activeSection) {
       case 'mywork':
-        return <MyWorkView />;
+        return <MyDayView permissions={persona} />;
+      case 'requests':
+        return <RequestsInbox requests={requestTasks} permissions={persona} />;
       case 'projects':
         return (
           <ProjectsSection
@@ -271,6 +283,8 @@ export default function ITDashboard() {
             onProjectsChanged={fetchProjects}
           />
         );
+      case 'performance':
+        return <PerformanceView permissions={persona} />;
       case 'team':
         return (
           <TeamScorecards

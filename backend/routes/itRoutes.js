@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const itController = require('../controllers/it.controller');
+const itRequestController = require('../controllers/itRequest.controller');
 const itIssueController = require('../controllers/itIssue.controller');
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
@@ -48,6 +49,13 @@ router.post('/:id/support/report', itController.recordSupportReport);
 router.patch('/:id/ticket-records/:recordId/approval', itController.updateTicketRecordApproval);
 router.delete('/:id/ticket-records/:recordId', itController.deleteTicketRecord);
 
+// Requests inbox + daily stand-up (before the /:id routes)
+router.post('/requests', itRequestController.createRequest);
+router.get('/requests/mine', itRequestController.myRequests);
+router.get('/standups', itRequestController.listStandups);
+router.put('/standups', itRequestController.saveStandup);
+router.post('/:id/triage', itRequestController.triageRequest);
+
 // Bulk actions (must come before the /:id routes below)
 router.post('/bulk', itController.bulkUpdateTasks);
 
@@ -69,6 +77,9 @@ router.post('/:id/links', itIssueController.addLink);
 router.delete('/:id/links/:linkId', itIssueController.removeLink);
 router.post('/:id/watch', itIssueController.toggleWatch);
 router.post('/:id/delegate', itIssueController.delegateTask);
+router.post('/:id/review', itIssueController.reviewTask);
+router.post('/:id/kudos', itIssueController.addKudos);
+router.delete('/:id/kudos/:kudosId', itIssueController.removeKudos);
 router.put('/:id', itController.updateTask);
 router.delete('/:id', itController.deleteTask);
 

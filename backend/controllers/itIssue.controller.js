@@ -198,7 +198,84 @@ const delegateTask = async (req, res) => {
   }
 };
 
+const isLeadRole = (role) => isItManagerRole(role) || ['itteamleader', 'itleader'].includes(normalizeRole(role));
+const isDoneTask = (t) => t.status === 'done' || ['completed', 'approved'].includes(t.workflowStatus);
+
+// POST /api/it/:id/review { rating 1-5, creative, note } — IT Manager / team lead
+// rates finished work. Sending rating null clears the review.
+const reviewTask = async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    if (!isLeadRole(req.user.role)) return res.status(403).json({ success: false, message: 'Only the IT Manager or team lead can review work.' });
+    if (!isDoneTask(task)) return res.status(400).json({ success: false, message: 'Only finished work can be reviewed.' });
+    const rating = req.body?.rating === null ? null : Math.round(Number(req.body?.rating));
+    if (rating === null) {
+      task.qualityReview = undefined;
+    } else {
+      if (!(rating >= 1 && rating <= 5)) return res.status(400).json({ success: false, message: 'Rating must be 1 to 5.' });
+      task.qualityReview = {
+        rating,
+        creative: Boolean(req.body?.creative),
+        note: String(req.body?.note || '').trim().slice(0, 500),
+        byName: getUserDisplayName(req.user),
+        at: new Date(),
+      };
+    }
+    appendAudit(task, req, 'quality_reviewed', { to: { rating, creative: Boolean(req.body?.creative) } });
+    await task.save();
+    respondWithTask(res, task, req);
+  } catch (error) {
+    console.error('reviewTask error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const KUDOS_KINDS = ['fast', 'creative', 'quality', 'helpful', 'teamwork'];
+
+// POST /api/it/:id/kudos { kind, note } — anyone except the people who did the work.
+const addKudos = async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    const me = getUserDisplayName(req.user);
+    if ((task.assignedTo || []).includes(me)) return res.status(400).json({ success: false, message: 'You can\'t give kudos for your own work.' });
+    const kind = KUDOS_KINDS.includes(req.body?.kind) ? req.body.kind : 'quality';
+    if ((task.kudos || []).some((k) => k.fromName === me && k.kind === kind)) {
+      return res.status(409).json({ success: false, message: 'You already gave this kudos.' });
+    }
+    task.kudos.push({ fromName: me, kind, note: String(req.body?.note || '').trim().slice(0, 300), at: new Date() });
+    await task.save();
+    respondWithTask(res, task, req);
+  } catch (error) {
+    console.error('addKudos error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// DELETE /api/it/:id/kudos/:kudosId — the giver or a lead.
+const removeKudos = async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    const k = task.kudos.id(req.params.kudosId);
+    if (!k) return res.status(404).json({ success: false, message: 'Kudos not found' });
+    if (k.fromName !== getUserDisplayName(req.user) && !isLeadRole(req.user.role)) {
+      return res.status(403).json({ success: false, message: 'Not allowed' });
+    }
+    k.deleteOne();
+    await task.save();
+    respondWithTask(res, task, req);
+  } catch (error) {
+    console.error('removeKudos error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
+  reviewTask,
+  addKudos,
+  removeKudos,
   delegateTask,
   addWorkLog,
   deleteWorkLog,

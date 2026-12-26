@@ -55,6 +55,24 @@ const ITTaskSchema = new mongoose.Schema({
     byUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     at: { type: Date, default: Date.now }
   }],
+  startedAt: { type: Date },
+  reopenCount: { type: Number, default: 0 },
+  returnCount: { type: Number, default: 0 },
+  // Manager's review of finished work (quality 1-5, creative solution flag).
+  qualityReview: {
+    rating: { type: Number, min: 1, max: 5 },
+    creative: { type: Boolean, default: false },
+    note: { type: String, default: '' },
+    byName: { type: String, default: '' },
+    at: { type: Date },
+  },
+  // Recognition from teammates or the manager.
+  kudos: [{
+    fromName: { type: String, default: '' },
+    kind: { type: String, enum: ['fast', 'creative', 'quality', 'helpful', 'teamwork'], default: 'quality' },
+    note: { type: String, default: '' },
+    at: { type: Date, default: Date.now },
+  }],
   resolvedAt: { type: Date },
   workflowStatus: {
     type: String,
@@ -80,6 +98,12 @@ const ITTaskSchema = new mongoose.Schema({
   requestedBy: { type: String, default: '' },
   requestedDepartment: { type: String, default: '' },
   requestSource: { type: String, default: '' },
+  // Requests inbox: 'new' waits for triage, then 'accepted' or 'declined'.
+  intakeStatus: { type: String, enum: ['', 'new', 'accepted', 'declined'], default: '' },
+  requestType: { type: String, default: '' },
+  declineReason: { type: String, default: '' },
+  triagedAt: { type: Date },
+  triagedByName: { type: String, default: '' },
   ticketCategory: { type: String, default: '' },
   priority: { type: String, default: 'normal' },
   supportRequestNote: { type: String, default: '' },
@@ -141,10 +165,30 @@ ITTaskSchema.index({ project: 1, sprint: 1 });
 // Keep resolvedAt in step with completion so burndown / created-vs-resolved
 // reports have a real resolution timestamp regardless of which endpoint
 // changed the status.
-ITTaskSchema.pre('save', function setResolvedAt(next) {
-  const isDone = this.status === 'done' || this.workflowStatus === 'completed';
+// Lifecycle timestamps used for performance metrics:
+// startedAt (first time work began), resolvedAt (finished), reopenCount
+// (finished work that had to be reopened), returnCount (sent back from review).
+ITTaskSchema.post('init', function rememberWorkflow() {
+  this.$locals.prevWorkflow = this.workflowStatus;
+});
+
+ITTaskSchema.pre('save', function trackLifecycle(next) {
+  const isDone = this.status === 'done' || ['completed', 'approved'].includes(this.workflowStatus);
+  // The clock starts when work really begins, not when it is merely assigned.
+  const isActive = !isDone && (['in_progress', 'submitted'].includes(this.workflowStatus)
+    || (this.status === 'ongoing' && !['pending', 'assigned'].includes(this.workflowStatus)));
+  if (isActive && !this.startedAt) this.startedAt = new Date();
   if (isDone && !this.resolvedAt) this.resolvedAt = new Date();
-  if (!isDone && this.resolvedAt) this.resolvedAt = undefined;
+  if (!isDone && this.resolvedAt) {
+    this.resolvedAt = undefined;
+    this.reopenCount = (this.reopenCount || 0) + 1;
+  }
+  const prev = this.$locals.prevWorkflow;
+  if (this.isModified('workflowStatus') && prev === 'submitted'
+    && ['rejected', 'in_progress', 'assigned', 'pending'].includes(this.workflowStatus)) {
+    this.returnCount = (this.returnCount || 0) + 1;
+  }
+  this.$locals.prevWorkflow = this.workflowStatus;
   next();
 });
 

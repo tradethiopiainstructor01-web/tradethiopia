@@ -15,7 +15,7 @@ export const getColumnForTask = (task = {}) => {
   return column ? column.key : 'todo';
 };
 
-export const isCompletedTask = (task = {}) => task.status === 'done' || task.workflowStatus === 'completed';
+export const isCompletedTask = (task = {}) => task.status === 'done' || ['completed', 'approved'].includes(task.workflowStatus);
 export const isActiveTask = (task = {}) => task.status === 'ongoing' || ['assigned', 'in_progress', 'submitted'].includes(task.workflowStatus);
 
 export const isSideTask = (task = {}) => task.taskKind === 'quick';

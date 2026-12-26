@@ -152,7 +152,7 @@ export default function TeamMemberDetailDrawer({
 
   const pillars = [
     { label: 'Completion Rate', weight: '35%', value: metrics.completionRate, detail: `${metrics.completed.length}/${metrics.total} tasks`, color: 'green' },
-    { label: 'On-Time SLA', weight: '30%', value: metrics.effectiveSla, detail: metrics.onTimeRate === null ? 'Baseline (no due dates)' : `${metrics.onTimeRate}% on time`, color: 'teal' },
+    { label: 'On-Time SLA', weight: '30%', value: metrics.effectiveSla ?? 0, detail: metrics.onTimeRate === null ? 'No due-dated work finished yet (not scored)' : `${metrics.onTimeRate}% on time`, color: 'teal' },
     { label: 'Output & Points', weight: '20%', value: metrics.outputScore, detail: `${metrics.totalPoints} pts earned`, color: 'blue' },
     { label: 'Priority Execution', weight: '15%', value: metrics.priorityRate, detail: 'High/Urgent delivery', color: 'purple' },
   ];
