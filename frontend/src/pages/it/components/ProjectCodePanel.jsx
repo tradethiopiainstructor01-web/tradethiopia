@@ -45,7 +45,7 @@ import {
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
 import { useITWorkspace } from '../ITWorkspaceContext';
-import { displayNameForUser, isActiveTeamMember } from '../utils/itProject';
+import { displayNameForUser } from '../utils/itProject';
 import { timeAgo } from '../utils/itIssue';
 import AutomationCard from './AutomationCard';
 import DailyCodeActivity from './DailyCodeActivity';
@@ -211,70 +211,6 @@ function RepoPicker({ project, onLinked }) {
   );
 }
 
-function TeamAccounts({ canManage }) {
-  const api = useItApi();
-  const toast = useToast();
-  const ws = useITWorkspace();
-  const { currentUser } = useUserStore();
-  const [identities, setIdentities] = useState([]);
-  const [drafts, setDrafts] = useState({});
-  const [saving, setSaving] = useState('');
-  const muted = useColorModeValue('gray.500', 'gray.400');
-  const myName = displayNameForUser(currentUser || {});
-
-  const load = useCallback(() => {
-    api('get', '/github/identities').then((r) => setIdentities(r.data || [])).catch(() => {});
-  }, [api]);
-  useEffect(load, [load]);
-
-  const members = useMemo(() => (ws.users || []).filter(isActiveTeamMember).map(displayNameForUser).filter(Boolean)
-    .sort((a, b) => a.localeCompare(b)), [ws.users]);
-  const loginOf = (name) => identities.find((i) => i.name === name);
-
-  const save = async (name) => {
-    setSaving(name);
-    try {
-      await api('put', '/github/identities', { name, login: drafts[name] ?? '' });
-      setDrafts((d) => { const n = { ...d }; delete n[name]; return n; });
-      load();
-      toast({ status: 'success', title: 'GitHub account saved', duration: 2000 });
-    } catch (e) {
-      toast({ status: 'error', title: errMsg(e) });
-    } finally {
-      setSaving('');
-    }
-  };
-
-  return (
-    <VStack align="stretch" spacing={1.5}>
-      <Text fontSize="12px" color={muted} mb={1}>
-        Link each member to their GitHub username so commits and pull requests count toward them.
-        {!canManage && ' You can set your own.'}
-      </Text>
-      {members.map((name) => {
-        const identity = loginOf(name);
-        const editable = canManage || name === myName;
-        const draft = drafts[name];
-        return (
-          <HStack key={name} spacing={2}>
-            <Avatar size="xs" name={name} src={identity?.avatarUrl || undefined} />
-            <Text fontSize="13px" flex="1" noOfLines={1}>{name}</Text>
-            {editable ? (
-              <>
-                <Input size="xs" w="150px" placeholder="github-username" value={draft ?? identity?.login ?? ''}
-                  onChange={(e) => setDrafts((d) => ({ ...d, [name]: e.target.value }))}
-                  onKeyDown={(e) => e.key === 'Enter' && draft !== undefined && save(name)} />
-                <Button size="xs" isDisabled={draft === undefined} isLoading={saving === name} onClick={() => save(name)}>Save</Button>
-              </>
-            ) : (
-              <Text fontSize="12px" color={identity ? undefined : muted}>{identity ? `@${identity.login}` : 'not linked'}</Text>
-            )}
-          </HStack>
-        );
-      })}
-    </VStack>
-  );
-}
 
 export default function ProjectCodePanel({ project }) {
   const api = useItApi();
@@ -387,6 +323,16 @@ export default function ProjectCodePanel({ project }) {
     };
   }, [overview]);
 
+  // People with access to the repository (Access tab); null when GitHub can't list them.
+  const accessLogins = overview?.collaborators ? overview.collaborators.map((u) => u.login) : null;
+  const accessSet = accessLogins ? new Set(accessLogins.map((l) => l.toLowerCase())) : null;
+  const visibleNames = new Set((ws.users || []).map((u) => String(displayNameForUser(u) || '').trim().toLowerCase()));
+  // Team activity: only people with access, and never someone hidden from this viewer.
+  const teamActivity = (overview?.members || []).filter((m) => (
+    (!accessSet || accessSet.has(String(m.login || '').toLowerCase()))
+    && (!m.name || visibleNames.has(m.name.trim().toLowerCase()))
+  ));
+
   if (!status) return <Flex justify="center" py={6}><Spinner size="sm" /></Flex>;
 
   if (!status.connected) {
@@ -404,7 +350,6 @@ export default function ProjectCodePanel({ project }) {
         {canManage ? <RepoPicker project={project} onLinked={onLinked} /> : (
           <Text fontSize="sm" color={muted} textAlign="center" py={4}>No repository is linked to this project yet.</Text>
         )}
-        <Box><Text fontWeight="800" fontSize="sm" mb={2}>Team GitHub accounts</Text><TeamAccounts canManage={canManage} /></Box>
       </VStack>
     );
   }
@@ -451,11 +396,10 @@ export default function ProjectCodePanel({ project }) {
             <Tab fontSize="12px">Commits</Tab>
             <Tab fontSize="12px">Pull requests</Tab>
             <Tab fontSize="12px">Access</Tab>
-            <Tab fontSize="12px">Accounts</Tab>
           </TabList>
           <TabPanels>
             <TabPanel px={0}>
-              <DailyCodeActivity overview={overview} users={ws.users} members={project.members} />
+              <DailyCodeActivity overview={overview} users={ws.users} members={project.members} accessLogins={accessLogins} />
             </TabPanel>
             <TabPanel px={0}>
               <VStack align="stretch" spacing={0}>
@@ -463,7 +407,7 @@ export default function ProjectCodePanel({ project }) {
                   <Text flex="1">Member</Text><Text w="56px" textAlign="right">30 days</Text><Text w="56px" textAlign="right">90 days</Text>
                   <Text w="56px" textAlign="right">PRs</Text><Text w="80px" textAlign="right">Last commit</Text>
                 </HStack>
-                {overview.members.map((m) => (
+                {teamActivity.map((m) => (
                   <HStack key={m.login || m.name} px={2} py={1.5} borderRadius="md" _hover={{ bg: rowHover }} fontSize="13px">
                     <HStack flex="1" minW={0}>
                       <Avatar size="xs" name={m.name || m.login} src={m.avatarUrl || undefined} />
@@ -478,7 +422,7 @@ export default function ProjectCodePanel({ project }) {
                     <Text w="80px" textAlign="right" fontSize="11px" color={muted}>{m.lastCommitAt ? timeAgo(m.lastCommitAt) : '—'}</Text>
                   </HStack>
                 ))}
-                {!overview.members.length && <Text fontSize="sm" color={muted} py={3}>No activity in the last 90 days.</Text>}
+                {!teamActivity.length && <Text fontSize="sm" color={muted} py={3}>Nobody with access to this repository yet.</Text>}
               </VStack>
             </TabPanel>
 
@@ -563,9 +507,6 @@ export default function ProjectCodePanel({ project }) {
               )}
             </TabPanel>
 
-            <TabPanel px={0}>
-              <TeamAccounts canManage={canManage} />
-            </TabPanel>
           </TabPanels>
         </Tabs>
       )}

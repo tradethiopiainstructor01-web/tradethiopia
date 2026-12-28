@@ -83,7 +83,7 @@ function WorkedRow({ person, muted, rowHover }) {
 
 // "Who worked today": per-day view of commits on every branch and pull requests,
 // plus the team members with no commits that day.
-export default function DailyCodeActivity({ overview, users = [], members = [] }) {
+export default function DailyCodeActivity({ overview, users = [], members = [], accessLogins = null }) {
   const [dayIndex, setDayIndex] = useState(0);
   const muted = useColorModeValue('gray.500', 'gray.400');
   const rowHover = useColorModeValue('gray.50', 'whiteAlpha.50');
@@ -100,17 +100,23 @@ export default function DailyCodeActivity({ overview, users = [], members = [] }
     const to = from + DAY_MS;
     const inDay = (d) => { const t = d ? new Date(d).getTime() : NaN; return t >= from && t < to; };
 
-    // Team roster (already without people this viewer must not see) and their GitHub logins.
-    // The project's team when it has one; otherwise every active IT member.
+    // Roster: team members who have access to this repository (as in the Access tab).
+    // If GitHub can't list collaborators, fall back to the project team, then to everyone.
+    const norm = (v) => String(v || '').trim().toLowerCase();
+    const linked = (overview.members || []).filter((m) => m.name);
+    const loginToName = new Map(linked.map((m) => [m.login.toLowerCase(), m.name.trim()]));
+    const loginOfName = new Map(linked.map((m) => [norm(m.name), m.login.toLowerCase()]));
+    const access = accessLogins ? new Set(accessLogins.map((l) => l.toLowerCase())) : null;
     const memberIds = new Set((members || []).map((m) => String(m.user)).filter(Boolean));
     const roster = users
       .filter(isActiveTeamMember)
-      .filter((u) => !memberIds.size || memberIds.has(String(u._id)))
-      .map(displayNameForUser)
+      .filter((u) => {
+        if (access) return access.has(loginOfName.get(norm(displayNameForUser(u))) || '');
+        return !memberIds.size || memberIds.has(String(u._id));
+      })
+      .map((u) => displayNameForUser(u).trim())
       .filter(Boolean);
     const rosterSet = new Set(roster.map((n) => n.toLowerCase()));
-    const linked = (overview.members || []).filter((m) => m.name);
-    const loginToName = new Map(linked.map((m) => [m.login.toLowerCase(), m.name]));
     // A linked account whose person is not on the roster (not on this project's team,
     // or not visible to this viewer) is left out: only the team's work counts here.
     const hidden = (login) => {
@@ -138,7 +144,7 @@ export default function DailyCodeActivity({ overview, users = [], members = [] }
 
     const worked = [...people.values()].sort((a, b) => b.commits.length - a.commits.length || b.merged.length - a.merged.length);
     const workedNames = new Set(worked.map((w) => (w.name || '').toLowerCase()).filter(Boolean));
-    const lastBy = new Map((overview.members || []).map((m) => [(m.name || '').toLowerCase(), m]));
+    const lastBy = new Map((overview.members || []).map((m) => [norm(m.name), m]));
 
     const quiet = roster
       .filter((n) => !workedNames.has(n.toLowerCase()))
@@ -157,7 +163,7 @@ export default function DailyCodeActivity({ overview, users = [], members = [] }
       rosterSize: roster.length,
       onTeamWorked,
     };
-  }, [overview, users, members, days, dayIndex]);
+  }, [overview, users, members, accessLogins, days, dayIndex]);
 
   const unlinkedCount = view.quiet.filter((q) => !q.linked).length;
 
@@ -205,11 +211,11 @@ export default function DailyCodeActivity({ overview, users = [], members = [] }
               </Text>
             </HStack>
           ))}
-          {!view.quiet.length && <Text fontSize="sm" color={muted} px={2}>Everyone on the team committed.</Text>}
+          {!view.quiet.length && <Text fontSize="sm" color={muted} px={2}>{view.rosterSize ? 'Everyone with access committed.' : 'Nobody from the team has access to this repository yet. Add people with Manage team or in the Access tab.'}</Text>}
         </VStack>
         {unlinkedCount > 0 && (
           <Text fontSize="11px" color={muted} mt={1}>
-            {unlinkedCount} member{unlinkedCount === 1 ? ' has' : 's have'} no GitHub account linked, so their commits can&apos;t be counted. Link them in the Accounts tab.
+            {unlinkedCount} member{unlinkedCount === 1 ? ' has' : 's have'} no GitHub username on their profile, so their commits can&apos;t be counted.
           </Text>
         )}
       </Box>
