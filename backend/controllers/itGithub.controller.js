@@ -21,11 +21,17 @@ const cached = async (key, ttlMs, loader, refresh = false) => {
 };
 const dropCache = (prefix) => { [...cache.keys()].forEach((k) => { if (k.startsWith(prefix)) cache.delete(k); }); };
 
-const sendError = (res, error, fallback = 'GitHub request failed') => {
+const TOKEN_SCOPE_RE = /not accessible by (personal access|integration)|must have admin rights|resource not accessible/i;
+
+const sendError = (res, error, fallback = 'GitHub request failed', scopeHint = '') => {
   const status = error.status && error.status < 500 ? (error.status === 401 ? 400 : error.status) : 500;
-  const message = error.status === 401
-    ? 'GitHub rejected the token. Ask the IT Manager to reconnect GitHub.'
-    : (error.message || fallback);
+  let message = error.message || fallback;
+  if (error.status === 401) message = 'GitHub rejected the token. Ask the IT Manager to reconnect GitHub.';
+  else if (error.status === 403 && TOKEN_SCOPE_RE.test(message)) {
+    message = `The GitHub token is missing a permission${scopeHint ? ` (${scopeHint})` : ''}. `
+      + 'On GitHub open Settings → Developer settings → Fine-grained tokens, edit the token, give it access to this repository '
+      + 'and set the permission to "Read and write", then save. The token itself stays the same.';
+  }
   res.status(status).json({ success: false, message });
 };
 
@@ -297,6 +303,38 @@ const loadLinkedProject = async (req, res) => {
   return project;
 };
 
+// Commits of the last 8 days on every branch (not just the default one), newest first,
+// so "who worked today" also counts work that is not merged yet.
+const recentOnAllBranches = async (token, full, branches = [], defaultCommits = []) => {
+  const since = new Date(Date.now() - 8 * DAY).toISOString();
+  const bySha = new Map();
+  const add = (c, branch) => {
+    const date = c.commit?.author?.date || c.commit?.committer?.date;
+    if (!date || new Date(date).getTime() < Date.parse(since)) return;
+    const prev = bySha.get(c.sha);
+    if (prev) { if (branch && !prev.branches.includes(branch)) prev.branches.push(branch); return; }
+    bySha.set(c.sha, {
+      sha: c.sha,
+      url: c.html_url,
+      message: c.commit?.message || '',
+      date,
+      login: c.author?.login || '',
+      authorName: c.commit?.author?.name || '',
+      avatarUrl: c.author?.avatar_url || '',
+      keys: keysIn(c.commit?.message),
+      branches: branch ? [branch] : [],
+    });
+  };
+  const lists = await Promise.all(branches.slice(0, 25).map((b) => (
+    gh(token, 'GET', `/repos/${full}/commits?sha=${encodeURIComponent(b.name)}&since=${since}&per_page=100`)
+      .then((list) => ({ branch: b.name, list: Array.isArray(list) ? list : [] }))
+      .catch(() => ({ branch: b.name, list: [] }))
+  )));
+  lists.forEach(({ branch, list }) => list.forEach((c) => add(c, branch)));
+  defaultCommits.forEach((c) => add(c, ''));
+  return [...bySha.values()].sort((a, b) => new Date(b.date) - new Date(a.date));
+};
+
 const keysIn = (text = '') => [...new Set(String(text).toUpperCase().match(ISSUE_KEY_RE) || [])];
 
 // GET overview: repo info, commits (90 days) mapped to team members and issue keys,
@@ -357,6 +395,7 @@ const getOverview = async (req, res) => {
           keys: keysIn(`${p.title} ${p.head?.ref || ''}`),
         })),
         branches: branches.map((b) => ({ name: b.name, protected: b.protected, keys: keysIn(b.name) })),
+        recentCommits: await recentOnAllBranches(conn.token, full, branches, commits),
         collaborators: collaborators === null ? null : collaborators.map((u) => ({
           login: u.login,
           avatarUrl: u.avatar_url,
@@ -408,13 +447,14 @@ const getOverview = async (req, res) => {
       data: {
         ...data,
         commits: data.commits.map((c) => ({ ...c, member: nameByLogin.get((c.login || '').toLowerCase()) || '' })),
+        recentCommits: (data.recentCommits || []).map((c) => ({ ...c, member: nameByLogin.get((c.login || '').toLowerCase()) || '' })),
         pulls: data.pulls.map((p) => ({ ...p, member: nameByLogin.get((p.login || '').toLowerCase()) || '' })),
         members: [...members.values()].sort((a, b) => b.commits30 - a.commits30 || b.commits90 - a.commits90),
         org: conn.org,
       },
     });
   } catch (error) {
-    sendError(res, error, 'Could not load repository activity');
+    sendError(res, error, 'Could not load repository activity', 'Contents and Pull requests');
   }
 };
 
@@ -486,7 +526,7 @@ const getDependencies = async (req, res) => {
 
     res.json({ success: true, data });
   } catch (error) {
-    sendError(res, error, 'Could not read dependencies');
+    sendError(res, error, 'Could not read dependencies', 'Contents');
   }
 };
 
@@ -506,7 +546,7 @@ const addCollaborator = async (req, res) => {
     dropCache(`overview:${project._id}`);
     res.json({ success: true, data: { invited: Boolean(result), login, permission } });
   } catch (error) {
-    sendError(res, error, 'Could not add collaborator');
+    sendError(res, error, 'Could not add collaborator', 'Administration');
   }
 };
 
@@ -521,7 +561,7 @@ const removeCollaborator = async (req, res) => {
     dropCache(`overview:${project._id}`);
     res.json({ success: true });
   } catch (error) {
-    sendError(res, error, 'Could not remove collaborator');
+    sendError(res, error, 'Could not remove collaborator', 'Administration');
   }
 };
 
@@ -536,7 +576,7 @@ const cancelInvitation = async (req, res) => {
     dropCache(`overview:${project._id}`);
     res.json({ success: true });
   } catch (error) {
-    sendError(res, error, 'Could not cancel invitation');
+    sendError(res, error, 'Could not cancel invitation', 'Administration');
   }
 };
 
@@ -603,7 +643,7 @@ const setAutomation = async (req, res) => {
     await project.save();
     res.json({ success: true, data: { enabled: auto.enabled } });
   } catch (error) {
-    sendError(res, error, 'Could not change automation');
+    sendError(res, error, 'Could not change automation', 'Webhooks');
   }
 };
 
@@ -641,7 +681,7 @@ const syncNow = async (req, res) => {
     const result = await syncProject(project, conn.token);
     res.json({ success: true, data: result });
   } catch (error) {
-    sendError(res, error, 'Sync failed');
+    sendError(res, error, 'Sync failed', 'Contents and Pull requests');
   }
 };
 

@@ -48,6 +48,7 @@ import { useITWorkspace } from '../ITWorkspaceContext';
 import { displayNameForUser, isActiveTeamMember } from '../utils/itProject';
 import { timeAgo } from '../utils/itIssue';
 import AutomationCard from './AutomationCard';
+import DailyCodeActivity from './DailyCodeActivity';
 
 const API = () => import.meta.env.VITE_API_URL;
 const BRAND = '#2d6a4f';
@@ -445,6 +446,7 @@ export default function ProjectCodePanel({ project }) {
       {overview && (
         <Tabs size="sm" variant="soft-rounded" colorScheme="green" isLazy>
           <TabList flexWrap="wrap" gap={1}>
+            <Tab fontSize="12px">Who worked today</Tab>
             <Tab fontSize="12px">Team activity</Tab>
             <Tab fontSize="12px">Commits</Tab>
             <Tab fontSize="12px">Pull requests</Tab>
@@ -452,6 +454,9 @@ export default function ProjectCodePanel({ project }) {
             <Tab fontSize="12px">Accounts</Tab>
           </TabList>
           <TabPanels>
+            <TabPanel px={0}>
+              <DailyCodeActivity overview={overview} users={ws.users} />
+            </TabPanel>
             <TabPanel px={0}>
               <VStack align="stretch" spacing={0}>
                 <HStack fontSize="11px" color={muted} fontWeight="700" px={2} pb={1}>
