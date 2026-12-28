@@ -44,6 +44,7 @@ import TeamManagePanel from './TeamManagePanel';
 import SpecialtyBadge from './SpecialtyBadge';
 import { itRoleLabel } from '../utils/itSpecialties';
 import TeamMemberDetailDrawer from './TeamMemberDetailDrawer';
+import { GithubStrip } from './GithubActivity';
 
 function ScoreCard({ person, onInspect }) {
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -115,6 +116,7 @@ function ScoreCard({ person, onInspect }) {
           <Text fontSize="10px" color={mutedColor}>On time</Text>
         </VStack>
       </SimpleGrid>
+      <GithubStrip user={person.user} />
     </Box>
   );
 }

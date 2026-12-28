@@ -25,6 +25,7 @@ import {
   useToast,
 } from '@chakra-ui/react';
 import axios from 'axios';
+import GithubActivity from './GithubActivity';
 import { useUserStore } from '../../../store/user';
 import { isActiveTeamMember, isItTeamMember } from '../utils/itProject';
 import { IT_ROLES, IT_SPECIALTIES, getSpecialty, itRoleLabel } from '../utils/itSpecialties';
@@ -68,7 +69,8 @@ function MemberRow({ user, canEditRoles, busy, onRole, onStatus, onSpecialty }) 
           {user.status === 'active' ? 'Active' : 'Inactive'}
         </Badge>
       </Flex>
-      <SimpleGrid columns={{ base: 1, md: 2 }} spacing={2} mt={2}>
+      <SimpleGrid columns={{ base: 1, md: 3 }} spacing={2} mt={2}>
+        <GithubActivity user={user} canEdit compact />
         <Select
           size="xs"
           borderRadius="6px"

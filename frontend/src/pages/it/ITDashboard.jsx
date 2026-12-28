@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Avatar,
@@ -235,16 +235,26 @@ export default function ITDashboard() {
     navigate('/login');
   };
 
-  const allUsers = Array.isArray(users) ? users : [];
+  // Derived lists are memoized: new arrays on every render made project pages
+  // re-render in a loop, which starved router updates (URL changed, page did not).
+  const allUsers = useMemo(() => (Array.isArray(users) ? users : []), [users]);
   // The Team Leader's team view never includes the IT Manager.
-  const safeUsers = isLeader ? allUsers.filter((u) => itRoleLabel(u.role) !== 'IT Manager') : allUsers;
-  const safeTasks = Array.isArray(tasks) ? tasks : [];
-  const personaTasks = filterTasksForPersona(safeTasks, persona, currentUser || {});
+  const safeUsers = useMemo(
+    () => (isLeader ? allUsers.filter((u) => itRoleLabel(u.role) !== 'IT Manager') : allUsers),
+    [allUsers, isLeader],
+  );
+  const personaKey = persona.key;
+  const currentUserId = currentUser?._id || currentUser?.id || '';
+  const currentUserName = currentUser?.fullName || currentUser?.username || '';
+  const personaTasks = useMemo(
+    () => filterTasksForPersona(Array.isArray(tasks) ? tasks : [], persona, currentUser || {}),
+    [tasks, personaKey, currentUserId, currentUserName], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   // New and declined requests live only in the Requests inbox.
-  const visibleTasks = personaTasks.filter((t) => !isHiddenFromBoards(t));
-  const requestTasks = personaTasks.filter(isRequest);
+  const visibleTasks = useMemo(() => personaTasks.filter((t) => !isHiddenFromBoards(t)), [personaTasks]);
+  const requestTasks = useMemo(() => personaTasks.filter(isRequest), [personaTasks]);
   const newRequestCount = requestTasks.filter((t) => intakeState(t) === 'new').length;
-  const safeProjects = Array.isArray(projects) ? projects : [];
+  const safeProjects = useMemo(() => (Array.isArray(projects) ? projects : []), [projects]);
   const activeProjectsCount = safeProjects.filter((p) => p.status === 'active').length;
   const overdueTasksCount = visibleTasks.filter((t) => isProjectTask(t) && isOverdue(t)).length;
   const pendingReviewCount = visibleTasks.filter(
