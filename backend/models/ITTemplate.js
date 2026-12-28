@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-// A reusable IT checklist (offboarding, onboarding, release…). Using it creates one task
+// A reusable IT checklist (offboarding, release…; onboarding is HR's). Using it creates one task
 // whose subtasks are the steps.
 const itTemplateSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 120 },

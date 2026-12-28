@@ -1,4 +1,4 @@
-// IT checklist templates: starter set, "use template" → task with subtasks,
+// IT checklist templates (employee onboarding is HR's job, not IT's): starter set, "use template" → task with subtasks,
 // and automatic offboarding when HR records a resignation.
 const ITTemplate = require('../models/ITTemplate');
 const ITTask = require('../models/ITTask');
@@ -28,25 +28,6 @@ const BUILT_INS = [
       'Update the device inventory',
       'Remove them from Telegram / WhatsApp work groups',
       'Confirm with HR that IT offboarding is complete',
-    ],
-  },
-  {
-    builtInKey: 'onboarding',
-    kind: 'onboarding',
-    emoji: '🎉',
-    name: 'New employee onboarding',
-    description: 'Everything a new colleague needs from IT on day one.',
-    priority: 'normal',
-    dueInDays: 3,
-    steps: [
-      'Create the company email account',
-      'Create the ERP account with the right role and department',
-      'Prepare the laptop: updates, antivirus, Office/browser, printer',
-      'Connect to Wi-Fi / VPN and shared drives',
-      'Add to the right Telegram / WhatsApp work groups',
-      'Give GitHub / server access (developers only)',
-      'Share the IT rules and password/security guide',
-      'First-day check-in: everything works?',
     ],
   },
   {
@@ -135,7 +116,7 @@ const nameOf = (u = {}) => u.fullName || u.username || u.email || '';
 
 /**
  * Use a template: one task with the steps as subtasks.
- * `employee` (a User) is who the checklist is about, for offboarding/onboarding.
+ * `employee` (a User) is who the checklist is about, for offboarding.
  */
 const runTemplate = async ({ template, subject = '', assignee = '', dueDate, projectId = null, employee = null, actorName = '', actorId = null, auto = false }) => {
   const about = employee ? nameOf(employee) : String(subject || '').trim();

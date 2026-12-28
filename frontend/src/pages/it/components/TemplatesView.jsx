@@ -44,7 +44,6 @@ const BRAND = '#2d6a4f';
 const DAY = 86400000;
 const KIND_META = {
   offboarding: { label: 'Offboarding', color: 'red' },
-  onboarding: { label: 'Onboarding', color: 'green' },
   general: { label: 'Checklist', color: 'blue' },
 };
 const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
@@ -56,7 +55,7 @@ function UseTemplateModal({ template, onClose, onDone }) {
   const toast = useToast();
   const canAssign = useCanAssign();
   const muted = useColorModeValue('gray.500', 'gray.400');
-  const peopleKind = template.kind === 'offboarding' || template.kind === 'onboarding';
+  const peopleKind = template.kind === 'offboarding';
   const [subject, setSubject] = useState('');
   const [employeeId, setEmployeeId] = useState('');
   const [query, setQuery] = useState('');
@@ -66,15 +65,14 @@ function UseTemplateModal({ template, onClose, onDone }) {
   const [saving, setSaving] = useState(false);
 
   const members = useMemo(() => (ws.users || []).filter(canAssign).map(displayNameForUser).filter(Boolean).sort(), [ws.users, canAssign]);
-  // Offboarding: people who are leaving or left recently first; onboarding: active people.
+  // People who are leaving or left recently come first.
   const employees = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (ws.users || [])
-      .filter((u) => (template.kind === 'offboarding' ? true : u.status === 'active' && !u.resignedAt))
       .filter((u) => !q || [u.fullName, u.username, u.email].some((v) => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => (b.resignedAt ? 1 : 0) - (a.resignedAt ? 1 : 0) || displayNameForUser(a).localeCompare(displayNameForUser(b)))
       .slice(0, 200);
-  }, [ws.users, query, template.kind]);
+  }, [ws.users, query]);
 
   const start = async () => {
     setSaving(true);
@@ -204,7 +202,6 @@ function TemplateForm({ initial, onClose, onSaved }) {
                 <FormLabel fontSize="12px">Type</FormLabel>
                 <Select size="sm" value={f.kind} onChange={set('kind')} isDisabled={initial?.builtInKey === 'offboarding'}>
                   <option value="general">Checklist</option>
-                  <option value="onboarding">Onboarding</option>
                   <option value="offboarding">Offboarding</option>
                 </Select>
               </FormControl>
@@ -286,7 +283,7 @@ function ChecklistRow({ c, onOpen }) {
   );
 }
 
-// Reusable checklists (offboarding, onboarding, releases…) and the ones in progress.
+// Reusable checklists (offboarding, releases…) and the ones in progress. Onboarding is HR's.
 export default function TemplatesView() {
   const api = useItApi();
   const ws = useITWorkspace();
@@ -309,7 +306,7 @@ export default function TemplatesView() {
   useEffect(load, [load]);
 
   const visibleTemplates = (data?.templates || []).filter((t) => t.active || canManage);
-  const peopleKind = (t) => t.kind === 'offboarding' || t.kind === 'onboarding';
+  const peopleKind = (t) => t.kind === 'offboarding';
   const checklists = (data?.checklists || []).filter((c) => showFinished || !c.finished);
   const openCount = (data?.checklists || []).filter((c) => !c.finished).length;
 
