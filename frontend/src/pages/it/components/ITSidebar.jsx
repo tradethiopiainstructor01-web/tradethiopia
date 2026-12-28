@@ -15,6 +15,7 @@ import {
 import {
   FiAward,
   FiRepeat,
+  FiCheckSquare,
   FiBarChart2,
   FiCheckCircle,
   FiInbox,
@@ -111,6 +112,7 @@ export default function ITSidebar({
   currentUser,
   personaLabel,
   isOfficer = false,
+  isLeader = false,
   canCreateProject = true,
 }) {
   const userPhoto = currentUser?.photoUrl || currentUser?.photo || currentUser?.photoURL;
@@ -273,6 +275,13 @@ export default function ITSidebar({
               isCollapsed={isCollapsed}
             />
             <SidebarItem
+              label="Templates & checklists"
+              icon={FiCheckSquare}
+              isActive={activeSection === 'templates'}
+              onClick={() => setActiveSection('templates')}
+              isCollapsed={isCollapsed}
+            />
+            <SidebarItem
               label="My performance"
               icon={FiAward}
               isActive={activeSection === 'performance'}
@@ -305,6 +314,15 @@ export default function ITSidebar({
           isCollapsed={isCollapsed}
         />
         <SidebarItem
+          label="Templates & checklists"
+          icon={FiCheckSquare}
+          isActive={activeSection === 'templates'}
+          onClick={() => setActiveSection('templates')}
+          isCollapsed={isCollapsed}
+        />
+        {!isLeader && (
+          <>
+        <SidebarItem
           label="Department KPIs"
           icon={FiBarChart2}
           isActive={activeSection === 'kpis'}
@@ -321,6 +339,8 @@ export default function ITSidebar({
           isCollapsed={isCollapsed}
         />
 
+          </>
+        )}
           </>
         )}
 

@@ -54,6 +54,14 @@ const markResigned = async (req, res) => {
       $set: { status: 'inactive', resignedAt: date, resignationNote: note, resignationRecordedBy: req.user._id },
       $push: { resignationHistory: historyEntry('resigned', req.user, date, note) },
     }, { new: true }).select(SUMMARY);
+    // Start the IT offboarding checklist separately; it can never fail HR's action (the daily job retries).
+    setImmediate(() => {
+      try {
+        require('../services/itTemplates').startOffboarding(updated).catch((e) => console.error('offboarding start failed', e.message));
+      } catch (e) {
+        console.error('offboarding start failed', e.message);
+      }
+    });
     return res.json({ success: true, data: updated });
   } catch (error) {
     console.error('Failed to record the resignation:', error);

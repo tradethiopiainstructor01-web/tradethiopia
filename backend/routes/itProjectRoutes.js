@@ -6,6 +6,7 @@ const docsController = require('../controllers/itProjectDocs.controller');
 const githubController = require('../controllers/itGithub.controller');
 const vaultController = require('../controllers/itVault.controller');
 const dutyController = require('../controllers/itDuty.controller');
+const templateController = require('../controllers/itTemplate.controller');
 
 const ALLOWED_DOC_TYPES = new Set([
   'application/pdf',
@@ -69,6 +70,11 @@ router.post('/github/webhook', githubController.receiveWebhook);
 
 // Daily job (Vercel Cron) and recurring duties
 router.get('/cron/daily', githubController.dailyCron);
+router.get('/templates', templateController.listTemplates);
+router.post('/templates', templateController.createTemplate);
+router.put('/templates/:templateId', templateController.updateTemplate);
+router.delete('/templates/:templateId', templateController.deleteTemplate);
+router.post('/templates/:templateId/run', templateController.runTemplate);
 router.get('/duties', dutyController.listDuties);
 router.post('/duties', dutyController.createDuty);
 router.put('/duties/:dutyId', dutyController.updateDuty);

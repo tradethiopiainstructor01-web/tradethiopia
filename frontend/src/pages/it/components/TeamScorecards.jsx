@@ -38,7 +38,7 @@ import {
   FiUserPlus,
   FiUsers,
 } from 'react-icons/fi';
-import { hasProjectParticipation, initialsFor, isActiveTeamMember, isItTeamMember } from '../utils/itProject';
+import { initialsFor, isActiveTeamMember } from '../utils/itProject';
 import { TIMEFRAMES, displayName, evaluateTeamMember } from '../utils/itTeamMetrics';
 import TeamManagePanel from './TeamManagePanel';
 import SpecialtyBadge from './SpecialtyBadge';
@@ -143,10 +143,9 @@ export default function TeamScorecards({
 
   const teamUsers = useMemo(() => {
     const map = new Map();
-    // Active people only; an inactive person stays visible only if they took
-    // part in a project, so their delivered work can still be traced.
+    // Active people only: inactive or resigned staff are HR records, not team members.
     (users || [])
-      .filter((u) => isItTeamMember(u) && (isActiveTeamMember(u) || hasProjectParticipation(u, tasks)))
+      .filter(isActiveTeamMember)
       .forEach((u) => {
         const name = displayName(u);
         if (name && !map.has(name)) map.set(name, u);

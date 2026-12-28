@@ -3,7 +3,7 @@ const ITTask = require('../models/ITTask');
 const ITReport = require('../models/ITReport');
 const Notification = require('../models/Notification');
 const User = require('../models/user.model');
-const { isItLeaderRole, managerAssigneeError } = require('../services/itRoles');
+const { isItLeaderRole, managerAssigneeError, getManagerAliases, isHiddenFromLeader } = require('../services/itRoles');
 const { emitToUsers } = require('../services/chatSocketService');
 const { nextIssueKey } = require('../services/itIssueKeys');
 
@@ -858,7 +858,12 @@ const getTasks = async (req, res) => {
     if (req.query.projectType) filter.projectType = req.query.projectType;
     // First IT dashboard load of the day runs the daily job (duties + reminders) in the background.
     void safeNotify(require('../services/itSchedule').runDailyJobs);
-    const tasks = await ITTask.find(buildTaskAccessFilter(req, filter)).sort({ createdAt: -1 }).lean();
+    let tasks = await ITTask.find(buildTaskAccessFilter(req, filter)).sort({ createdAt: -1 }).lean();
+    if (req.user && isItLeaderRole(req.user.role)) {
+      const managerAliases = await getManagerAliases();
+      const mine = getUserAliases(req.user);
+      tasks = tasks.filter((t) => !isHiddenFromLeader(t, managerAliases, mine));
+    }
 
     const sanitized = tasks.map((taskObj) => {
       taskObj.comments = filterTaskCommentsForUser(taskObj, req.user);
@@ -876,7 +881,8 @@ const getTaskById = async (req, res) => {
   try {
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
-    if (!canAccessTask(task, req)) {
+    if (!canAccessTask(task, req)
+      || (isItLeaderRole(req.user?.role) && isHiddenFromLeader(task, await getManagerAliases(), getUserAliases(req.user)))) {
       return res.status(403).json({ success: false, message: 'You do not have access to this IT task.' });
     }
     const taskObj = task.toObject ? task.toObject() : task;
