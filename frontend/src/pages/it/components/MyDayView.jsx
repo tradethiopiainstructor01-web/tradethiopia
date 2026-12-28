@@ -154,8 +154,10 @@ function TeamStandup({ token, members, tasksById, onOpen }) {
       .then((r) => setData(r.data?.data)).catch(() => setData({ standups: [] }));
   }, [day, token]);
 
-  const byName = new Map((data?.standups || []).map((s) => [s.userName, s]));
-  const blockers = (data?.standups || []).filter((s) => s.blockers?.trim());
+  // Only people on this viewer's team (a Team Leader does not see the IT Manager's stand-up).
+  const standups = (data?.standups || []).filter((s) => members.includes(s.userName));
+  const byName = new Map(standups.map((s) => [s.userName, s]));
+  const blockers = standups.filter((s) => s.blockers?.trim());
   const missing = members.filter((m) => !byName.has(m));
 
   return (

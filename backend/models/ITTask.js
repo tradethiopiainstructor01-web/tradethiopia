@@ -103,6 +103,11 @@ const ITTaskSchema = new mongoose.Schema({
   recurringDuty: { type: mongoose.Schema.Types.ObjectId, ref: 'ITRecurringDuty', default: null },
   recurrenceDate: { type: String, default: '' },
   lastReminderAt: { type: Date },
+  // Checklist templates: which template created this task and who it is about.
+  template: { type: mongoose.Schema.Types.ObjectId, ref: 'ITTemplate', default: null },
+  templateKind: { type: String, default: '' },
+  checklistFor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  offboardingFor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   intakeStatus: { type: String, enum: ['', 'new', 'accepted', 'declined'], default: '' },
   requestType: { type: String, default: '' },
   declineReason: { type: String, default: '' },
@@ -200,6 +205,12 @@ ITTaskSchema.pre('save', function trackLifecycle(next) {
 ITTaskSchema.index(
   { recurringDuty: 1, recurrenceDate: 1 },
   { unique: true, partialFilterExpression: { recurringDuty: { $type: 'objectId' } } },
+);
+
+// One offboarding checklist per person who leaves.
+ITTaskSchema.index(
+  { offboardingFor: 1 },
+  { unique: true, partialFilterExpression: { offboardingFor: { $type: 'objectId' } } },
 );
 
 module.exports = mongoose.model('ITTask', ITTaskSchema);

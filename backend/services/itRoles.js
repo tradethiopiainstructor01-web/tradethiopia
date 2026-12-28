@@ -25,4 +25,23 @@ const managerAssigneeError = async (req, names = []) => {
   return `Only the IT Manager can assign work to ${who}.`;
 };
 
-module.exports = { normalizeRole, isItManagerRole, isItLeaderRole, isItLeadRole, managerAssigneeError };
+// Names, usernames and emails of IT Manager accounts (lower case), cached for a minute.
+let managerAliasCache = { at: 0, aliases: [] };
+const getManagerAliases = async () => {
+  if (Date.now() - managerAliasCache.at < 60000) return managerAliasCache.aliases;
+  const managers = await User.find({ role: { $regex: /^(it ?manager|it ?admin)$/i } }).select('fullName username email').lean();
+  const aliases = managers.flatMap((m) => [m.fullName, m.username, m.email]).filter(Boolean).map((v) => String(v).trim().toLowerCase());
+  managerAliasCache = { at: Date.now(), aliases };
+  return aliases;
+};
+
+// The Team Leader does not see the IT Manager's own work, only what involves the leader.
+const isHiddenFromLeader = (task, managerAliases, myAliases) => {
+  const people = [task.taskLeader, ...(task.assignedTo || [])].filter(Boolean).map((v) => String(v).trim().toLowerCase());
+  if (!people.some((p) => managerAliases.includes(p))) return false;
+  return !people.some((p) => myAliases.includes(p));
+};
+
+module.exports = {
+  normalizeRole, isItManagerRole, isItLeaderRole, isItLeadRole, managerAssigneeError, getManagerAliases, isHiddenFromLeader,
+};

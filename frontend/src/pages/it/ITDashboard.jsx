@@ -32,6 +32,7 @@ import KPIView from './components/KPIView';
 import ReportsView from './components/ReportsView';
 import PerformanceView from './components/PerformanceView';
 import RecurringDutiesView from './components/RecurringDutiesView';
+import TemplatesView from './components/TemplatesView';
 import EmployeeRequestsPage from '../EmployeeRequestsPage';
 import ITProfilePanel from './components/ITProfilePanel';
 import NewTaskModal from './components/NewTaskModal';
@@ -50,6 +51,7 @@ import NotificationBall from '../../components/notifications/NotificationBall';
 import { useUserStore } from '../../store/user';
 import { isReportLeader } from '../../utils/departmentReports';
 import { getItPersona, filterTasksForPersona, IT_ROLE_KEYS } from './utils/itRbac';
+import { itRoleLabel } from './utils/itSpecialties';
 import OfficerHome from './components/OfficerHome';
 import { isOverdue, isProjectTask } from './utils/itProject';
 
@@ -61,6 +63,7 @@ const SECTION_TITLES = {
   team: 'Team',
   performance: 'Team performance',
   duties: 'Recurring duties',
+  templates: 'Templates & checklists',
   kpis: 'Department KPIs',
   reports: 'Reports',
   profile: 'Profile',
@@ -68,7 +71,9 @@ const SECTION_TITLES = {
 };
 
 // IT Officers get their own dashboard and only these sections.
-const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'performance', 'profile', 'employee-requests'];
+const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'templates', 'performance', 'profile', 'employee-requests'];
+// The Team Leader's workspace leaves out manager-only pages.
+const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports'];
 const OFFICER_TITLES = { dashboard: 'My dashboard', requests: 'My requests', performance: 'My performance' };
 
 export default function ITDashboard() {
@@ -81,7 +86,10 @@ export default function ITDashboard() {
   const token = currentUser?.token;
   const persona = getItPersona(currentUser || {});
   const isOfficer = persona.key === IT_ROLE_KEYS.STAFF;
-  const activeSection = isOfficer && !OFFICER_SECTIONS.includes(requestedSection) ? 'dashboard' : requestedSection;
+  const isLeader = persona.key === IT_ROLE_KEYS.TEAM_LEADER;
+  const activeSection = (isOfficer && !OFFICER_SECTIONS.includes(requestedSection))
+    || (isLeader && LEADER_HIDDEN_SECTIONS.includes(requestedSection))
+    ? 'dashboard' : requestedSection;
   const greetingName = (currentUser?.fullName || currentUser?.username || '').split(' ')[0];
 
   const [tasks, setTasks] = useState([]);
@@ -227,7 +235,9 @@ export default function ITDashboard() {
     navigate('/login');
   };
 
-  const safeUsers = Array.isArray(users) ? users : [];
+  const allUsers = Array.isArray(users) ? users : [];
+  // The Team Leader's team view never includes the IT Manager.
+  const safeUsers = isLeader ? allUsers.filter((u) => itRoleLabel(u.role) !== 'IT Manager') : allUsers;
   const safeTasks = Array.isArray(tasks) ? tasks : [];
   const personaTasks = filterTasksForPersona(safeTasks, persona, currentUser || {});
   // New and declined requests live only in the Requests inbox.
@@ -296,6 +306,8 @@ export default function ITDashboard() {
         return <PerformanceView permissions={persona} />;
       case 'duties':
         return <RecurringDutiesView />;
+      case 'templates':
+        return <TemplatesView />;
       case 'team':
         return (
           <TeamScorecards
@@ -366,6 +378,7 @@ export default function ITDashboard() {
         currentUser={currentUser}
         personaLabel={persona.label}
         isOfficer={isOfficer}
+        isLeader={isLeader}
         canCreateProject={Boolean(persona.canManageProjects)}
       />
 

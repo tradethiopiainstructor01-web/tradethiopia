@@ -109,12 +109,11 @@ export default function TeamManagePanel({ users = [], onClose, refreshUsers, can
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
-  const [showInactive, setShowInactive] = useState(false);
 
   const order = (u) => IT_ROLES.indexOf(itRoleLabel(u.role));
-  const allItUsers = users.filter((u) => isItTeamMember(u) && !u.resignedAt).sort((a, b) => order(a) - order(b));
-  const inactiveCount = allItUsers.filter((u) => !isActiveTeamMember(u)).length;
-  const itUsers = showInactive ? allItUsers : allItUsers.filter(isActiveTeamMember);
+  // Only active people: inactive or resigned staff are kept as HR records, not team members.
+  const allItUsers = users.filter((u) => isItTeamMember(u) && isActiveTeamMember(u)).sort((a, b) => order(a) - order(b));
+  const itUsers = allItUsers;
 
   const run = async (user, fn, failTitle) => {
     setBusyId(user._id);
@@ -201,11 +200,6 @@ export default function TeamManagePanel({ users = [], onClose, refreshUsers, can
               />
             ))}
 
-            {inactiveCount > 0 && (
-              <Button size="xs" variant="link" alignSelf="flex-start" onClick={() => setShowInactive((v) => !v)}>
-                {showInactive ? 'Hide inactive members' : `Show inactive members (${inactiveCount})${canEditRoles ? ' to reactivate' : ''}`}
-              </Button>
-            )}
 
             {canEditRoles && (
               <>

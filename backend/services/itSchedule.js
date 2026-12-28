@@ -208,7 +208,8 @@ const runDailyJobs = async ({ force = false } = {}) => {
   }
   const created = await generateAllDuties(today);
   const reminders = await sendReminders();
-  return { today, created, reminders };
+  const offboardings = await require('./itTemplates').startPendingOffboardings();
+  return { today, created, reminders, offboardings };
 };
 
 module.exports = {
