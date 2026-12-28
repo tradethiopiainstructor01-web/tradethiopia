@@ -1,6 +1,6 @@
 import { FiBookmark, FiCheckSquare, FiZap, FiTrendingUp } from 'react-icons/fi';
 import { BsBugFill } from 'react-icons/bs';
-import { isCompletedTask, getColumnForTask } from './itProject';
+import { isCompletedTask, getColumnForTask, isItTeamMember } from './itProject';
 
 export const ISSUE_TYPES = {
   story: { value: 'story', label: 'Story', icon: FiBookmark, color: '#16a34a', scheme: 'green' },
@@ -191,6 +191,79 @@ export const buildWorkload = (tasks = []) => {
     });
   });
   return [...map.values()].sort((a, b) => b.open - a.open);
+};
+
+// Workload for a project report, matched to real people:
+// - names are matched to user accounts (case and spaces ignored) and shown as the account's name;
+// - people who are inactive / resigned (or no longer have an account) are flagged so their open
+//   work can be reassigned; project team members with nothing assigned are listed too;
+// - "Done" counts every completed issue, not only those with logged time.
+export const buildProjectWorkload = (tasks = [], users = [], members = []) => {
+  const norm = (v) => String(v || '').trim().toLowerCase();
+  const byAlias = new Map();
+  users.forEach((u) => {
+    [u.fullName, u.name, u.username, u.email].filter(Boolean).forEach((a) => {
+      if (!byAlias.has(norm(a))) byAlias.set(norm(a), u);
+    });
+  });
+  const memberIds = new Set((members || []).map((m) => String(m.user)).filter(Boolean));
+  const memberNames = new Set((members || []).map((m) => norm(m.name)).filter(Boolean));
+  const isActive = (u) => u && u.status === 'active' && !u.resignedAt;
+  const rows = new Map();
+  const rowFor = (rawName) => {
+    if (!rawName) return null;
+    const user = byAlias.get(norm(rawName));
+    const key = user ? `u:${user._id}` : `n:${norm(rawName)}`;
+    if (!rows.has(key)) {
+      const name = user ? String(user.fullName || user.username || rawName).trim() : String(rawName).trim();
+      rows.set(key, {
+        key,
+        name,
+        userId: user?._id || null,
+        role: user?.role || '',
+        // outside = an active account that is not in the IT department (e.g. COO, Sales).
+        status: !user ? 'unknown' : (!isActive(user) ? 'inactive' : (isItTeamMember(user) ? 'active' : 'outside')),
+        onTeam: user ? (memberIds.has(String(user._id)) || memberNames.has(norm(name))) : false,
+        open: 0, openPoints: 0, inProgress: 0, done: 0, overdue: 0, hours: 0,
+      });
+    }
+    return rows.get(key);
+  };
+  const unassigned = { key: 'unassigned', name: 'Unassigned', status: 'unassigned', onTeam: false, open: 0, openPoints: 0, inProgress: 0, done: 0, overdue: 0, hours: 0 };
+  tasks.forEach((t) => {
+    const names = [...new Set((t.assignedTo || []).map((n) => String(n || '').trim()).filter(Boolean))];
+    const targets = names.length ? names.map(rowFor).filter(Boolean) : [unassigned];
+    // Same person written twice in different case counts once.
+    [...new Set(targets)].forEach((row) => {
+      if (isCompletedTask(t)) row.done += 1;
+      else {
+        row.open += 1;
+        row.openPoints += getPoints(t);
+        if (getColumnForTask(t) === 'in_progress') row.inProgress += 1;
+        if (t.endDate && new Date(t.endDate) < new Date()) row.overdue += 1;
+      }
+    });
+    (t.workLogs || []).forEach((log) => {
+      const row = rowFor(log.userName);
+      if (row) row.hours += Number(log.hours) || 0;
+    });
+  });
+  // Team members with nothing assigned still show (idle people are real data too).
+  users.filter((u) => isActive(u) && (memberIds.has(String(u._id)) || memberNames.has(norm(u.fullName || u.username))))
+    .forEach((u) => rowFor(u.fullName || u.username));
+  const all = [...rows.values()];
+  const active = all.filter((r) => r.status === 'active').sort((a, b) => b.open - a.open || b.done - a.done || a.name.localeCompare(b.name));
+  const outside = all.filter((r) => r.status === 'outside' && (r.open || r.done || r.hours)).sort((a, b) => b.open - a.open);
+  const gone = all.filter((r) => ['inactive', 'unknown'].includes(r.status) && (r.open || r.done || r.hours)).sort((a, b) => b.open - a.open);
+  return {
+    active,
+    outside,
+    gone,
+    outsideCount: outside.reduce((s, r) => s + r.open, 0),
+    unassigned: unassigned.open || unassigned.done ? unassigned : null,
+    reassignCount: gone.reduce((s, r) => s + r.open, 0),
+    hasTeam: memberIds.size > 0 || memberNames.size > 0,
+  };
 };
 
 export const timeAgo = (value) => {
