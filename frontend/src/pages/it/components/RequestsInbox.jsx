@@ -55,6 +55,7 @@ import {
   responseMet,
 } from '../utils/itRequests';
 
+import { useCanAssign } from '../utils/useCanAssign';
 const BRAND = '#2d6a4f';
 const PRIORITY_COLOR = { urgent: 'red', critical: 'red', high: 'orange', normal: 'blue', low: 'gray' };
 const toDateInput = (t) => (t ? new Date(t).toISOString().slice(0, 10) : '');
@@ -220,7 +221,8 @@ export default function RequestsInbox({ requests = [], permissions = {} }) {
   const [selected, setSelected] = useState(null);
   const canTriage = Boolean(permissions.canApproveTasks || permissions.canManageUsers);
 
-  const members = useMemo(() => (ws.users || []).filter(isActiveTeamMember).map(displayNameForUser).filter(Boolean).sort(), [ws.users]);
+  const canAssign = useCanAssign();
+  const members = useMemo(() => (ws.users || []).filter(canAssign).map(displayNameForUser).filter(Boolean).sort(), [ws.users, canAssign]);
   const specialtyByName = useMemo(() => {
     const map = {};
     (ws.users || []).filter(isActiveTeamMember).forEach((u) => {

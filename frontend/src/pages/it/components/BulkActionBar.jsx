@@ -30,9 +30,11 @@ import { FiChevronDown, FiColumns, FiLayers, FiStar, FiTrash2, FiUserPlus, FiX }
 import { keyframes } from '@emotion/react';
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
-import { KANBAN_COLUMNS, initialsFor, isActiveTeamMember } from '../utils/itProject';
+import { KANBAN_COLUMNS, initialsFor } from '../utils/itProject';
 import { sortSprints } from '../utils/itIssue';
 
+import { useCanAssign } from '../utils/useCanAssign';
+import { useITWorkspace } from '../ITWorkspaceContext';
 const displayName = (user = {}) => user.fullName || user.name || user.username || user.email || '';
 const STATUS_DOT = { todo: '#94a3b8', in_progress: '#3b82f6', review: '#8b5cf6', done: '#10b981' };
 
@@ -70,9 +72,11 @@ export default function BulkActionBar({ selectedIds, users = [], sprints = [], p
   const [result, setResult] = useState(null);
   const cancelRef = useRef();
 
+  const canAssign = useCanAssign();
+  const canDelete = Boolean(useITWorkspace().permissions?.canDeleteTasks);
   const teamOptions = useMemo(() => (
-    users.filter(isActiveTeamMember).map(displayName).filter(Boolean).sort()
-  ), [users]);
+    users.filter(canAssign).map(displayName).filter(Boolean).sort()
+  ), [users, canAssign]);
   const filteredPeople = teamOptions.filter((n) => n.toLowerCase().includes(peopleQuery.trim().toLowerCase()));
   const openSprints = sortSprints(sprints.filter((s) => s.status !== 'completed'));
 
@@ -221,6 +225,7 @@ export default function BulkActionBar({ selectedIds, users = [], sprints = [], p
 
           <Divider orientation="vertical" h="28px" borderColor="whiteAlpha.300" mx={1} />
 
+          {canDelete && (
           <Tooltip label="Delete selected" openDelay={300}>
             <IconButton
               aria-label="Delete selected"
@@ -234,6 +239,7 @@ export default function BulkActionBar({ selectedIds, users = [], sprints = [], p
               isDisabled={busy}
             />
           </Tooltip>
+          )}
           <Tooltip label="Clear selection (Esc)" openDelay={300}>
             <IconButton
               aria-label="Clear selection"

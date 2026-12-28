@@ -1,6 +1,9 @@
 const Project = require('../models/Project');
 const Sprint = require('../models/Sprint');
 const ITTask = require('../models/ITTask');
+const User = require('../models/user.model');
+const Notification = require('../models/Notification');
+const { emitNotification } = require('./it.controller')._helpers;
 const { generateUniqueKey, ensureProjectKey, backfillIssueKeys } = require('../services/itIssueKeys');
 
 const isDoneTask = (task = {}) => task.status === 'done' || task.workflowStatus === 'completed';
@@ -9,6 +12,16 @@ const clampWip = (value) => Math.max(0, Math.min(99, Number(value) || 0));
 
 const normalizeRole = (role = '') => role.toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const isItManagerRole = (role) => ['admin', 'itmanager', 'itadmin'].includes(normalizeRole(role));
+
+const isItLeadRole = (role) => isItManagerRole(role) || ['itteamleader', 'itleader'].includes(normalizeRole(role));
+// Sprints are run by the IT Manager or the Team Leader.
+const requireLead = (req, res) => {
+  if (!isItLeadRole(req.user?.role)) {
+    res.status(403).json({ success: false, message: 'Only the IT Manager or Team Leader can do this.' });
+    return false;
+  }
+  return true;
+};
 
 const requireManager = (req, res) => {
   if (!isItManagerRole(req.user?.role)) {
@@ -136,7 +149,7 @@ const getSprints = async (req, res) => {
 };
 
 const createSprint = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!requireLead(req, res)) return;
   try {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
@@ -162,7 +175,7 @@ const createSprint = async (req, res) => {
 };
 
 const updateSprint = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!requireLead(req, res)) return;
   try {
     const sprint = await Sprint.findById(req.params.sprintId);
     if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
@@ -200,7 +213,7 @@ const deleteSprint = async (req, res) => {
 // Start a sprint: only one active sprint per project (as in Jira). Takes a
 // snapshot of the committed scope for the velocity chart.
 const startSprint = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!requireLead(req, res)) return;
   try {
     const sprint = await Sprint.findById(req.params.sprintId);
     if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
@@ -245,7 +258,7 @@ const startSprint = async (req, res) => {
 // Complete a sprint: record what was finished, move unfinished issues to the
 // backlog or to another (planned/active) sprint of the same project.
 const completeSprint = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!requireLead(req, res)) return;
   try {
     const sprint = await Sprint.findById(req.params.sprintId);
     if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
@@ -316,7 +329,70 @@ const rankTasks = async (req, res) => {
   }
 };
 
+// Team Leader asks the IT Manager to delete a project.
+const requestProjectDelete = async (req, res) => {
+  if (!requireLead(req, res)) return;
+  try {
+    if (isItManagerRole(req.user.role)) return res.status(400).json({ success: false, message: 'As IT Manager you can delete the project directly.' });
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+    const byName = req.user.fullName || req.user.username || req.user.email || 'Team Leader';
+    const reason = String(req.body?.reason || '').trim().slice(0, 500);
+    if (!reason) return res.status(400).json({ success: false, message: 'Say why the project should be deleted.' });
+    project.deleteRequest = { byId: req.user._id, byName, reason, at: new Date() };
+    await project.save();
+    void (async () => {
+      try {
+        const managers = await User.find({ role: { $regex: /^(it ?manager|it ?admin)$/i }, status: 'active' }).select('_id').lean();
+        if (!managers.length) return;
+        const created = await Notification.insertMany(managers.map((u) => ({
+          user: u._id,
+          text: `${byName} asked to delete the project "${project.name}": ${reason}`,
+          type: 'it_project_delete_request',
+          category: 'it',
+          link: `/it?tab=projects&projectId=${project._id}`,
+        })));
+        created.forEach(emitNotification);
+      } catch (e) { console.error('delete-request notify failed', e.message); }
+    })();
+    res.json({ success: true, data: { deleteRequest: project.deleteRequest } });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// The IT Manager declines the request, or the person who asked withdraws it.
+const cancelProjectDelete = async (req, res) => {
+  if (!requireLead(req, res)) return;
+  try {
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+    const request = project.deleteRequest || {};
+    const isManager = isItManagerRole(req.user.role);
+    if (!request.at) return res.json({ success: true });
+    if (!isManager && String(request.byId) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Only the IT Manager or the person who asked can cancel this.' });
+    }
+    project.deleteRequest = undefined;
+    await project.save();
+    if (isManager && request.byId) {
+      void Notification.create({
+        user: request.byId,
+        text: `The IT Manager kept the project "${project.name}"${req.body?.note ? `: ${String(req.body.note).slice(0, 300)}` : ' (delete request declined).'}`,
+        type: 'it_project_delete_declined',
+        category: 'it',
+        link: `/it?tab=projects&projectId=${project._id}`,
+      }).then(emitNotification).catch(() => {});
+    }
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
+  requestProjectDelete,
+  cancelProjectDelete,
   getProjects,
   createProject,
   updateProject,

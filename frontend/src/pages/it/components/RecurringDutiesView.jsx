@@ -39,9 +39,10 @@ import {
 import { FiChevronDown, FiEdit2, FiPlus, FiRepeat, FiTrash2 } from 'react-icons/fi';
 import { useItApi } from './ProjectCodePanel';
 import { useITWorkspace } from '../ITWorkspaceContext';
-import { displayNameForUser, isActiveTeamMember } from '../utils/itProject';
+import { displayNameForUser } from '../utils/itProject';
 import { WORK_CATEGORIES } from '../utils/itCategories';
 
+import { useCanAssign } from '../utils/useCanAssign';
 const BRAND = '#2d6a4f';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -210,7 +211,8 @@ export default function RecurringDutiesView() {
   const [canManage, setCanManage] = useState(false);
   const [editing, setEditing] = useState(null); // duty object, template, or {}
 
-  const members = useMemo(() => (ws.users || []).filter(isActiveTeamMember).map(displayNameForUser).filter(Boolean).sort(), [ws.users]);
+  const canAssign = useCanAssign();
+  const members = useMemo(() => (ws.users || []).filter(canAssign).map(displayNameForUser).filter(Boolean).sort(), [ws.users, canAssign]);
 
   const load = useCallback(() => {
     api('get', '/duties').then((r) => { setDuties(r.data || []); setCanManage(Boolean(r.canManage)); }).catch((e) => {

@@ -8,6 +8,13 @@ const ProjectSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   lead: { type: String, default: '' },
   // Business area for reporting (tasks inherit it unless they set their own).
+  // A Team Leader asks; only the IT Manager deletes or declines.
+  deleteRequest: {
+    byId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    byName: { type: String, default: '' },
+    reason: { type: String, default: '', maxlength: 500 },
+    at: { type: Date },
+  },
   workCategory: { type: String, enum: ['', 'ecommerce', 'tesbinn', 'enisra', 'tradex', 'internal_systems', 'external_systems', 'it_support'], default: '' },
   color: { type: String, default: '#2d6a4f' },
   startDate: { type: Date },

@@ -78,6 +78,8 @@ router.get('/', itProjectController.getProjects);
 router.post('/', itProjectController.createProject);
 router.put('/:id', itProjectController.updateProject);
 router.delete('/:id', itProjectController.deleteProject);
+router.post('/:id/delete-request', itProjectController.requestProjectDelete);
+router.delete('/:id/delete-request', itProjectController.cancelProjectDelete);
 
 router.get('/:id/sprints', itProjectController.getSprints);
 router.post('/:id/sprints', itProjectController.createSprint);

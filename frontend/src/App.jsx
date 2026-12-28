@@ -629,7 +629,9 @@ function App() {
         element={
           <RoleProtectedRoute allowedRoles={IT_ALLOWED_ROLES}>
             <DashboardPermitRoute>
-              <ITDashboard />
+              <ErrorBoundary>
+                <ITDashboard />
+              </ErrorBoundary>
             </DashboardPermitRoute>
           </RoleProtectedRoute>
         }

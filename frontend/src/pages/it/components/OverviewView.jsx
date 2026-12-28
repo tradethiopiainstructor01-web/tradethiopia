@@ -273,7 +273,7 @@ export default function OverviewView({
           {trackedProjects.length === 0 ? (
             <Flex direction="column" align="center" justify="center" py={8} bg={subtleBg} borderRadius="lg">
               <Text fontSize="sm" color={mutedColor} mb={3}>No projects yet — create one to start tracking sprints and tasks.</Text>
-              {permissions?.canCreateTasks && (
+              {permissions?.canManageProjects && (
                 <Button size="sm" bg="#2d6a4f" color="white" _hover={{ bg: '#3a7d5c' }} leftIcon={<FiPlus />} borderRadius="lg" onClick={onNewProject}>
                   Create project
                 </Button>

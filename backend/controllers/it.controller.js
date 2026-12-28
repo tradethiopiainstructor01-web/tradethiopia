@@ -3,6 +3,7 @@ const ITTask = require('../models/ITTask');
 const ITReport = require('../models/ITReport');
 const Notification = require('../models/Notification');
 const User = require('../models/user.model');
+const { isItLeaderRole, managerAssigneeError } = require('../services/itRoles');
 const { emitToUsers } = require('../services/chatSocketService');
 const { nextIssueKey } = require('../services/itIssueKeys');
 
@@ -182,7 +183,7 @@ const getTaskLocation = (task) => `${task.projectType || 'IT'} / ${task.platform
 const buildTaskAccessFilter = (req, baseFilter = {}) => {
   if (!req.user) return baseFilter;
   const role = normalizeRole(req.user?.role);
-  if (isItManagerRole(role)) return baseFilter;
+  if (isItManagerRole(role) || isItLeaderRole(role)) return baseFilter;
 
   const aliases = getUserAliases(req.user);
   if (!aliases.length) return { ...baseFilter, _id: null };
@@ -214,7 +215,7 @@ const buildTaskAccessFilter = (req, baseFilter = {}) => {
 const canAccessTask = (task, req) => {
   if (!req.user) return true;
   const role = normalizeRole(req.user?.role);
-  if (isItManagerRole(role)) return true;
+  if (isItManagerRole(role) || isItLeaderRole(role)) return true;
   const aliases = getUserAliases(req.user);
   const participants = [
     ...collectTaskParticipantAliases(task),
@@ -767,6 +768,8 @@ const createTask = async (req, res) => {
     if (data.assignedTo && typeof data.assignedTo === 'string') {
       data.assignedTo = [data.assignedTo];
     }
+    const createBlock = await managerAssigneeError(req, [...(data.assignedTo || []), data.taskLeader]);
+    if (createBlock) return res.status(403).json({ success: false, message: createBlock });
 
     if (data.taskLeader !== undefined) {
       data.taskLeader = String(data.taskLeader || '').trim();
@@ -888,6 +891,10 @@ const getTaskById = async (req, res) => {
 const updateTask = async (req, res) => {
   try {
     const updateData = { ...req.body };
+    if (updateData.assignedTo !== undefined || updateData.taskLeader !== undefined) {
+      const updateBlock = await managerAssigneeError(req, [...[].concat(updateData.assignedTo || []), updateData.taskLeader]);
+      if (updateBlock) return res.status(403).json({ success: false, message: updateBlock });
+    }
     if (updateData.featureCount !== undefined) {
       updateData.featureCount = Number(updateData.featureCount);
     }
@@ -1265,6 +1272,8 @@ const reassignTask = async (req, res) => {
   try {
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+    const reassignBlock = await managerAssigneeError(req, [...[].concat(req.body.assignedTo || []), req.body.taskLeader]);
+    if (reassignBlock) return res.status(403).json({ success: false, message: reassignBlock });
 
     const previous = {
       taskLeader: task.taskLeader,
@@ -1865,6 +1874,8 @@ const acceptSupportRequest = async (req, res) => {
     const { taskLeader, assignedTo, note } = req.body;
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+    const acceptBlock = await managerAssigneeError(req, [...[].concat(assignedTo || []), taskLeader]);
+    if (acceptBlock) return res.status(403).json({ success: false, message: acceptBlock });
 
     const previousSnapshot = {
       taskLeader: task.taskLeader,
@@ -2191,6 +2202,11 @@ const bulkUpdateTasks = async (req, res) => {
     }
     if (!['delete', 'workflowStatus', 'reassign', 'move', 'category'].includes(action)) {
       return res.status(400).json({ success: false, message: 'Invalid bulk action' });
+    }
+
+    if (action === 'reassign') {
+      const bulkBlock = await managerAssigneeError(req, [...[].concat(payload.assignedTo || []), payload.taskLeader]);
+      if (bulkBlock) return res.status(403).json({ success: false, message: bulkBlock });
     }
 
     const tasks = await ITTask.find({ _id: { $in: ids } });

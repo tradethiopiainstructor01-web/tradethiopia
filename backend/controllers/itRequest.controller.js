@@ -1,3 +1,4 @@
+const { managerAssigneeError } = require('../services/itRoles');
 const ITTask = require('../models/ITTask');
 const ITStandup = require('../models/ITStandup');
 const Project = require('../models/Project');
@@ -151,6 +152,8 @@ const triageRequest = async (req, res) => {
       task.declineReason = reason.slice(0, 500);
     } else if (action === 'support' || action === 'project') {
       const assignee = String(req.body?.assignee || '').trim();
+      const triageBlock = await managerAssigneeError(req, [assignee]);
+      if (triageBlock) return res.status(403).json({ success: false, message: triageBlock });
       if (PRIORITIES.includes(req.body?.priority)) task.priority = req.body.priority;
       if (req.body?.workCategory !== undefined) {
         const allowed = ITTask.schema.path('workCategory').enumValues;
