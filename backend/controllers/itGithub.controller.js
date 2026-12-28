@@ -803,9 +803,13 @@ const getTeamStats = async (req, res) => {
     const conn = await getConnection();
     if (!conn) return res.json({ success: true, data: { connected: false, people: [], repos: [] } });
     const DAYS = 30;
-    const data = await cached('team-stats', 10 * 60 * 1000, async () => {
-      const projects = await Project.find({ 'repo.fullName': { $exists: true, $ne: '' } }).select('name repo.fullName').lean();
-      const repos = [...new Set(projects.map((p) => p.repo.fullName))].slice(0, 15);
+    // Only repositories of the portal's own GitHub account that are linked to a project.
+    const owner = String(conn.org || conn.login || '').toLowerCase();
+    const projects = await Project.find({ 'repo.fullName': { $exists: true, $ne: '' } }).select('name repo.fullName members').lean();
+    const ownProjects = projects.filter((p) => p.repo.fullName.split('/')[0].toLowerCase() === owner);
+    const repos = [...new Set(ownProjects.map((p) => p.repo.fullName))].slice(0, 20);
+
+    const data = await cached(`team-stats:${repos.join(',')}`, 10 * 60 * 1000, async () => {
       const cutoff = Date.now() - DAYS * DAY;
       const perRepo = await Promise.all(repos.map(async (full) => {
         const [branches, pulls] = await Promise.all([
@@ -822,33 +826,36 @@ const getTeamStats = async (req, res) => {
         err.status = 503;
         throw err;
       }
-      const people = new Map();
-      const person = (login, avatarUrl) => {
-        const key = login.toLowerCase();
-        if (!people.has(key)) people.set(key, { login, avatarUrl: '', commits: 0, days: {}, repos: [], prsOpened: 0, prsMerged: 0, lastCommitAt: null });
-        const p = people.get(key);
-        p.avatarUrl = p.avatarUrl || avatarUrl || '';
-        return p;
-      };
+      // byRepo[full][login] = activity of that login in that repository.
+      const byRepo = {};
       perRepo.forEach(({ full, commits, pulls }) => {
+        const logins = {};
+        const of = (login, avatarUrl) => {
+          const key = login.toLowerCase();
+          if (!logins[key]) logins[key] = { commits: 0, days: {}, prsOpened: 0, prsMerged: 0, lastCommitAt: null, avatarUrl: '' };
+          logins[key].avatarUrl = logins[key].avatarUrl || avatarUrl || '';
+          return logins[key];
+        };
         commits.forEach((c) => {
           if (!c.login) return;
-          const p = person(c.login, c.avatarUrl);
-          p.commits += 1;
+          const a = of(c.login, c.avatarUrl);
+          a.commits += 1;
           const k = dayKey(c.date);
-          p.days[k] = (p.days[k] || 0) + 1;
-          if (!p.repos.includes(full)) p.repos.push(full);
-          if (!p.lastCommitAt || new Date(c.date) > new Date(p.lastCommitAt)) p.lastCommitAt = c.date;
+          a.days[k] = (a.days[k] || 0) + 1;
+          if (!a.lastCommitAt || new Date(c.date) > new Date(a.lastCommitAt)) a.lastCommitAt = c.date;
         });
         pulls.forEach((pr) => {
           const login = pr.user?.login;
           if (!login) return;
-          if (Date.parse(pr.created_at) >= cutoff) person(login, pr.user?.avatar_url).prsOpened += 1;
-          if (pr.merged_at && Date.parse(pr.merged_at) >= cutoff) person(login, pr.user?.avatar_url).prsMerged += 1;
+          if (Date.parse(pr.created_at) >= cutoff) of(login, pr.user?.avatar_url).prsOpened += 1;
+          if (pr.merged_at && Date.parse(pr.merged_at) >= cutoff) of(login, pr.user?.avatar_url).prsMerged += 1;
         });
+        byRepo[full] = logins;
       });
-      return { repos, people: [...people.values()], fetchedAt: new Date().toISOString() };
+      return { byRepo, partial: perRepo.some((r) => r.failed), fetchedAt: new Date().toISOString() };
     }, req.query.refresh === '1');
+    // Some repositories did not answer: show what we have, but try again on the next visit.
+    if (data.partial) dropCache(`team-stats:${repos.join(',')}`);
 
     const identities = await ITGithubIdentity.find({}).lean();
     let hiddenNames = new Set();
@@ -856,26 +863,44 @@ const getTeamStats = async (req, res) => {
       const aliases = await getManagerAliases();
       hiddenNames = new Set(identities.map((i) => i.name).filter((n) => aliases.includes(String(n).trim().toLowerCase())));
     }
-    const byLogin = new Map(data.people.map((p) => [p.login.toLowerCase(), p]));
     const people = identities
       .filter((i) => !hiddenNames.has(i.name))
       .map((i) => {
-        const p = byLogin.get(i.login.toLowerCase());
+        // Count work only in the projects this person is on.
+        const mine = ownProjects.filter((p) => (p.members || []).some((m) => (
+          (i.user && m.user && String(m.user) === String(i.user)) || (m.name && m.name === i.name)
+        )));
+        const total = { commits: 0, days: {}, prsOpened: 0, prsMerged: 0, lastCommitAt: null, avatarUrl: '' };
+        const perProject = [];
+        const seenRepos = new Set();
+        mine.forEach((p) => {
+          const a = data.byRepo[p.repo.fullName]?.[i.login.toLowerCase()];
+          perProject.push({ project: p.name, repo: p.repo.fullName, commits: a?.commits || 0, prsMerged: a?.prsMerged || 0, lastCommitAt: a?.lastCommitAt || null });
+          if (!a || seenRepos.has(p.repo.fullName)) return;
+          seenRepos.add(p.repo.fullName);
+          total.commits += a.commits;
+          total.prsOpened += a.prsOpened;
+          total.prsMerged += a.prsMerged;
+          Object.entries(a.days).forEach(([k, n]) => { total.days[k] = (total.days[k] || 0) + n; });
+          if (a.lastCommitAt && (!total.lastCommitAt || new Date(a.lastCommitAt) > new Date(total.lastCommitAt))) total.lastCommitAt = a.lastCommitAt;
+          total.avatarUrl = total.avatarUrl || a.avatarUrl;
+        });
         return {
           name: i.name,
           userId: i.user || null,
           login: i.login,
-          avatarUrl: i.avatarUrl || p?.avatarUrl || '',
-          commits: p?.commits || 0,
-          activeDays: p ? Object.keys(p.days).length : 0,
-          days: p?.days || {},
-          repos: p?.repos || [],
-          prsOpened: p?.prsOpened || 0,
-          prsMerged: p?.prsMerged || 0,
-          lastCommitAt: p?.lastCommitAt || null,
+          avatarUrl: i.avatarUrl || total.avatarUrl,
+          commits: total.commits,
+          activeDays: Object.keys(total.days).length,
+          days: total.days,
+          repos: [...seenRepos],
+          projects: perProject,
+          prsOpened: total.prsOpened,
+          prsMerged: total.prsMerged,
+          lastCommitAt: total.lastCommitAt,
         };
       });
-    res.json({ success: true, data: { connected: true, days: DAYS, repos: data.repos, people, fetchedAt: data.fetchedAt } });
+    res.json({ success: true, data: { connected: true, days: DAYS, owner: conn.org || conn.login, repos, people, fetchedAt: data.fetchedAt } });
   } catch (error) {
     sendError(res, error, 'Could not load team code activity', 'Contents and Pull requests');
   }
