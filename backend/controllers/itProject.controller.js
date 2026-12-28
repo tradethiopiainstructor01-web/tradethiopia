@@ -6,6 +6,7 @@ const Notification = require('../models/Notification');
 const { emitNotification } = require('./it.controller')._helpers;
 const { generateUniqueKey, ensureProjectKey, backfillIssueKeys } = require('../services/itIssueKeys');
 const { syncRepoAccess } = require('../services/itProjectTeam');
+const { visibleProjectIds } = require('../services/itProjectAccess');
 
 const personName = (u = {}) => u.fullName || u.name || u.username || u.email || '';
 
@@ -55,8 +56,12 @@ const requireManager = (req, res) => {
 
 const getProjects = async (req, res) => {
   try {
+    if (!req.user) return res.status(401).json({ success: false, message: 'Login required' });
+    // IT Officers only see the projects they were delegated to.
+    const allowed = await visibleProjectIds(req.user);
+    const filter = allowed ? { _id: { $in: [...allowed] } } : {};
     // Never send vault values, access logs or guideline history with the list.
-    const projects = await Project.find({}).select('-envVars -envAccessLog -guidelines.history').sort({ createdAt: -1 }).lean();
+    const projects = await Project.find(filter).select('-envVars -envAccessLog -guidelines.history').sort({ createdAt: -1 }).lean();
     const withCounts = await Promise.all(projects.map(async (project) => {
       const key = await ensureProjectKey(project);
       await backfillIssueKeys(project);

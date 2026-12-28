@@ -59,6 +59,9 @@ const optionalAuth = async (req, res, next) => {
 
 router.use(optionalAuth);
 
+// IT Officers can only open projects they were delegated to (every /:id route).
+router.param('id', require('../services/itProjectAccess').projectAccessGuard);
+
 // GitHub connection (company org + one encrypted token) and team accounts.
 router.get('/github/status', githubController.getStatus);
 router.put('/github/settings', githubController.saveSettings);
