@@ -84,6 +84,7 @@ const AttendancePage = lazy(() => import("./pages/AttendancePage.jsx"));
 const LeaveManagementPage = lazy(() => import("./pages/LeaveManagementPage.jsx"));
 const AppLayout = lazy(() => import("./components/AppLayout"));
 import ErrorBoundary from "./components/ErrorBoundary";
+import PageLoader from "./components/PageLoader";
 const SupervisorLayout = lazy(() => import("./pages/supervisor/SupervisorLayout.jsx"));
 const SupervisorDashboardPage = lazy(() => import("./pages/supervisor/SupervisorDashboardPage.jsx"));
 const SupervisorAccountPage = lazy(() => import("./pages/supervisor/SupervisorAccountPage.jsx"));
@@ -186,7 +187,7 @@ function LayoutWrapper({ children }) {
 function App() {
 
   return (
-    <Suspense fallback={<div style={{ padding: "24px" }}>Loading...</div>}>
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       <Route path="/" element={<WelcomePage />} />
       <Route path="/login" element={<LoginPage />} />

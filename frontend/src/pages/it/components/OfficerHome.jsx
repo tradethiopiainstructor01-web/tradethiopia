@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Avatar,
+  Skeleton,
   Badge,
   Box,
   Button,
@@ -288,7 +289,11 @@ export default function OfficerHome({ requests = [], onNavigate }) {
         </Panel>
 
         <Panel title="My recurring duties" icon={FiRepeat} action="All" onAction={() => onNavigate?.('duties')}>
-          {duties === null ? <Text fontSize="sm" color={muted}>Loading…</Text> : duties.length ? (
+          {duties === null ? (
+            <VStack align="stretch" spacing={3}>
+              {[0, 1, 2].map((i) => <Box key={i}><Skeleton h="12px" w="70%" borderRadius="md" /><Skeleton h="9px" w="45%" mt={1.5} borderRadius="md" /></Box>)}
+            </VStack>
+          ) : duties.length ? (
             <VStack align="stretch" spacing={2}>
               {duties.slice(0, 5).map((d) => (
                 <Box key={d._id}>
