@@ -34,6 +34,7 @@ import PerformanceView from './components/PerformanceView';
 import RecurringDutiesView from './components/RecurringDutiesView';
 import TemplatesView from './components/TemplatesView';
 import EmployeeRequestsPage from '../EmployeeRequestsPage';
+import MonthlyReview from './components/MonthlyReview';
 import ITProfilePanel from './components/ITProfilePanel';
 import NewTaskModal from './components/NewTaskModal';
 import ProjectFormModal from './components/ProjectFormModal';
@@ -62,6 +63,7 @@ const SECTION_TITLES = {
   projects: 'Projects',
   team: 'Team',
   performance: 'Team performance',
+  reviews: 'Monthly review',
   duties: 'Recurring duties',
   templates: 'Templates & checklists',
   kpis: 'Department KPIs',
@@ -71,10 +73,10 @@ const SECTION_TITLES = {
 };
 
 // IT Officers get their own dashboard and only these sections.
-const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'templates', 'performance', 'profile', 'employee-requests'];
+const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'templates', 'performance', 'reviews', 'profile', 'employee-requests'];
 // The Team Leader's workspace leaves out manager-only pages.
 const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports'];
-const OFFICER_TITLES = { dashboard: 'My dashboard', requests: 'My requests', performance: 'My performance' };
+const OFFICER_TITLES = { dashboard: 'My dashboard', requests: 'My requests', performance: 'My performance', reviews: 'My reviews' };
 
 export default function ITDashboard() {
   const navigate = useNavigate();
@@ -314,6 +316,8 @@ export default function ITDashboard() {
         );
       case 'performance':
         return <PerformanceView permissions={persona} />;
+      case 'reviews':
+        return <MonthlyReview />;
       case 'duties':
         return <RecurringDutiesView />;
       case 'templates':

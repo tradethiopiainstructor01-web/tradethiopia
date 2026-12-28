@@ -756,7 +756,7 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
               />
 
               {/* Development (GitHub) */}
-              <IssueDevelopment project={project} issueKey={key} title={task.title} issueType={task.issueType} />
+              <IssueDevelopment project={project} issueKey={key} title={task.title} devLinks={task.devLinks} />
 
               {/* Activity */}
               <Box>

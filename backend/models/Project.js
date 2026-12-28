@@ -67,6 +67,8 @@ const ProjectSchema = new mongoose.Schema({
       lastEventAt: { type: Date },
       lastSyncAt: { type: Date },
       processed: [{ type: String }], // event ids already applied (commit sha / PR action)
+      // Work started without a task key, later turned into a task: "pr:12" / "branch:name" -> issue key.
+      manualLinks: [{ ref: { type: String, required: true }, issueKey: { type: String, required: true }, _id: false }],
       log: [{
         at: { type: Date, default: Date.now },
         text: { type: String, default: '' },

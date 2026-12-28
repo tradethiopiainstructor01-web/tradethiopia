@@ -22,7 +22,7 @@ import { timeAgo } from '../utils/itIssue';
 const RULES = [
   ['Commit mentions the issue key', 'To do → In progress'],
   ['Pull request opened', '→ In review'],
-  ['Pull request merged', '→ Done'],
+  ['Pull request merged into main', '→ Done'],
 ];
 
 // GitHub → task automation for one project: status, on/off, sync, recent moves.

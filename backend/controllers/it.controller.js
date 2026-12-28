@@ -249,6 +249,14 @@ const emitNotification = (notification) => {
   });
 };
 
+// Suggested branch name for a project task, e.g. "TES-12-login-page".
+const branchNameFor = (task = {}) => {
+  if (!task.issueKey) return '';
+  const slug = String(getTaskTitle(task) || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return slug ? `${task.issueKey}-${slug}` : `${task.issueKey}-`;
+};
+const branchHint = (task = {}) => (task.issueKey ? ` Code branch: ${branchNameFor(task)} (keep ${task.issueKey} in the name).` : '');
+
 const notifyOnTaskCreation = async (task, req) => {
   try {
     const allUsers = await User.find({ status: 'active' }).select('username fullName email role department status');
@@ -310,7 +318,7 @@ const notifyOnTaskCreation = async (task, req) => {
         if (matches && String(u._id) !== String(req.user?._id)) {
           recipients.push({
             user: u._id,
-            text: `You have been assigned to IT task: ${taskTitle}.`,
+            text: `You have been assigned to IT task: ${task.issueKey ? `${task.issueKey} ` : ''}${taskTitle}.${branchHint(task)}`,
             type: 'task',
             itTaskId: task._id,
             link: `/it?tab=projects&task=${task._id}`,
@@ -365,7 +373,7 @@ const notifyOnTaskAssignment = async (task, req, previous = {}) => {
           user: u._id,
           text: isTicket
             ? `You have been assigned to IT support ticket: ${taskTitle}. Please accept the ticket to begin work.`
-            : `You have been assigned to IT task: ${taskTitle}.`,
+            : `You have been assigned to IT task: ${task.issueKey ? `${task.issueKey} ` : ''}${taskTitle}.${branchHint(task)}`,
           type: 'task',
           itTaskId: task._id,
           link: isTicket ? `/it?tab=tickets&task=${task._id}` : `/it?tab=projects&task=${task._id}`,

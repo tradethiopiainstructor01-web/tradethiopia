@@ -906,7 +906,129 @@ const getTeamStats = async (req, res) => {
   }
 };
 
+// GET /:id/repo/unlinked — branches and pull requests (last 30 days) that name no task key.
+const getUnlinkedWork = async (req, res) => {
+  if (!requireUser(req, res)) return;
+  try {
+    const conn = await needConnection(res);
+    if (!conn) return;
+    const project = await Project.findById(req.params.id).select('repo key name').lean();
+    if (!project?.repo?.fullName) return res.status(400).json({ success: false, message: 'Link a repository first.' });
+    const full = project.repo.fullName;
+    const main = (project.repo.defaultBranch || 'main').toLowerCase();
+    const manual = new Set((project.repo.automation?.manualLinks || []).map((m) => m.ref));
+    const since = Date.now() - 30 * DAY;
+    const [branches, pulls] = await Promise.all([
+      ghAll(conn.token, `/repos/${full}/branches`, 2).catch(() => []),
+      gh(conn.token, 'GET', `/repos/${full}/pulls?state=all&per_page=60&sort=updated&direction=desc`).catch(() => []),
+    ]);
+    const prBranches = new Set((pulls || []).map((p) => p.head?.ref).filter(Boolean));
+    const identities = await ITGithubIdentity.find({}).lean();
+    const nameByLogin = new Map(identities.map((i) => [i.login.toLowerCase(), i.name]));
+    const items = [];
+    (pulls || []).forEach((p) => {
+      if (Date.parse(p.updated_at) < since) return;
+      if (keysIn(`${p.title} ${p.head?.ref || ''}`).length || manual.has(`pr:${p.number}`)) return;
+      const login = p.user?.login || '';
+      items.push({
+        kind: 'pr', ref: String(p.number), title: p.title, url: p.html_url, branch: p.head?.ref || '',
+        state: p.merged_at ? 'merged' : p.state, login, member: nameByLogin.get(login.toLowerCase()) || '', at: p.updated_at,
+      });
+    });
+    (branches || []).forEach((b) => {
+      if (b.name.toLowerCase() === main || prBranches.has(b.name)) return; // PR rows already cover it
+      if (keysIn(b.name).length || manual.has(`branch:${b.name}`)) return;
+      items.push({ kind: 'branch', ref: b.name, title: b.name, url: `https://github.com/${full}/tree/${encodeURIComponent(b.name)}`, branch: b.name, state: 'branch', login: '', member: '', at: null });
+    });
+    res.json({ success: true, data: { items: items.slice(0, 50), key: project.key } });
+  } catch (error) {
+    sendError(res, error, 'Could not read branches and pull requests', 'Contents and Pull requests');
+  }
+};
+
+// POST /:id/repo/unlinked/task { kind: 'pr'|'branch', ref } — create a task for that work and link it.
+const createTaskFromWork = async (req, res) => {
+  if (!requireUser(req, res)) return;
+  try {
+    const conn = await needConnection(res);
+    if (!conn) return;
+    const project = await Project.findById(req.params.id);
+    if (!project?.repo?.fullName) return res.status(400).json({ success: false, message: 'Link a repository first.' });
+    const kind = req.body?.kind === 'branch' ? 'branch' : 'pr';
+    const ref = String(req.body?.ref || '').trim();
+    if (!ref) return res.status(400).json({ success: false, message: 'Missing pull request or branch.' });
+    const linkRef = `${kind}:${ref}`;
+    const auto = project.repo.automation || {};
+    if ((auto.manualLinks || []).some((m) => m.ref === linkRef)) {
+      return res.status(409).json({ success: false, message: 'A task was already created for this work.' });
+    }
+    const full = project.repo.fullName;
+    let title = ref;
+    let url = `https://github.com/${full}/tree/${encodeURIComponent(ref)}`;
+    let login = '';
+    let state = 'committed';
+    let mergedToMain = false;
+    let at = new Date();
+    let branch = kind === 'branch' ? ref : '';
+    if (kind === 'pr') {
+      const pr = await gh(conn.token, 'GET', `/repos/${full}/pulls/${encodeURIComponent(ref)}`);
+      title = pr.title;
+      url = pr.html_url;
+      login = pr.user?.login || '';
+      branch = pr.head?.ref || '';
+      mergedToMain = Boolean(pr.merged_at) && (pr.base?.ref || '').toLowerCase() === (project.repo.defaultBranch || 'main').toLowerCase();
+      state = pr.merged_at ? (mergedToMain ? 'merged' : 'merged_other') : 'open';
+      at = new Date(pr.merged_at || pr.updated_at || Date.now());
+    } else {
+      const b = await gh(conn.token, 'GET', `/repos/${full}/branches/${encodeURIComponent(ref)}`).catch(() => null);
+      login = b?.commit?.author?.login || '';
+      title = ref.replace(/[-_/]+/g, ' ').trim();
+    }
+    // Assign it to whoever wrote the code, when their GitHub account is linked.
+    const identity = login ? await ITGithubIdentity.findOne({ login: new RegExp(`^${login.replace(/[^\w-]/g, '')}$`, 'i') }).lean() : null;
+    const owner = identity?.name || displayName(req.user);
+    const { nextIssueKey } = require('../services/itIssueKeys');
+    const ITTask = require('../models/ITTask');
+    const keyInfo = await nextIssueKey(project._id);
+    const done = state === 'merged';
+    const inReview = state === 'open' || state === 'merged_other';
+    const task = await ITTask.create({
+      taskName: String(title).slice(0, 200),
+      description: `Created from GitHub ${kind === 'pr' ? `pull request #${ref}` : `branch ${ref}`}: ${url}`,
+      projectType: 'internal',
+      platform: 'GitHub',
+      actionType: 'Development',
+      taskKind: 'project',
+      project: project._id,
+      workCategory: project.workCategory || '',
+      assignedTo: owner ? [owner] : [],
+      status: done ? 'done' : 'ongoing',
+      workflowStatus: done ? 'completed' : (inReview ? 'submitted' : 'in_progress'),
+      ...(inReview ? { approvalStatus: 'pending_approval', submittedAt: at } : {}),
+      startDate: at,
+      startedAt: at,
+      ...(done ? { resolvedAt: at } : {}),
+      rank: Date.now(),
+      createdBy: req.user?._id,
+      ...(keyInfo || {}),
+      devLinks: [{ kind: kind === 'pr' ? 'pr' : 'commit', ref: kind === 'pr' ? ref : (branch || ref), title: String(title).slice(0, 200), url, actor: login, state: kind === 'pr' ? state : 'committed', branch, at }],
+      auditLog: [{ actorName: displayName(req.user), action: 'task_created', note: `From GitHub ${kind === 'pr' ? `PR #${ref}` : `branch ${ref}`}` }],
+    });
+    auto.manualLinks = [...(auto.manualLinks || []), { ref: linkRef, issueKey: task.issueKey }].slice(-300);
+    if (kind === 'pr' && branch) auto.manualLinks.push({ ref: `branch:${branch}`, issueKey: task.issueKey });
+    project.repo.automation = auto;
+    project.markModified('repo');
+    await project.save();
+    dropCache(`overview:${project._id}`);
+    res.status(201).json({ success: true, data: { _id: task._id, issueKey: task.issueKey, title: task.taskName, assignedTo: task.assignedTo } });
+  } catch (error) {
+    sendError(res, error, 'Could not create the task', 'Contents and Pull requests');
+  }
+};
+
 module.exports = {
+  getUnlinkedWork,
+  createTaskFromWork,
   saveUserIdentity,
   getTeamStats,
   setAutomation,

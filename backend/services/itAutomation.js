@@ -2,7 +2,9 @@
 // "Sync now" (which reads recent activity), and each event is applied once.
 //   commit mentions KEY-12      → To do  → In progress
 //   pull request opened         → To do / In progress → In review
-//   pull request merged         → anything not done → Done
+//   pull request merged into the main (default) branch → Done
+//   (merged into another branch → stays In review)
+// Every commit / PR that mentions the key is also listed on the task (devLinks).
 const ITTask = require('../models/ITTask');
 const Project = require('../models/Project');
 const User = require('../models/user.model');
@@ -27,6 +29,28 @@ const TARGET = {
   pr_merged: { stage: 'done', workflowStatus: 'completed', status: 'done', label: 'Done' },
 };
 
+const MAX_LINKS = 40;
+// Add or update the commit / PR on the task. Returns true when something changed.
+const linkOnTask = (task, e, mergedToMain) => {
+  const kind = e.kind === 'commit' ? 'commit' : 'pr';
+  const ref = kind === 'commit' ? String(e.id).replace(/^c:/, '') : String(e.number);
+  let state = 'committed';
+  if (e.kind === 'pr_opened') state = 'open';
+  if (e.kind === 'pr_merged') state = mergedToMain ? 'merged' : 'merged_other';
+  const links = task.devLinks || [];
+  const existing = links.find((l) => l.kind === kind && l.ref === ref);
+  if (existing) {
+    const rank = { committed: 0, open: 1, merged_other: 2, merged: 3 };
+    if (rank[state] <= rank[existing.state]) return false;
+    existing.state = state;
+    existing.at = e.at ? new Date(e.at) : existing.at;
+    return true;
+  }
+  links.push({ kind, ref, title: String(e.title || '').slice(0, 200), url: e.url || '', actor: e.actor || '', state, branch: e.branch || '', at: e.at ? new Date(e.at) : new Date() });
+  task.devLinks = links.slice(-MAX_LINKS);
+  return true;
+};
+
 const notifyAssignees = async (task, text) => {
   const names = (task.assignedTo || []).filter(Boolean);
   if (!names.length) return;
@@ -42,6 +66,14 @@ const notifyAssignees = async (task, text) => {
  */
 const applyEvents = async (project, events) => {
   const processed = new Set(project.repo?.automation?.processed || []);
+  // Branches / PRs turned into tasks by hand count as if they carried the key.
+  const manual = new Map((project.repo?.automation?.manualLinks || []).map((m) => [m.ref, m.issueKey]));
+  if (manual.size) {
+    events.forEach((e) => {
+      const extra = [e.number && manual.get(`pr:${e.number}`), e.branch && manual.get(`branch:${e.branch}`)].filter(Boolean);
+      if (extra.length) e.keys = [...new Set([...(e.keys || []), ...extra])];
+    });
+  }
   const fresh = events.filter((e) => e.keys.length && !processed.has(e.id));
   // Oldest first so commit → PR → merge happen in order.
   fresh.sort((a, b) => new Date(a.at) - new Date(b.at));
@@ -49,13 +81,19 @@ const applyEvents = async (project, events) => {
   const tasks = keys.length ? await ITTask.find({ project: project._id, issueKey: { $in: keys } }) : [];
   const byKey = new Map(tasks.map((t) => [t.issueKey, t]));
   const changed = new Set();
+  const linked = new Set();
   const log = [];
+  const mainBranch = String(project.repo?.defaultBranch || 'main').toLowerCase();
 
   for (const e of fresh) {
-    const target = TARGET[e.kind];
+    // A merge only finishes the task when it lands on the main branch.
+    const mergedToMain = e.kind !== 'pr_merged' || !e.baseRef || String(e.baseRef).toLowerCase() === (e.defaultBranch || mainBranch).toLowerCase();
+    const target = e.kind === 'pr_merged' && !mergedToMain ? null : TARGET[e.kind];
     for (const key of e.keys) {
       const task = byKey.get(key);
-      if (!task || !target) continue;
+      if (!task) continue;
+      if (linkOnTask(task, e, mergedToMain)) linked.add(task);
+      if (!target) continue;
       const from = stageOf(task);
       if (RANK[target.stage] <= RANK[from]) continue;
       const before = { workflowStatus: task.workflowStatus, status: task.status };
@@ -69,7 +107,7 @@ const applyEvents = async (project, events) => {
         task.submittedAt = new Date(e.at || Date.now());
         task.approvalStatus = 'pending_approval';
       }
-      const what = e.kind === 'commit' ? `commit by @${e.actor}` : `PR #${e.number} ${e.kind === 'pr_merged' ? 'merged' : 'opened'} by @${e.actor}`;
+      const what = e.kind === 'commit' ? `commit by @${e.actor}` : `PR #${e.number} ${e.kind === 'pr_merged' ? `merged into ${e.baseRef || mainBranch}` : 'opened'} by @${e.actor}`;
       task.auditLog.push({
         actorName: 'GitHub automation',
         action: 'workflow_changed',
@@ -90,6 +128,10 @@ const applyEvents = async (project, events) => {
     processed.add(e.id);
   }
 
+  for (const task of linked) {
+    // eslint-disable-next-line no-await-in-loop
+    if (!changed.has(task)) await task.save();
+  }
   for (const task of changed) {
     // eslint-disable-next-line no-await-in-loop
     await task.save();
@@ -117,6 +159,7 @@ const eventsFromWebhook = (eventName, payload) => {
       id: `c:${c.id}`,
       kind: 'commit',
       keys: keysIn(`${c.message} ${payload.ref || ''}`),
+      branch: String(payload.ref || '').replace(/^refs\/heads\//, ''),
       actor: c.author?.username || payload.sender?.login || c.author?.name || '',
       title: String(c.message || '').split('\n')[0],
       url: c.url,
@@ -126,7 +169,16 @@ const eventsFromWebhook = (eventName, payload) => {
   if (eventName === 'pull_request') {
     const pr = payload.pull_request || {};
     const keys = keysIn(`${pr.title} ${pr.head?.ref || ''}`);
-    const base = { keys, actor: pr.user?.login || payload.sender?.login || '', title: pr.title, url: pr.html_url, number: pr.number };
+    const base = {
+      keys,
+      actor: pr.user?.login || payload.sender?.login || '',
+      title: pr.title,
+      url: pr.html_url,
+      number: pr.number,
+      branch: pr.head?.ref || '',
+      baseRef: pr.base?.ref || '',
+      defaultBranch: payload.repository?.default_branch || '',
+    };
     if (['opened', 'reopened', 'ready_for_review'].includes(payload.action) && !pr.draft) {
       return [{ ...base, id: `pr:${pr.number}:open`, kind: 'pr_opened', at: pr.updated_at || pr.created_at }];
     }
@@ -156,7 +208,16 @@ const syncProject = async (project, token) => {
       at: c.commit?.author?.date,
     })),
     ...(pulls || []).flatMap((pr) => {
-      const base = { keys: keysIn(`${pr.title} ${pr.head?.ref || ''}`), actor: pr.user?.login || '', title: pr.title, url: pr.html_url, number: pr.number };
+      const base = {
+        keys: keysIn(`${pr.title} ${pr.head?.ref || ''}`),
+        actor: pr.user?.login || '',
+        title: pr.title,
+        url: pr.html_url,
+        number: pr.number,
+        branch: pr.head?.ref || '',
+        baseRef: pr.base?.ref || '',
+        defaultBranch: pr.base?.repo?.default_branch || '',
+      };
       const out = [];
       if (!pr.draft) out.push({ ...base, id: `pr:${pr.number}:open`, kind: 'pr_opened', at: pr.created_at });
       if (pr.merged_at) out.push({ ...base, id: `pr:${pr.number}:merged`, kind: 'pr_merged', at: pr.merged_at });
