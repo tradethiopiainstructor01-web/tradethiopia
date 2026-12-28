@@ -455,7 +455,7 @@ export default function ProjectCodePanel({ project }) {
           </TabList>
           <TabPanels>
             <TabPanel px={0}>
-              <DailyCodeActivity overview={overview} users={ws.users} />
+              <DailyCodeActivity overview={overview} users={ws.users} members={project.members} />
             </TabPanel>
             <TabPanel px={0}>
               <VStack align="stretch" spacing={0}>

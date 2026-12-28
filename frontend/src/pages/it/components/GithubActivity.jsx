@@ -138,7 +138,12 @@ export default function GithubActivity({ user, canEdit = false, compact = false 
           Link the GitHub username to count commits and pull requests from every linked repository{canEdit ? '' : ' (the IT Manager or Team Leader can do it)'}.
         </Text>
       )}
-      {connected && s && (
+      {connected && s && !(s.projects || []).length && (
+        <Text fontSize="12px" color={muted}>
+          Not on any project with a linked repository yet. Only work in the repositories of their projects is counted.
+        </Text>
+      )}
+      {connected && s && (s.projects || []).length > 0 && (
         <VStack align="stretch" spacing={2}>
           <SimpleGrid columns={4} spacing={2}>
             {[
@@ -156,8 +161,16 @@ export default function GithubActivity({ user, canEdit = false, compact = false 
           <CommitBars days={s.days} />
           <HStack justify="space-between" fontSize="11px" color={muted} flexWrap="wrap">
             <HStack spacing={1}><Icon as={FiGitCommit} /><Text>{s.lastCommitAt ? `Last commit ${timeAgo(s.lastCommitAt)}` : 'No commits in 30 days'}</Text></HStack>
-            {s.repos.length > 0 && <Text noOfLines={1}>{s.repos.map((r) => r.split('/').pop()).join(', ')}</Text>}
           </HStack>
+          <VStack align="stretch" spacing={0.5} pt={1}>
+            {s.projects.map((p) => (
+              <HStack key={p.project} fontSize="12px" justify="space-between">
+                <Text noOfLines={1}>{p.project} <Text as="span" color={muted}>· {p.repo.split('/').pop()}</Text></Text>
+                <Text color={muted} flexShrink={0}>{p.commits} commits{p.prsMerged ? ` · ${p.prsMerged} PR merged` : ''}</Text>
+              </HStack>
+            ))}
+          </VStack>
+          <Text fontSize="10px" color={muted}>Counted only in the repositories of their projects{data?.owner ? ` on the ${data.owner} GitHub account` : ''}.</Text>
         </VStack>
       )}
     </Box>

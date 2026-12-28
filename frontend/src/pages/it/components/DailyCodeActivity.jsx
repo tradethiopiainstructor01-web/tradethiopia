@@ -83,7 +83,7 @@ function WorkedRow({ person, muted, rowHover }) {
 
 // "Who worked today": per-day view of commits on every branch and pull requests,
 // plus the team members with no commits that day.
-export default function DailyCodeActivity({ overview, users = [] }) {
+export default function DailyCodeActivity({ overview, users = [], members = [] }) {
   const [dayIndex, setDayIndex] = useState(0);
   const muted = useColorModeValue('gray.500', 'gray.400');
   const rowHover = useColorModeValue('gray.50', 'whiteAlpha.50');
@@ -101,11 +101,18 @@ export default function DailyCodeActivity({ overview, users = [] }) {
     const inDay = (d) => { const t = d ? new Date(d).getTime() : NaN; return t >= from && t < to; };
 
     // Team roster (already without people this viewer must not see) and their GitHub logins.
-    const roster = users.filter(isActiveTeamMember).map(displayNameForUser).filter(Boolean);
+    // The project's team when it has one; otherwise every active IT member.
+    const memberIds = new Set((members || []).map((m) => String(m.user)).filter(Boolean));
+    const roster = users
+      .filter(isActiveTeamMember)
+      .filter((u) => !memberIds.size || memberIds.has(String(u._id)))
+      .map(displayNameForUser)
+      .filter(Boolean);
     const rosterSet = new Set(roster.map((n) => n.toLowerCase()));
     const linked = (overview.members || []).filter((m) => m.name);
     const loginToName = new Map(linked.map((m) => [m.login.toLowerCase(), m.name]));
-    // A linked account whose person is not on this viewer's roster is hidden.
+    // A linked account whose person is not on the roster (not on this project's team,
+    // or not visible to this viewer) is left out: only the team's work counts here.
     const hidden = (login) => {
       const name = loginToName.get((login || '').toLowerCase());
       return Boolean(name) && !rosterSet.has(name.toLowerCase());
@@ -150,7 +157,7 @@ export default function DailyCodeActivity({ overview, users = [] }) {
       rosterSize: roster.length,
       onTeamWorked,
     };
-  }, [overview, users, days, dayIndex]);
+  }, [overview, users, members, days, dayIndex]);
 
   const unlinkedCount = view.quiet.filter((q) => !q.linked).length;
 
