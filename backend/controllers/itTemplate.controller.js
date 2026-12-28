@@ -2,8 +2,8 @@ const mongoose = require('mongoose');
 const ITTemplate = require('../models/ITTemplate');
 const ITTask = require('../models/ITTask');
 const User = require('../models/user.model');
-const { ensureBuiltIns, runTemplate: runTemplateService } = require('../services/itTemplates');
-const { normalizeRole, isItLeadRole, managerAssigneeError } = require('../services/itRoles');
+const { ensureBuiltIns, runTemplate: runTemplateService, requestClearance, decideClearance } = require('../services/itTemplates');
+const { normalizeRole, isItLeadRole, isItManagerRole, managerAssigneeError } = require('../services/itRoles');
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 // Employee onboarding belongs to HR, so IT templates are offboarding or general only.
@@ -50,7 +50,7 @@ const listTemplates = async (req, res) => {
     const templates = await ITTemplate.find({ kind: { $ne: 'onboarding' } }).sort({ kind: -1, name: 1 }).lean();
     const since = new Date(Date.now() - 45 * 86400000);
     const tasks = await ITTask.find({ template: { $ne: null }, $or: [{ updatedAt: { $gte: since } }, { status: { $ne: 'done' } }] })
-      .select('taskName template templateKind checklistFor assignedTo subtasks endDate status workflowStatus createdAt resolvedAt issueKey')
+      .select('taskName template templateKind checklistFor assignedTo subtasks endDate status workflowStatus createdAt resolvedAt issueKey clearance')
       .sort({ createdAt: -1 }).limit(100).lean();
     const byId = new Map(templates.map((t) => [String(t._id), t]));
     const people = await User.find({ _id: { $in: tasks.map((t) => t.checklistFor).filter(Boolean) } }).select('fullName username email').lean();
@@ -71,6 +71,8 @@ const listTemplates = async (req, res) => {
         dueDate: t.endDate,
         finished: isDone(t),
         overdue: !isDone(t) && t.endDate && new Date(t.endDate) < new Date(),
+        clearance: t.clearance?.status || '',
+        clearanceBy: t.clearance?.decidedByName || '',
         createdAt: t.createdAt,
       };
     });
@@ -169,4 +171,48 @@ const runTemplate = async (req, res) => {
   }
 };
 
-module.exports = { listTemplates, createTemplate, updateTemplate, deleteTemplate, runTemplate };
+const loadOffboarding = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.taskId)) { res.status(404).json({ success: false, message: 'Checklist not found' }); return null; }
+  const task = await ITTask.findById(req.params.taskId);
+  if (!task || task.templateKind !== 'offboarding') { res.status(404).json({ success: false, message: 'Offboarding checklist not found' }); return null; }
+  return task;
+};
+
+// Owner or lead: all steps done → ask the IT Manager for clearance.
+const requestTaskClearance = async (req, res) => {
+  if (!requireMember(req, res)) return;
+  try {
+    const task = await loadOffboarding(req, res);
+    if (!task) return;
+    const me = nameOf(req.user);
+    const involved = [...(task.assignedTo || []), task.taskLeader].includes(me);
+    if (!involved && !isItLeadRole(req.user.role)) return res.status(403).json({ success: false, message: 'Only the owner or a lead can request clearance.' });
+    if (task.clearance?.status === 'granted') return res.status(400).json({ success: false, message: 'Clearance is already granted.' });
+    await requestClearance(task, me);
+    res.json({ success: true, data: task });
+  } catch (error) {
+    res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+};
+
+// IT Manager only: grant the IT clearance or send it back.
+const decideTaskClearance = async (req, res) => {
+  if (!requireMember(req, res)) return;
+  if (!isItManagerRole(req.user.role)) return res.status(403).json({ success: false, message: 'Only the IT Manager can give IT clearance.' });
+  try {
+    const task = await loadOffboarding(req, res);
+    if (!task) return;
+    const decision = req.body?.decision === 'grant' ? 'grant' : req.body?.decision === 'return' ? 'return' : null;
+    if (!decision) return res.status(400).json({ success: false, message: 'Choose grant or send back.' });
+    if (decision === 'return' && !String(req.body?.note || '').trim()) return res.status(400).json({ success: false, message: 'Say what still needs doing.' });
+    if (decision === 'grant' && (task.subtasks || []).some((s) => !s.done) && !req.body?.force) {
+      return res.status(400).json({ success: false, message: 'Some steps are not ticked yet.', openSteps: task.subtasks.filter((s) => !s.done).map((s) => s.title) });
+    }
+    await decideClearance(task, nameOf(req.user), decision, req.body?.note);
+    res.json({ success: true, data: task });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+module.exports = { listTemplates, createTemplate, updateTemplate, deleteTemplate, runTemplate, requestTaskClearance, decideTaskClearance };

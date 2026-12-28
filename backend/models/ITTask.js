@@ -108,6 +108,15 @@ const ITTaskSchema = new mongoose.Schema({
   templateKind: { type: String, default: '' },
   checklistFor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   offboardingFor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  // Offboarding ends with the IT Manager's clearance; nobody else can close it.
+  clearance: {
+    status: { type: String, enum: ['', 'requested', 'granted', 'returned'], default: '' },
+    requestedAt: { type: Date },
+    requestedByName: { type: String, default: '' },
+    decidedAt: { type: Date },
+    decidedByName: { type: String, default: '' },
+    note: { type: String, default: '', maxlength: 1000 },
+  },
   intakeStatus: { type: String, enum: ['', 'new', 'accepted', 'declined'], default: '' },
   requestType: { type: String, default: '' },
   declineReason: { type: String, default: '' },
@@ -182,6 +191,17 @@ ITTaskSchema.post('init', function rememberWorkflow() {
 });
 
 ITTaskSchema.pre('save', function trackLifecycle(next) {
+  // An offboarding checklist cannot be closed (board drag, bulk, approve…) without the
+  // IT Manager's clearance: trying to finish it asks for clearance instead.
+  if (this.templateKind === 'offboarding' && this.clearance?.status !== 'granted'
+    && (this.status === 'done' || ['completed', 'approved'].includes(this.workflowStatus))) {
+    this.status = 'ongoing';
+    this.workflowStatus = 'submitted';
+    this.approvalStatus = 'pending_approval';
+    if (this.clearance?.status !== 'requested') {
+      this.set('clearance', { status: 'requested', requestedAt: new Date(), requestedByName: this.$locals.actorName || '' });
+    }
+  }
   const isDone = this.status === 'done' || ['completed', 'approved'].includes(this.workflowStatus);
   // The clock starts when work really begins, not when it is merely assigned.
   const isActive = !isDone && (['in_progress', 'submitted'].includes(this.workflowStatus)

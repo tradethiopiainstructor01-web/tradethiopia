@@ -97,6 +97,7 @@ import {
   timeAgo,
 } from '../utils/itIssue';
 
+import OffboardingClearance from './OffboardingClearance';
 import { useCanAssign } from '../utils/useCanAssign';
 const API = () => import.meta.env.VITE_API_URL;
 const displayName = (user = {}) => user.fullName || user.name || user.username || user.email || '';
@@ -607,6 +608,8 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
                   </Box>
                 )}
               </Box>
+
+              <OffboardingClearance task={task} permissions={permissions} myName={myName} onUpdated={applyUpdate} />
 
               {/* Subtasks / checklist */}
               <Box mb={6}>

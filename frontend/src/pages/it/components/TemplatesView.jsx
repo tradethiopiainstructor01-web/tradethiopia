@@ -269,7 +269,10 @@ function ChecklistRow({ c, onOpen }) {
         <HStack spacing={2}>
           <Text fontWeight="700" fontSize="13px" noOfLines={1}>{c.title}</Text>
           <Badge colorScheme={KIND_META[c.kind]?.color || 'gray'} fontSize="9px">{KIND_META[c.kind]?.label}</Badge>
-          {c.finished && <Badge colorScheme="green" fontSize="9px">done</Badge>}
+          {c.clearance === 'requested' && <Badge colorScheme="purple" fontSize="9px">waiting for IT Manager clearance</Badge>}
+          {c.clearance === 'returned' && <Badge colorScheme="orange" fontSize="9px">sent back</Badge>}
+          {c.clearance === 'granted' && <Badge colorScheme="green" fontSize="9px">✓ cleared by {c.clearanceBy}</Badge>}
+          {c.finished && c.clearance !== 'granted' && <Badge colorScheme="green" fontSize="9px">done</Badge>}
           {c.overdue && <Badge colorScheme="red" fontSize="9px">overdue</Badge>}
         </HStack>
         <Progress mt={1.5} value={pct} size="xs" borderRadius="full" colorScheme={c.finished ? 'green' : c.overdue ? 'red' : 'blue'} />
@@ -365,7 +368,7 @@ export default function TemplatesView() {
                   </HStack>
                   <Text fontSize="12px" color={muted} mt={2} flex="1">{t.description}</Text>
                   {t.builtInKey === 'offboarding' && (
-                    <Text fontSize="11px" mt={2} p={2} borderRadius="lg" bg={autoBg}>⚡ Starts automatically when HR records a resignation, owned by the Team Leader.</Text>
+                    <Text fontSize="11px" mt={2} p={2} borderRadius="lg" bg={autoBg}>⚡ Starts automatically when HR records a resignation. The Team Leader does the steps; the IT Manager gives the final clearance and HR is told.</Text>
                   )}
                   <Button
                     mt={3}

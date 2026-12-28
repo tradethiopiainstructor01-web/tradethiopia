@@ -75,6 +75,8 @@ router.post('/templates', templateController.createTemplate);
 router.put('/templates/:templateId', templateController.updateTemplate);
 router.delete('/templates/:templateId', templateController.deleteTemplate);
 router.post('/templates/:templateId/run', templateController.runTemplate);
+router.post('/checklists/:taskId/clearance/request', templateController.requestTaskClearance);
+router.post('/checklists/:taskId/clearance/decide', templateController.decideTaskClearance);
 router.get('/duties', dutyController.listDuties);
 router.post('/duties', dutyController.createDuty);
 router.put('/duties/:dutyId', dutyController.updateDuty);
