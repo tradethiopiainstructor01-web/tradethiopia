@@ -5,6 +5,28 @@ const User = require('../models/user.model');
 const Notification = require('../models/Notification');
 const { emitNotification } = require('./it.controller')._helpers;
 const { generateUniqueKey, ensureProjectKey, backfillIssueKeys } = require('../services/itIssueKeys');
+const { syncRepoAccess } = require('../services/itProjectTeam');
+
+const personName = (u = {}) => u.fullName || u.name || u.username || u.email || '';
+
+// Turn requested user ids into { user, name } members. A Team Leader cannot add the
+// IT Manager, and keeps any Manager already on the team (he cannot see them).
+const resolveMembers = async (req, userIds = [], previous = []) => {
+  const ids = [...new Set((Array.isArray(userIds) ? userIds : []).map(String).filter((id) => /^[a-f\d]{24}$/i.test(id)))];
+  const users = ids.length ? await User.find({ _id: { $in: ids } }).select('fullName name username email role status').lean() : [];
+  const leader = !isItManagerRole(req.user?.role);
+  const prevByUser = new Map(previous.filter((m) => m.user).map((m) => [String(m.user), m]));
+  const members = users
+    .filter((u) => !(leader && isItManagerRole(u.role)))
+    .map((u) => prevByUser.get(String(u._id)) || { user: u._id, name: personName(u), addedByName: personName(req.user), addedAt: new Date() });
+  if (leader && previous.length) {
+    const managerIds = previous.filter((m) => m.user).map((m) => m.user);
+    const managers = managerIds.length ? await User.find({ _id: { $in: managerIds } }).select('role').lean() : [];
+    const keep = new Set(managers.filter((u) => isItManagerRole(u.role)).map((u) => String(u._id)));
+    previous.filter((m) => keep.has(String(m.user)) && !members.some((x) => String(x.user) === String(m.user))).forEach((m) => members.push(m));
+  }
+  return members;
+};
 
 const isDoneTask = (task = {}) => task.status === 'done' || task.workflowStatus === 'completed';
 const pointsOf = (task = {}) => Number(task.storyPoints) || 0;
@@ -57,9 +79,9 @@ const WORK_CATEGORIES = Project.schema.path('workCategory').enumValues;
 const cleanCategory = (value) => (WORK_CATEGORIES.includes(value) ? value : '');
 
 const createProject = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!requireLead(req, res)) return;
   try {
-    const { name, description, startDate, endDate, status, key, lead, color, wipLimits, workCategory } = req.body;
+    const { name, description, startDate, endDate, status, key, lead, color, wipLimits, workCategory, memberIds } = req.body;
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Project name is required' });
     }
@@ -80,6 +102,7 @@ const createProject = async (req, res) => {
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       status: status || 'planning',
+      members: await resolveMembers(req, memberIds),
       createdBy: req.user?._id,
     });
     res.status(201).json({ success: true, data: project });
@@ -390,7 +413,34 @@ const cancelProjectDelete = async (req, res) => {
   }
 };
 
+// PUT /:id/members { userIds } — set the project team (IT Manager or Team Leader).
+// New members get access to the linked GitHub repository; removed members lose it.
+const setProjectMembers = async (req, res) => {
+  if (!requireLead(req, res)) return;
+  try {
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+    const previous = (project.members || []).map((m) => (m.toObject ? m.toObject() : m));
+    const members = await resolveMembers(req, req.body?.userIds, previous);
+    const key = (m) => String(m.user || m.name);
+    const before = new Set(previous.map(key));
+    const after = new Set(members.map(key));
+    const added = members.filter((m) => !before.has(key(m)));
+    const removed = previous.filter((m) => !after.has(key(m)));
+    project.members = members;
+    await project.save();
+    const github = project.repo?.fullName
+      ? await syncRepoAccess(project, { add: added, remove: removed }).catch((e) => [{ status: 'failed', message: e.message }])
+      : [];
+    res.json({ success: true, data: { members: project.members, added: added.length, removed: removed.length, repo: project.repo?.fullName || '', github } });
+  } catch (error) {
+    console.error('setProjectMembers error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
+  setProjectMembers,
   requestProjectDelete,
   cancelProjectDelete,
   getProjects,

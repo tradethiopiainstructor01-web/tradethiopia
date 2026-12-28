@@ -87,6 +87,7 @@ router.delete('/duties/:dutyId', dutyController.deleteDuty);
 router.get('/', itProjectController.getProjects);
 router.post('/', itProjectController.createProject);
 router.put('/:id', itProjectController.updateProject);
+router.put('/:id/members', itProjectController.setProjectMembers);
 router.delete('/:id', itProjectController.deleteProject);
 router.post('/:id/delete-request', itProjectController.requestProjectDelete);
 router.delete('/:id/delete-request', itProjectController.cancelProjectDelete);

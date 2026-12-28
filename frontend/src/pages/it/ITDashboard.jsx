@@ -389,7 +389,7 @@ export default function ITDashboard() {
         personaLabel={persona.label}
         isOfficer={isOfficer}
         isLeader={isLeader}
-        canCreateProject={Boolean(persona.canManageProjects)}
+        canCreateProject={Boolean(persona.canCreateProjects)}
       />
 
       <Box

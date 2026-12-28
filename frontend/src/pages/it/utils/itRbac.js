@@ -32,6 +32,8 @@ export const getItPersona = (user = {}) => {
       isManager: true,
       canAssignManagers: true,
       canManageProjects: true,
+      canCreateProjects: true,
+      canManageProjectTeam: true,
       canRunSprints: true,
       canManageUsers: true,
       canDeleteTasks: true,
@@ -57,6 +59,9 @@ export const getItPersona = (user = {}) => {
       isManager: false,
       canAssignManagers: false,
       canManageProjects: false,
+      // Creates projects and manages their teams; delete still goes through the Manager.
+      canCreateProjects: true,
+      canManageProjectTeam: true,
       canRunSprints: true,
       canRequestProjectDelete: true,
       canManageUsers: false,

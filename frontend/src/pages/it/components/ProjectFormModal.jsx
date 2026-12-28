@@ -26,8 +26,8 @@ import {
 import { FiCalendar, FiFolder } from 'react-icons/fi';
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
-import { isActiveTeamMember } from '../utils/itProject';
 import { WORK_CATEGORIES } from '../utils/itCategories';
+import { TeamPicker, describeAccess, saveProjectTeam, useProjectTeamOptions } from './ProjectTeamPicker';
 
 const toDateInput = (value) => (value ? new Date(value).toISOString().slice(0, 10) : '');
 
@@ -40,7 +40,7 @@ const PROJECT_STATUSES = [
 
 export default function ProjectFormModal({ isOpen, project, onClose, onSaved }) {
   const toast = useToast();
-  const { currentUser, users } = useUserStore();
+  const { currentUser } = useUserStore();
   const token = currentUser?.token;
   const isEdit = Boolean(project?._id);
 
@@ -61,9 +61,10 @@ export default function ProjectFormModal({ isOpen, project, onClose, onSaved }) 
   const [workCategory, setWorkCategory] = useState('');
   const [wipProgress, setWipProgress] = useState('');
   const [wipReview, setWipReview] = useState('');
+  const [memberIds, setMemberIds] = useState([]);
   const fieldBg = useColorModeValue('white', 'gray.800');
-  const leadOptions = (users || []).filter(isActiveTeamMember)
-    .map((u) => u.fullName || u.name || u.username).filter(Boolean).sort();
+  const teamOptions = useProjectTeamOptions();
+  const leadOptions = teamOptions.map((u) => u.fullName || u.name || u.username).filter(Boolean).sort();
   const suggestKey = (value) => {
     const words = String(value).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
     if (words.length === 0) return '';
@@ -84,6 +85,7 @@ export default function ProjectFormModal({ isOpen, project, onClose, onSaved }) 
       setWorkCategory(project?.workCategory || '');
       setWipProgress(project?.wipLimits?.in_progress ? String(project.wipLimits.in_progress) : '');
       setWipReview(project?.wipLimits?.review ? String(project.wipLimits.review) : '');
+      setMemberIds((project?.members || []).map((m) => String(m.user)).filter(Boolean));
     }
   }, [isOpen, project]);
 
@@ -103,19 +105,26 @@ export default function ProjectFormModal({ isOpen, project, onClose, onSaved }) 
         lead,
         workCategory,
         wipLimits: { in_progress: Number(wipProgress) || 0, review: Number(wipReview) || 0 },
-        ...(isEdit ? {} : { key: projectKey }),
+        ...(isEdit ? {} : { key: projectKey, memberIds }),
       };
       const base = import.meta.env.VITE_API_URL;
+      let access = '';
       if (isEdit) {
         await axios.put(`${base}/api/it-projects/${project._id}`, payload, {
           headers: { Authorization: `Bearer ${token}` },
         });
+        const before = (project?.members || []).map((m) => String(m.user)).sort().join(',');
+        if ([...memberIds].sort().join(',') !== before) {
+          const res = await saveProjectTeam(token, project._id, memberIds);
+          access = describeAccess(res.github, res.repo);
+        }
       } else {
         await axios.post(`${base}/api/it-projects`, payload, {
           headers: { Authorization: `Bearer ${token}` },
         });
+        if (memberIds.length) access = 'Link a GitHub repository in the Code tab and the team gets access automatically.';
       }
-      toast({ title: isEdit ? 'Project updated' : 'Project created', status: 'success', duration: 2500 });
+      toast({ title: isEdit ? 'Project updated' : 'Project created', description: access || undefined, status: 'success', duration: access ? 8000 : 2500, isClosable: true });
       onSaved?.();
       onClose();
     } catch (err) {
@@ -191,6 +200,13 @@ export default function ProjectFormModal({ isOpen, project, onClose, onSaved }) 
                     </Select>
                   </FormControl>
                 </SimpleGrid>
+                <FormControl>
+                  <FormLabel fontSize="xs" fontWeight="600" mb={1}>Team ({memberIds.length})</FormLabel>
+                  <Box border="1px solid" borderColor={borderColor} borderRadius="lg" bg={fieldBg} py={1}>
+                    <TeamPicker value={memberIds} onChange={setMemberIds} maxH="220px" />
+                  </Box>
+                  <Text fontSize="11px" color="gray.500" mt={1}>Members with a GitHub username on their profile get access to the project&apos;s repository automatically.</Text>
+                </FormControl>
                 <FormControl>
                   <FormLabel fontSize="xs" fontWeight="600" mb={1}>Business area (for reports)</FormLabel>
                   <Select size="sm" value={workCategory} onChange={(e) => setWorkCategory(e.target.value)} placeholder="Choose an area" borderRadius="lg" bg={fieldBg}>
