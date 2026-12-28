@@ -105,6 +105,8 @@ import axiosInstance from '../services/axiosInstance';
 import { normalizeRole, useUserStore } from '../store/user';
 import { buildEmployeeExportData, exportEmployeePdf, exportEmployeeWord } from '../utils/employeeExport';
 import { calculateNetSalary, formatETB } from '../utils/ethiopianTax';
+import PositionFields, { placementFromUser, placementPayload } from './org/PositionFields';
+import useOrganization from '../hooks/useOrganization';
 
 const isTrainingEnabled = (value) =>
   ['on', 'active', 'approved', 'enabled', 'true'].includes(
@@ -345,6 +347,8 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const org = useOrganization();
+  const [placement, setPlacement] = useState(placementFromUser());
   const [editForm, setEditForm] = useState({
     username: '',
     email: '',
@@ -370,6 +374,7 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
       salaryBankAccountNumber: currentEmp.salaryBankAccountNumber || currentEmp.personalInformation?.salaryBankAccountNumber || currentEmp.bankAccountNumber || '',
       tinNumber: currentEmp.tinNumber || currentEmp.personalInformation?.tinNumber || '',
     });
+    setPlacement(placementFromUser(currentEmp));
     setShowPassword(false);
     setIsEditModalOpen(true);
   };
@@ -383,7 +388,7 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
         username: editForm.username,
         email: editForm.email,
         fullName: editForm.fullName,
-        role: editForm.role,
+        ...placementPayload(placement),
         status: editForm.status,
         salary: Number(editForm.salary) || 0,
         salaryBankAccountNumber: editForm.salaryBankAccountNumber,
@@ -795,7 +800,7 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
                       {employee.resignedAt && (
                         <Badge colorScheme="orange" borderRadius="full" px={2.5} py={0.5}>Resigned {resignedOn(employee.resignedAt)}</Badge>
                       )}
-                      <Badge colorScheme="teal" borderRadius="full" px={2.5} py={0.5}>{employee.role || 'No role'}</Badge>
+                      <Badge colorScheme="teal" borderRadius="full" px={2.5} py={0.5}>{employee.jobTitle || org.roleLabel(employee.role) || 'No role'}</Badge>
                       <Badge
                         colorScheme={employee.examBypass ? 'purple' : 'gray'}
                         borderRadius="full"
@@ -1003,7 +1008,7 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
                           <DetailField label="Employee" value={employeeName} icon={FiUser} />
                           <DetailField label="Job title" value={employee.jobTitle} icon={FiBriefcase} />
                           <DetailField label="Hire date" value={formatDate(employee.hireDate)} icon={FiCalendar} />
-                          <DetailField label="System role" value={employee.role} icon={FiLock} />
+                          <DetailField label="System role" value={org.roleLabel(employee.role)} icon={FiLock} />
                           <DetailField label="Profile status" value={employee.infoStatus} icon={FiActivity} />
                           <DetailField label="Training status" value={employee.trainingStatus} icon={FiActivity} />
                         </SimpleGrid>
@@ -1277,7 +1282,7 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
                       >
                         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
                           <DetailField label="Account status" value={employee.status} icon={FiShield} />
-                          <DetailField label="System role" value={employee.role} icon={FiLock} />
+                          <DetailField label="System role" value={org.roleLabel(employee.role)} icon={FiLock} />
                           <DetailField label="Profile information status" value={employee.infoStatus} icon={FiActivity} />
                           <DetailField label="Training status" value={employee.trainingStatus} icon={FiActivity} />
                           <DetailField
@@ -1689,7 +1694,7 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
                         description="The stored role controls dashboard routing; workflow statuses are displayed separately."
                       >
                         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                          <DetailField label="Security role" value={employee.role} icon={FiLock} />
+                          <DetailField label="Security role" value={org.roleLabel(employee.role)} icon={FiLock} />
                           <DetailField label="Account status" value={employee.status} icon={FiShield} />
                           <DetailField label="Profile information status" value={employee.infoStatus} icon={FiActivity} />
                           <DetailField label="Training status" value={employee.trainingStatus} icon={FiActivity} />
@@ -2309,25 +2314,16 @@ const UserDetailDrawer = ({ isOpen, onClose, user: summaryUser, initialTab = 0, 
                 </FormControl>
               </SimpleGrid>
 
+              <PositionFields
+                size="sm"
+                value={placement}
+                onChange={(patch) => setPlacement((prev) => ({ ...prev, ...patch }))}
+              />
+
               <SimpleGrid columns={2} spacing={3}>
                 <FormControl>
-                  <FormLabel fontSize="xs" fontWeight="700" color="gray.700">Security Role</FormLabel>
-                  <Select
-                    size="sm"
-                    borderRadius="xl"
-                    value={editForm.role}
-                    onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
-                  >
-                    <option value="employee">Employee</option>
-                    <option value="hr">HR Manager</option>
-                    <option value="sales">Sales</option>
-                    <option value="it">IT Staff</option>
-                    <option value="finance">Finance</option>
-                    <option value="supervisor">Supervisor</option>
-                    <option value="COO">COO</option>
-                    <option value="COO2">COO 2</option>
-                    <option value="tessbinadmin">Tessbin Admin</option>
-                  </Select>
+                  <FormLabel fontSize="xs" fontWeight="700" color="gray.700">Access</FormLabel>
+                  <Text fontSize="sm" fontWeight="700" color="gray.700" pt={1.5}>{org.roleLabel(placement.role) || 'Not set'}</Text>
                 </FormControl>
 
                 <FormControl>

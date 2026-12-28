@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import PositionFields, { placementPayload } from '../components/org/PositionFields';
+import useOrganization from '../hooks/useOrganization';
 import {
   Badge,
   Box,
@@ -83,25 +85,6 @@ const departments = [
   'Academic Administrative',
 ];
 
-const roleOptions = [
-  'sales',
-  'HR',
-  'customerservice',
-  'CustomerSuccessManager',
-  'IT',
-  'finance',
-  'Instructor',
-  'SocialmediaManager',
-  'tradextv',
-  'EventManager',
-  'salesmanager',
-  'supervisor',
-  'reception',
-  'COO',
-  'COO2',
-  'CEO',
-  'tessbinadmin',
-];
 
 const departmentRoleMap = {
   Finance: 'finance',
@@ -113,8 +96,7 @@ const departmentRoleMap = {
   Tradex: 'tradextv',
   'Academic Administrative': 'HR',
   Tessbin: 'tessbinadmin',
-  Operations: 'COO2',
-  'COO 2': 'COO2',
+  Operations: 'COO',
   COO: 'COO',
 };
 
@@ -240,7 +222,8 @@ const CandidatePoolPage = () => {
   const [typeFilter, setTypeFilter] = useState('');
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [hireCandidate, setHireCandidate] = useState(null);
-  const [hireForm, setHireForm] = useState({ email: '', password: '', role: 'sales' });
+  const [hireForm, setHireForm] = useState({ email: '', password: '', role: 'sales', department: '', positionId: '', positionTouched: false });
+  const org = useOrganization();
   const [creatingAccount, setCreatingAccount] = useState(false);
   const toast = useToast();
   const panelBg = useColorModeValue('white', 'gray.800');
@@ -349,6 +332,9 @@ const CandidatePoolPage = () => {
       email: record.accountEmail || '',
       password: generatePassword(),
       role: record.accountRole || departmentRoleMap[record.department] || 'sales',
+      department: org.departmentByName(record.department)?.name || '',
+      positionId: '',
+      positionTouched: false,
     });
   };
 
@@ -360,8 +346,8 @@ const CandidatePoolPage = () => {
   const handleCreateAccount = async () => {
     if (!hireCandidate) return;
     const username = (hireCandidate.fullName || '').trim();
-    if (!username || !hireForm.email || !hireForm.password || !hireForm.role) {
-      toast({ title: 'Name, email, password and role are required', status: 'warning' });
+    if (!username || !hireForm.email || !hireForm.password || (!hireForm.positionId && !hireForm.role)) {
+      toast({ title: 'Name, email, password and position are required', status: 'warning' });
       return;
     }
 
@@ -373,6 +359,7 @@ const CandidatePoolPage = () => {
         email: hireForm.email.trim().toLowerCase(),
         password: hireForm.password,
         role: hireForm.role,
+        ...placementPayload(hireForm),
         status: 'active',
         jobTitle: hireCandidate.positionAppliedFor,
         phone: hireCandidate.phone,
@@ -627,12 +614,15 @@ const CandidatePoolPage = () => {
                   <Button variant="outline" onClick={() => setHireForm((current) => ({ ...current, password: generatePassword() }))}>Generate</Button>
                 </HStack>
               </FormControl>
-              <FormControl isRequired>
-                <FormLabel>Role</FormLabel>
-                <Select value={hireForm.role} onChange={(e) => setHireForm((current) => ({ ...current, role: e.target.value }))}>
-                  {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
-                </Select>
-              </FormControl>
+              <PositionFields
+                isRequired
+                columns={1}
+                value={hireForm}
+                onChange={(patch) => setHireForm((current) => ({ ...current, ...patch }))}
+              />
+              {hireCandidate?.positionAppliedFor && (
+                <Text fontSize="xs" color="gray.500">Applied for: {hireCandidate.positionAppliedFor}</Text>
+              )}
             </VStack>
           </ModalBody>
           <ModalFooter>

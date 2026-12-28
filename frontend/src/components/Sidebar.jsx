@@ -171,7 +171,7 @@ const Sidebar = ({ isCollapsed: controlledIsCollapsed, onToggleCollapse }) => {
   const location = useLocation();
 
   const isDocPath = location.pathname.startsWith("/documentlist") || location.pathname.startsWith("/EmployeeDocument") || location.pathname.startsWith("/employee-file-upload") || location.pathname.startsWith("/resources") || location.pathname.startsWith("/Addresource") || location.pathname.startsWith("/category") || location.pathname.startsWith("/documentupload");
-  const isStaffPath = location.pathname.startsWith("/users") || location.pathname.startsWith("/attendance") || location.pathname.startsWith("/leave-management") || location.pathname.startsWith("/employee-requests") || location.pathname.startsWith("/warnings");
+  const isStaffPath = location.pathname.startsWith("/users") || location.pathname.startsWith("/departments") || location.pathname.startsWith("/attendance") || location.pathname.startsWith("/leave-management") || location.pathname.startsWith("/employee-requests") || location.pathname.startsWith("/warnings");
   const isTrainingPath = location.pathname.startsWith("/candidate-pool") || location.pathname.startsWith("/hr-training") || location.pathname.startsWith("/course") || location.pathname.startsWith("/quiz") || location.pathname.startsWith("/awards");
   const isAssetPath = location.pathname.startsWith("/assets") || location.pathname.startsWith("/assetcategory");
   const isPayrollPath = location.pathname.startsWith("/payroll") || location.pathname.startsWith("/my-payroll");
@@ -388,6 +388,12 @@ const Sidebar = ({ isCollapsed: controlledIsCollapsed, onToggleCollapse }) => {
             label="Employee Directory"
             isCollapsed={effectiveIsCollapsed}
             isActive={isActive("/users")}
+          />
+          <SidebarSubItem
+            to="/departments"
+            label="Departments & Positions"
+            isCollapsed={effectiveIsCollapsed}
+            isActive={isActive("/departments")}
           />
           <SidebarSubItem
             to="/attendance"

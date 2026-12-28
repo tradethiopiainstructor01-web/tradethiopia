@@ -104,6 +104,8 @@ import axiosInstance from '../services/axiosInstance';
 import { useUserStore } from '../store/user.js';
 import { normalizeRole } from '../store/user.js';
 import { getUserDepartment } from '../utils/department.js';
+import useOrganization from '../hooks/useOrganization';
+import PositionFields, { placementFromUser, placementPayload, withoutPlacement } from '../components/org/PositionFields';
 import { calculateNetSalary, formatETB } from '../utils/ethiopianTax.js';
 import CreatePage from './CreatePage';
 import UserDetailDrawer from '../components/UserDetailDrawer.jsx';
@@ -133,6 +135,20 @@ const getMissingItems = (u) => {
 const HomePage = () => {
   const { fetchUsers, users, loading, error, updateUser, deleteUser, currentUser } = useUserStore();
   const isHrUser = normalizeRole(currentUser?.role || currentUser?.displayRole) === 'hr';
+  const org = useOrganization();
+  // Where someone sits: their department and the departments above it (Enisra Sales -> Enisra).
+  const departmentPathOf = useCallback((user) => {
+    const name = getUserDepartment(user);
+    const node = org.departmentByName(name);
+    const inTree = node && org.tree.find((d) => String(d._id) === String(node._id));
+    return inTree ? inTree.path : name ? [name] : [];
+  }, [org]);
+  const positionNameOf = useCallback(
+    (user) => org.positionById(user.positionId)?.name || user.jobTitle || 'No position',
+    [org],
+  );
+  const [accountPlacement, setAccountPlacement] = useState(placementFromUser());
+  const [drawerPlacement, setDrawerPlacement] = useState(placementFromUser());
   
   // URL search params for notification deep-linking to specific user drawer
   const [searchParams, setSearchParams] = useSearchParams();
@@ -208,7 +224,6 @@ const HomePage = () => {
   const [editGender, setEditGender] = useState('Male');
   const [editEducation, setEditEducation] = useState('');
   const [editLanguages, setEditLanguages] = useState('');
-  const [editRole, setEditRole] = useState('');
   const [editStatus, setEditStatus] = useState('active');
 
   // Toggle Switches state
@@ -254,6 +269,7 @@ const HomePage = () => {
       salaryBankAccountNumber: u?.salaryBankAccountNumber || u?.personalInformation?.salaryBankAccountNumber || u?.bankAccountNumber || '',
       tinNumber: u?.tinNumber || u?.personalInformation?.tinNumber || '',
     });
+    setAccountPlacement(placementFromUser(u));
     setShowEditPassword(false);
     setIsEditAccountOpen(true);
   };
@@ -266,7 +282,7 @@ const HomePage = () => {
         username: editAccountForm.username,
         email: editAccountForm.email,
         fullName: editAccountForm.fullName,
-        role: editAccountForm.role,
+        ...placementPayload(accountPlacement),
         status: editAccountForm.status,
         salary: Number(editAccountForm.salary) || 0,
         salaryBankAccountNumber: editAccountForm.salaryBankAccountNumber,
@@ -360,7 +376,7 @@ const HomePage = () => {
       setEditGender(selectedUser.gender || 'Male');
       setEditEducation(selectedUser.education || '');
       setEditLanguages(selectedUser.languages || 'English, Amharic');
-      setEditRole(selectedUser.role || '');
+      setDrawerPlacement(placementFromUser(selectedUser));
       setEditStatus(selectedUser.status || 'active');
       setAccountAccess(selectedUser.status === 'active');
       const normalizedTrainingStatus = String(selectedUser.trainingStatus || '').trim().toLowerCase();
@@ -471,9 +487,6 @@ const HomePage = () => {
     let result = users.filter(user => {
       if (user.username === "." || user.username === "..") return false;
       
-      const userDept = getUserDepartment(user) || user.department || user.jobTitle;
-      const matchesDept = deptFilter === 'All' || userDept === deptFilter;
-      const matchesRole = roleFilter === 'All' || user.role === roleFilter;
       // 1. Text Search matching across multiple fields
       const term = searchTerm.trim().toLowerCase();
       if (term) {
@@ -493,19 +506,15 @@ const HomePage = () => {
       
       // 2. Department matching
       if (deptFilter !== 'All') {
-        const userDept = (user.jobTitle || user.department || '').toLowerCase();
-        const targetDept = deptFilter.toLowerCase();
-        if (userDept !== targetDept && user.jobTitle !== deptFilter && user.department !== deptFilter) {
+        // A department also shows the people in its teams (Enisra shows Enisra Sales).
+        if (!departmentPathOf(user).some((name) => String(name || '').toLowerCase() === deptFilter.toLowerCase())) {
           return false;
         }
       }
       
       // 3. Role matching
       if (roleFilter !== 'All') {
-        const userRole = (user.role || '').toLowerCase();
-        const userDisplayRole = (user.displayRole || '').toLowerCase();
-        const targetRole = roleFilter.toLowerCase();
-        if (userRole !== targetRole && userDisplayRole !== targetRole && user.role !== roleFilter) {
+        if (positionNameOf(user) !== roleFilter) {
           return false;
         }
       }
@@ -621,28 +630,55 @@ const HomePage = () => {
   ]);
 
   // Unique select options
-  const departments = useMemo(() => {
-    const list = new Set();
-    users.forEach(u => {
-      if (u.jobTitle && u.jobTitle.trim() && u.jobTitle !== '.' && u.jobTitle !== '..') {
-        list.add(u.jobTitle.trim());
-      }
-      if (u.department && u.department.trim()) {
-        list.add(u.department.trim());
-      }
-    });
-    return ['All', ...Array.from(list).sort()];
-  }, [users]);
+  const listedUsers = useMemo(
+    () => users.filter((u) => u.username !== '.' && u.username !== '..'),
+    [users],
+  );
 
-  const roles = useMemo(() => {
-    const list = new Set();
-    users.forEach(u => {
-      if (u.role && u.role.trim() && u.role !== '.' && u.role !== '..') {
-        list.add(u.role.trim());
-      }
+  // Official departments in tree order, each with its head count (teams included).
+  // Old values still on a record come last so nobody is hidden.
+  const departmentOptions = useMemo(() => {
+    const counts = new Map();
+    listedUsers.forEach((u) => departmentPathOf(u).forEach((name) => counts.set(name, (counts.get(name) || 0) + 1)));
+    const official = org.tree.map((d) => ({ name: d.name, depth: d.depth, count: counts.get(d.name) || 0, official: true }));
+    const known = new Set(official.map((d) => d.name));
+    const leftover = Array.from(counts.keys())
+      .filter((name) => !known.has(name) && !org.departmentByName(name))
+      .sort()
+      .map((name) => ({ name, depth: 0, count: counts.get(name), official: false }));
+    return [...official, ...leftover];
+  }, [listedUsers, departmentPathOf, org]);
+
+  // Positions held by the people in the chosen department, so the list stays short.
+  // With no department chosen they are grouped under each department.
+  const positionGroups = useMemo(() => {
+    const groups = new Map();
+    listedUsers.forEach((u) => {
+      const path = departmentPathOf(u);
+      if (deptFilter !== 'All' && !path.some((name) => name.toLowerCase() === deptFilter.toLowerCase())) return;
+      const group = deptFilter !== 'All' ? deptFilter : (path[path.length - 1] || 'No department');
+      if (!groups.has(group)) groups.set(group, new Map());
+      const name = positionNameOf(u);
+      groups.get(group).set(name, (groups.get(group).get(name) || 0) + 1);
     });
-    return ['All', ...Array.from(list).sort()];
-  }, [users]);
+    const order = new Map(org.positions.map((p, i) => [p.name, i]));
+    const deptOrder = new Map(org.tree.map((d, i) => [d.name, i]));
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => (deptOrder.get(a) ?? 999) - (deptOrder.get(b) ?? 999) || a.localeCompare(b))
+      .map(([department, items]) => ({
+        department,
+        items: Array.from(items.entries())
+          .sort(([a], [b]) => (order.get(a) ?? 999) - (order.get(b) ?? 999) || a.localeCompare(b))
+          .map(([name, count]) => ({ name, count })),
+      }));
+  }, [listedUsers, departmentPathOf, positionNameOf, deptFilter, org]);
+
+  // A position from another department makes no sense after switching department.
+  useEffect(() => {
+    if (roleFilter === 'All') return;
+    const stillListed = positionGroups.some((g) => g.items.some((item) => item.name === roleFilter));
+    if (!stillListed) setRoleFilter('All');
+  }, [positionGroups, roleFilter]);
 
   // Stats summaries
   const stats = useMemo(() => {
@@ -675,7 +711,7 @@ const HomePage = () => {
     setIsSavingDetails(true);
     try {
       const payload = {
-        ...selectedUser,
+        ...withoutPlacement(selectedUser),
         jobTitle: editJobTitle,
         employmentType: editEmploymentType,
         salary: Number(editSalary),
@@ -684,7 +720,7 @@ const HomePage = () => {
         gender: editGender,
         education: editEducation,
         languages: editLanguages,
-        role: editRole,
+        ...placementPayload(drawerPlacement),
         status: accountAccess ? 'active' : 'inactive',
         trainingStatus: trainingAccess ? 'on' : 'off',
         examStatus: examAccess ? 'on' : 'off',
@@ -1001,29 +1037,39 @@ const HomePage = () => {
               </InputGroup>
 
               <Select 
-                placeholder="Department" 
+                placeholder="All departments" 
                 size="sm" 
-                maxW="140px" 
+                maxW="190px" 
                 borderRadius="xl"
                 value={deptFilter === 'All' ? '' : deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value || 'All')}
               >
-                {departments.filter(d => d !== 'All').map(d => (
-                  <option key={d} value={d}>{d}</option>
+                {departmentOptions.map((d) => (
+                  <option key={d.name} value={d.name}>
+                    {`${'\u00A0\u00A0\u00A0'.repeat(d.depth)}${d.depth ? '↳ ' : ''}${d.name}${d.official ? '' : ' (old value)'} (${d.count})`}
+                  </option>
                 ))}
               </Select>
 
               <Select 
-                placeholder="Role" 
+                placeholder={deptFilter === 'All' ? 'All positions' : `All in ${deptFilter}`} 
                 size="sm" 
-                maxW="130px" 
+                maxW="210px" 
                 borderRadius="xl"
                 value={roleFilter === 'All' ? '' : roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value || 'All')}
               >
-                {roles.filter(r => r !== 'All').map(r => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
+                {deptFilter !== 'All'
+                  ? (positionGroups[0]?.items || []).map((item) => (
+                    <option key={item.name} value={item.name}>{`${item.name} (${item.count})`}</option>
+                  ))
+                  : positionGroups.map((group) => (
+                    <optgroup key={group.department} label={group.department}>
+                      {group.items.map((item) => (
+                        <option key={`${group.department}-${item.name}`} value={item.name}>{`${item.name} (${item.count})`}</option>
+                      ))}
+                    </optgroup>
+                  ))}
               </Select>
 
               <Select 
@@ -1267,7 +1313,7 @@ const HomePage = () => {
 
               {roleFilter !== 'All' && (
                 <Tag size="sm" colorScheme="teal" borderRadius="full">
-                  <TagLabel>Role: {roleFilter}</TagLabel>
+                  <TagLabel>Position: {roleFilter}</TagLabel>
                   <TagCloseButton onClick={() => setRoleFilter('All')} />
                 </Tag>
               )}
@@ -1398,11 +1444,12 @@ const HomePage = () => {
                           <Text fontSize="xs" fontWeight="700" color="gray.500">{getEmployeeId(user)}</Text>
                         </Td>
                         <Td>
-                          <Text fontSize="xs" fontWeight="700" color="gray.700">{user.jobTitle || 'General'}</Text>
+                          <Text fontSize="xs" fontWeight="700" color="gray.700">{getUserDepartment(user) || 'Not set'}</Text>
+                          {user.jobTitle && <Text fontSize="10px" color="gray.500">{user.jobTitle}</Text>}
                         </Td>
                         <Td>
                           <Badge colorScheme="teal" px={2} borderRadius="md" textTransform="none" fontSize="10px" fontWeight="700">
-                            {user.role || 'Employee'}
+                            {org.roleLabel(user.role) || 'Employee'}
                           </Badge>
                         </Td>
                         <Td w="100px">
@@ -1495,7 +1542,7 @@ const HomePage = () => {
                         <Text fontSize="10px" color="gray.400" textAlign="center">{user.email}</Text>
                       </VStack>
                       <Badge colorScheme="teal" px={2.5} borderRadius="full" fontSize="10px">
-                        {user.role || 'Employee'}
+                        {user.jobTitle || org.roleLabel(user.role) || 'Employee'}
                       </Badge>
                       <HStack w="full" px={2} justify="space-between" fontSize="xs">
                         <Text color="gray.450" fontWeight="600">Record completeness</Text>
@@ -1676,8 +1723,10 @@ const HomePage = () => {
                             <Text color="gray.450" fontWeight="600">Job Title</Text>
                             <Input 
                               size="xs" 
-                              value={editJobTitle} 
+                              value={drawerPlacement.positionId ? (org.positionById(drawerPlacement.positionId)?.name || editJobTitle) : editJobTitle} 
                               onChange={(e) => setEditJobTitle(e.target.value)} 
+                              isReadOnly={Boolean(drawerPlacement.positionId)}
+                              title={drawerPlacement.positionId ? 'Set by the position (Access tab)' : undefined}
                               borderRadius="md"
                             />
                           </VStack>
@@ -1818,28 +1867,15 @@ const HomePage = () => {
                   <TabPanel p={0}>
                     <VStack align="stretch" spacing={4} fontSize="xs">
                       <Box>
-                        <Text color="gray.450" fontWeight="600" mb={1.5}>Security Role</Text>
-                        <Select 
-                          size="sm" 
-                          borderRadius="xl"
-                          value={editRole}
-                          onChange={(e) => setEditRole(e.target.value)}
-                        >
-                          <option value="employee">Employee</option>
-                          <option value="hr">HR Manager</option>
-                          <option value="sales">Sales</option>
-                          <option value="finance">Finance</option>
-                          <option value="supervisor">Supervisor</option>
-                          <option value="COO">COO</option>
-                          <option value="COO2">COO 2</option>
-                          <option value="tessbinadmin">Tessbin Admin</option>
-                          <option value="IT Officer">IT Officer</option>
-                          <option value="IT Team Leader">IT Team Leader</option>
-                          <option value="IT Manager">IT Manager</option>
-                          <option value="HR">HR</option>
-                        </Select>
-                        <Text fontSize="10px" color="gray.400" mt={1}>
-                          Roles restrict or allow user credentials access levels across platform dashboards.
+                        <Text color="gray.450" fontWeight="600" mb={1.5}>Department & position</Text>
+                        <PositionFields
+                          size="sm"
+                          columns={1}
+                          value={drawerPlacement}
+                          onChange={(patch) => setDrawerPlacement((prev) => ({ ...prev, ...patch }))}
+                        />
+                        <Text fontSize="10px" color="gray.400" mt={2}>
+                          The position sets the job title and which dashboards this person can open. Save the profile to apply it.
                         </Text>
                       </Box>
                     </VStack>
@@ -2090,27 +2126,18 @@ const HomePage = () => {
                 </FormControl>
               </SimpleGrid>
 
+              <PositionFields
+                size="sm"
+                value={accountPlacement}
+                onChange={(patch) => setAccountPlacement((prev) => ({ ...prev, ...patch }))}
+              />
+
               <SimpleGrid columns={2} spacing={3}>
                 <FormControl>
-                  <FormLabel fontSize="xs" fontWeight="700" color="gray.700">Security Role</FormLabel>
-                  <Select
-                    size="sm"
-                    borderRadius="xl"
-                    value={editAccountForm.role}
-                    onChange={(e) => setEditAccountForm({ ...editAccountForm, role: e.target.value })}
-                  >
-                    <option value="employee">Employee</option>
-                    <option value="hr">HR Manager</option>
-                    <option value="sales">Sales</option>
-                    <option value="IT Officer">IT Officer</option>
-                    <option value="IT Team Leader">IT Team Leader</option>
-                    <option value="IT Manager">IT Manager</option>
-                    <option value="finance">Finance</option>
-                    <option value="supervisor">Supervisor</option>
-                    <option value="COO">COO</option>
-                    <option value="COO2">COO 2</option>
-                    <option value="tessbinadmin">Tessbin Admin</option>
-                  </Select>
+                  <FormLabel fontSize="xs" fontWeight="700" color="gray.700">Access</FormLabel>
+                  <Text fontSize="sm" fontWeight="700" color="gray.700" pt={1.5}>
+                    {org.roleLabel(accountPlacement.role) || 'Not set'}
+                  </Text>
                 </FormControl>
 
                 <FormControl>

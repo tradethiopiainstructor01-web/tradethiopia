@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const User = require('../models/user.model.js');
 const { guardAccountUpdate } = require('./resignationController');
+const { applyPosition, OrgError } = require('../services/organizationService');
+const { defaultDepartmentForRole } = require('../constants/organization');
 const { isClosedAccount, CLOSED_MESSAGE } = require('../middleware/auth');
 const jwt = require('jsonwebtoken');
 const { createResponseCache, cacheHandler } = require('../utils/responseCache');
@@ -191,8 +193,17 @@ const createuser = async (req, res) => {
             return res.status(400).json({ success: false, message: "Username already exists" });
         }
 
+        // A chosen position decides access, department and job title.
+        const placement = await applyPosition({
+            role,
+            department,
+            jobTitle,
+            ...(req.body.positionId !== undefined ? { positionId: req.body.positionId } : {}),
+            ...(status ? { status } : {}),
+        });
+
         // Set default status: active for salaried registrations and core staff roles
-        const normalizedRole = String(role || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+        const normalizedRole = String(placement.role || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
         const activeRoles = new Set(['admin', 'hr', 'coo', 'coo2', '2coo', 'ceo']);
         const hasSalary = salary !== undefined && salary !== null && Number(salary) > 0;
         const userStatus = status || (hasSalary || activeRoles.has(normalizedRole) ? "active" : "inactive");
@@ -211,14 +222,15 @@ const createuser = async (req, res) => {
             username: normalizedUsername,
             email: normalizedEmail,
             password, 
-            role, 
+            role: placement.role, 
+            positionId: placement.positionId || null,
             status: userStatus,
             fullName: fullName || normalizedUsername,
             altEmail,
             altPhone,
             gender,
-            department: department || (/tessbin/i.test(role) ? 'Tessbin' : (jobTitle || '')),
-            jobTitle,
+            department: placement.department || defaultDepartmentForRole(placement.role),
+            jobTitle: placement.jobTitle,
             hireDate: hireDate || new Date(),
             employmentType,
             education,
@@ -258,6 +270,8 @@ const createuser = async (req, res) => {
         res.status(201).json({ success: true, data: createdUser });
 
     } catch (error) {
+        if (error instanceof OrgError) return res.status(error.status).json({ success: false, message: error.message });
+        if (error.name === 'ValidationError') return res.status(400).json({ success: false, message: error.message });
         console.error("Error in creating user:", error.message);
         res.status(500).json({ success: false, message: "Server error" });
     }
@@ -284,7 +298,7 @@ const getuser = async (req, res) => {
         const Document = mongoose.models.Document || require('../models/Document');
         const [users, documents] = await Promise.all([
             User.find({}).select(
-                '_id username email role status fullName jobTitle itSpecialty itSpecialtyNote photo guarantorFile phone gender education location digitalId managerId employmentType hireDate resignedAt resignationNote salary infoStatus trainingStatus examStatus examBypass createdAt updatedAt'
+                '_id username email role positionId department status fullName jobTitle itSpecialty itSpecialtyNote photo guarantorFile phone gender education location digitalId managerId employmentType hireDate resignedAt resignationNote salary infoStatus trainingStatus examStatus examBypass createdAt updatedAt'
             ),
             Document.find({}).select('userId employeeName').lean(),
         ]);
@@ -362,6 +376,8 @@ const getuser = async (req, res) => {
                 username: userObj.username,
                 email: userObj.email,
                 role: userObj.role,
+                positionId: userObj.positionId || null,
+                department: userObj.department || '',
                 status: userObj.status,
                 resignedAt: userObj.resignedAt || null,
                 resignationNote: userObj.resignationNote || '',
@@ -504,7 +520,7 @@ const updateuser = async (req, res) => {
         }
 
         // Update user and return the updated user
-        const guarded = await guardAccountUpdate(id, userUpdates, req.user);
+        const guarded = await applyPosition(await guardAccountUpdate(id, userUpdates, req.user), id);
         const updatedUser = await User.findByIdAndUpdate(id, guarded, { new: true, runValidators: true }).select('-password');
         if (!updatedUser) {
             return res.status(404).json({ success: false, message: "User not found" });
@@ -532,6 +548,7 @@ const updateuser = async (req, res) => {
             }
         });
     } catch (error) {
+        if (error instanceof OrgError) return res.status(error.status).json({ success: false, message: error.message });
         console.error("Error updating user:", error.message);
         if (error.code === 11000) {
             const field = Object.keys(error.keyPattern || {})[0] || 'field';

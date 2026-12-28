@@ -81,6 +81,7 @@ import {
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useUserStore, normalizeRole } from '../store/user';
 import axiosInstance from '../services/axiosInstance';
+import { DepartmentSelect } from '../components/org/PositionFields';
 
 /* ─── Default Sample Activity Stream ─── */
 const INITIAL_ACTIVITIES = [
@@ -1329,13 +1330,12 @@ export default function HRProfilePage() {
                           <FormLabel fontSize="12px" fontWeight="700" color={textColor}>
                             Department
                           </FormLabel>
-                          <Input
+                          <DepartmentSelect
                             name="department"
                             value={formData.department}
-                            onChange={handleInputChange}
+                            onChange={(value) => handleInputChange({ target: { name: 'department', value } })}
                             borderRadius="lg"
                             fontSize="13px"
-                            placeholder="Human Resources"
                           />
                         </FormControl>
 

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useUserStore } from "./store/user";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const CreatePage = lazy(() => import("./pages/CreatePage"));
+const DepartmentsPage = lazy(() => import("./pages/DepartmentsPage"));
 const CreateQuiz = lazy(() => import("./pages/CreateQuiz"));
 const Addresource = lazy(() => import("./pages/Addresource"));
 const HomePage = lazy(() => import("./pages/HomePage"));
@@ -241,6 +242,14 @@ function App() {
       <Route path="/resource" element={<Navigate to="/resources" replace />} />
       <Route path="/employee-info" element={<ProtectedRoute><EmployeeInfoPage /></ProtectedRoute>} />
       <Route path="/employee-file-upload" element={<ProtectedRoute><LayoutWrapper><EmployeeFileUploadForm /></LayoutWrapper></ProtectedRoute>} />
+      <Route
+        path="/departments"
+        element={
+          <RoleProtectedRoute allowedRoles={["hr", "admin", "coo", "ceo"]}>
+            <LayoutWrapper><DepartmentsPage /></LayoutWrapper>
+          </RoleProtectedRoute>
+        }
+      />
       <Route
         path="/users"
         element={
