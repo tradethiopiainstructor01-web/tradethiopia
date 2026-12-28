@@ -7,6 +7,14 @@ const ProjectSchema = new mongoose.Schema({
   issueCounter: { type: Number, default: 0 },
   description: { type: String, default: '' },
   lead: { type: String, default: '' },
+  // The project team. Members with a linked GitHub username get access to the linked repo.
+  members: [{
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    name: { type: String, default: '' },
+    addedByName: { type: String, default: '' },
+    addedAt: { type: Date, default: Date.now },
+    _id: false,
+  }],
   // Business area for reporting (tasks inherit it unless they set their own).
   // A Team Leader asks; only the IT Manager deletes or declines.
   deleteRequest: {

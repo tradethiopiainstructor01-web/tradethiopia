@@ -4,6 +4,7 @@ const Project = require('../models/Project');
 const { encrypt, decrypt } = require('../services/itVault');
 const { gh, ghAll } = require('../services/githubClient');
 const User = require('../models/user.model');
+const { grantAllMembers, grantForUser } = require('../services/itProjectTeam');
 const { isItLeaderRole, getManagerAliases } = require('../services/itRoles');
 
 const normalizeRole = (role = '') => role.toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -235,7 +236,9 @@ const linkRepoToProject = async (project, repo, req) => {
   };
   await project.save();
   dropCache(`overview:${project._id}`);
-  return project.repo;
+  // Everyone already on the project team gets access to the new repository.
+  const github = await grantAllMembers(project).catch(() => []);
+  return { ...(project.repo.toObject ? project.repo.toObject() : project.repo), access: github };
 };
 
 const createRepo = async (req, res) => {
@@ -782,7 +785,9 @@ const saveUserIdentity = async (req, res) => {
       { upsert: true, new: true },
     );
     dropCache('overview:'); dropCache('team-stats');
-    res.json({ success: true, data: doc });
+    // From now on they are linked: give them access to the repos of every project they are on.
+    const access = await grantForUser(target._id, name).catch(() => []);
+    res.json({ success: true, data: { ...doc.toObject(), access } });
   } catch (error) {
     sendError(res, error, 'Could not save the GitHub username');
   }

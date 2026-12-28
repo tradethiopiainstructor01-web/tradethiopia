@@ -48,6 +48,8 @@ import {
   FiUser,
   FiZap,
 } from 'react-icons/fi';
+import ProjectTeamModal, { useProjectTeamOptions } from './ProjectTeamPicker';
+import { useGithubTeam } from '../utils/useGithubTeam';
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
 import ProjectIcon from './ProjectIcon';
@@ -171,6 +173,8 @@ export default function ProjectDetailsDrawer({
   tasks = [],
   canManage,
   canRequestDelete = false,
+  canManageTeam = false,
+  onTeamSaved,
   onRequestChanged,
   onEdit,
   onDelete,
@@ -221,12 +225,19 @@ export default function ProjectDetailsDrawer({
   const workItems = projectTasks.filter((t) => t.issueType !== 'epic');
   const epics = projectTasks.filter((t) => t.issueType === 'epic');
 
+  const [teamOpen, setTeamOpen] = useState(false);
+  const teamOptions = useProjectTeamOptions();
+  const { statsFor } = useGithubTeam();
   if (!project) return null;
 
   const stats = getProjectTaskStats(project, tasks);
   const health = getProjectHealth(project, stats);
   const daysLeft = getDaysRemaining(project.endDate);
   const team = [...new Set(workItems.flatMap((t) => t.assignedTo || []))].sort();
+  // Project members this viewer may see (the Team Leader never sees the IT Manager).
+  const members = (project?.members || [])
+    .map((m) => teamOptions.find((u) => String(u._id) === String(m.user)))
+    .filter(Boolean);
   const totalPoints = sumPoints(workItems);
   const donePoints = sumPoints(workItems.filter(isCompletedTask));
   const orderedSprints = [...sprints].sort((a, b) => new Date(a.startDate || a.createdAt || 0) - new Date(b.startDate || b.createdAt || 0));
@@ -367,8 +378,32 @@ export default function ProjectDetailsDrawer({
                   <Stat label="Epics" value={epics.length} />
                 </SimpleGrid>
 
-                <Text fontSize="12px" fontWeight="700" color={muted} mb={2}>TEAM ON THIS PROJECT</Text>
-                {team.length === 0 ? (
+                <Flex justify="space-between" align="center" mb={2}>
+                  <Text fontSize="12px" fontWeight="700" color={muted}>TEAM ON THIS PROJECT</Text>
+                  {canManageTeam && <Button size="xs" variant="outline" onClick={() => setTeamOpen(true)}>Manage team</Button>}
+                </Flex>
+                {members.length > 0 && (
+                  <VStack align="stretch" spacing={1} mb={3}>
+                    {members.map((u) => {
+                      const gh = statsFor(u);
+                      const name = u.fullName || u.username;
+                      return (
+                        <HStack key={u._id} spacing={2} fontSize="13px">
+                          <Avatar size="xs" name={name} src={gh?.avatarUrl || undefined} />
+                          <Text flex="1" noOfLines={1}>{name}</Text>
+                          {gh?.login
+                            ? <Text fontSize="11px" color={muted}>@{gh.login}</Text>
+                            : <Badge fontSize="9px" colorScheme="orange" variant="subtle">no GitHub</Badge>}
+                        </HStack>
+                      );
+                    })}
+                    {project?.repo?.fullName && (
+                      <Text fontSize="11px" color={muted}>Members with a GitHub username have access to {project.repo.fullName}.</Text>
+                    )}
+                  </VStack>
+                )}
+                {members.length > 0 && team.length > 0 && <Text fontSize="11px" fontWeight="700" color={muted} mb={1}>Assigned on issues</Text>}
+                {members.length > 0 && team.length === 0 ? null : team.length === 0 ? (
                   <Text fontSize="sm" color={muted}>Nobody assigned yet.</Text>
                 ) : (
                   <HStack spacing={3}>
@@ -541,6 +576,9 @@ export default function ProjectDetailsDrawer({
           </Tabs>
         </DrawerBody>
       </DrawerContent>
+      {canManageTeam && (
+        <ProjectTeamModal isOpen={teamOpen} onClose={() => setTeamOpen(false)} project={project} onSaved={onTeamSaved} />
+      )}
     </Drawer>
   );
 }

@@ -513,6 +513,8 @@ export default function ProjectBoardView({
         tasks={tasks}
         canManage={Boolean(permissions?.canManageProjects)}
         canRequestDelete={Boolean(permissions?.canRequestProjectDelete)}
+        canManageTeam={Boolean(permissions?.canManageProjectTeam)}
+        onTeamSaved={() => { onProjectUpdated?.(); ws.fetchProjects?.(); }}
         onRequestChanged={() => ws.fetchProjects?.()}
         onEdit={() => { setDetailsOpen(false); setProjectFormOpen(true); }}
         onDelete={() => { setDetailsOpen(false); deleteProjectDialog.onOpen(); }}
