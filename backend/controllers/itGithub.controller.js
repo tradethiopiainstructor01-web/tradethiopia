@@ -3,6 +3,8 @@ const ITGithubIdentity = require('../models/ITGithubIdentity');
 const Project = require('../models/Project');
 const { encrypt, decrypt } = require('../services/itVault');
 const { gh, ghAll } = require('../services/githubClient');
+const User = require('../models/user.model');
+const { isItLeaderRole, getManagerAliases } = require('../services/itRoles');
 
 const normalizeRole = (role = '') => role.toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const isItManagerRole = (role) => ['admin', 'itmanager', 'itadmin'].includes(normalizeRole(role));
@@ -305,8 +307,8 @@ const loadLinkedProject = async (req, res) => {
 
 // Commits of the last 8 days on every branch (not just the default one), newest first,
 // so "who worked today" also counts work that is not merged yet.
-const recentOnAllBranches = async (token, full, branches = [], defaultCommits = []) => {
-  const since = new Date(Date.now() - 8 * DAY).toISOString();
+const recentOnAllBranches = async (token, full, branches = [], defaultCommits = [], days = 8) => {
+  const since = new Date(Date.now() - days * DAY).toISOString();
   const bySha = new Map();
   const add = (c, branch) => {
     const date = c.commit?.author?.date || c.commit?.committer?.date;
@@ -730,7 +732,153 @@ const dailyCron = async (req, res) => {
   }
 };
 
+const cleanLogin = (value = '') => String(value).trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/[/?#].*$/, '');
+
+// PUT /github/identities/user/:userId { login } — link a team member's profile to their GitHub username.
+// IT Manager: anyone. Team Leader: anyone except the IT Manager. Others: only themselves.
+const saveUserIdentity = async (req, res) => {
+  if (!requireUser(req, res)) return;
+  try {
+    const target = await User.findById(req.params.userId).select('fullName name username email role').lean();
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    const self = String(target._id) === String(req.user._id);
+    const managerTarget = isItManagerRole(target.role);
+    const allowed = self || isItManagerRole(req.user.role) || (isItLeaderRole(req.user.role) && !managerTarget);
+    if (!allowed) return res.status(403).json({ success: false, message: 'You can only link your own GitHub account.' });
+
+    const name = displayName(target);
+    const login = cleanLogin(req.body?.login);
+    if (!login) {
+      await ITGithubIdentity.deleteMany({ $or: [{ user: target._id }, { name }] });
+      dropCache('overview:'); dropCache('team-stats');
+      return res.json({ success: true, data: null });
+    }
+    if (!/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(login)) {
+      return res.status(400).json({ success: false, message: 'That is not a valid GitHub username.' });
+    }
+    const taken = await ITGithubIdentity.findOne({
+      login: new RegExp(`^${login}$`, 'i'),
+      $nor: [{ user: target._id }, { name }],
+    }).lean();
+    if (taken) return res.status(409).json({ success: false, message: `@${login} is already linked to ${taken.name}.` });
+
+    let avatarUrl = '';
+    let realLogin = login;
+    const conn = await getConnection();
+    if (conn) {
+      try {
+        const ghUser = await gh(conn.token, 'GET', `/users/${encodeURIComponent(login)}`);
+        avatarUrl = ghUser?.avatar_url || '';
+        realLogin = ghUser?.login || login;
+      } catch (err) {
+        if (err.status === 404) return res.status(400).json({ success: false, message: `GitHub user "${login}" was not found.` });
+      }
+    }
+    // One identity per person: drop an old record kept under a former display name.
+    await ITGithubIdentity.deleteMany({ user: target._id, name: { $ne: name } });
+    const doc = await ITGithubIdentity.findOneAndUpdate(
+      { name },
+      { name, login: realLogin, avatarUrl, user: target._id, updatedByName: displayName(req.user) },
+      { upsert: true, new: true },
+    );
+    dropCache('overview:'); dropCache('team-stats');
+    res.json({ success: true, data: doc });
+  } catch (error) {
+    sendError(res, error, 'Could not save the GitHub username');
+  }
+};
+
+const dayKey = (date) => new Date(date).toISOString().slice(0, 10);
+
+// GET /github/team-stats — real code activity per team member over the last 30 days,
+// across every repository linked to a project (all branches), plus pull requests.
+const getTeamStats = async (req, res) => {
+  if (!requireUser(req, res)) return;
+  try {
+    const conn = await getConnection();
+    if (!conn) return res.json({ success: true, data: { connected: false, people: [], repos: [] } });
+    const DAYS = 30;
+    const data = await cached('team-stats', 10 * 60 * 1000, async () => {
+      const projects = await Project.find({ 'repo.fullName': { $exists: true, $ne: '' } }).select('name repo.fullName').lean();
+      const repos = [...new Set(projects.map((p) => p.repo.fullName))].slice(0, 15);
+      const cutoff = Date.now() - DAYS * DAY;
+      const perRepo = await Promise.all(repos.map(async (full) => {
+        const [branches, pulls] = await Promise.all([
+          ghAll(conn.token, `/repos/${full}/branches`, 1).catch(() => null),
+          gh(conn.token, 'GET', `/repos/${full}/pulls?state=all&per_page=100&sort=updated&direction=desc`).catch(() => []),
+        ]);
+        if (branches === null) return { full, failed: true, commits: [], pulls: [] };
+        const commits = await recentOnAllBranches(conn.token, full, branches, [], DAYS).catch(() => []);
+        return { full, commits, pulls: Array.isArray(pulls) ? pulls : [] };
+      }));
+      // GitHub did not answer at all: fail instead of caching an empty month.
+      if (repos.length && perRepo.every((r) => r.failed)) {
+        const err = new Error('GitHub did not respond. Try again in a minute.');
+        err.status = 503;
+        throw err;
+      }
+      const people = new Map();
+      const person = (login, avatarUrl) => {
+        const key = login.toLowerCase();
+        if (!people.has(key)) people.set(key, { login, avatarUrl: '', commits: 0, days: {}, repos: [], prsOpened: 0, prsMerged: 0, lastCommitAt: null });
+        const p = people.get(key);
+        p.avatarUrl = p.avatarUrl || avatarUrl || '';
+        return p;
+      };
+      perRepo.forEach(({ full, commits, pulls }) => {
+        commits.forEach((c) => {
+          if (!c.login) return;
+          const p = person(c.login, c.avatarUrl);
+          p.commits += 1;
+          const k = dayKey(c.date);
+          p.days[k] = (p.days[k] || 0) + 1;
+          if (!p.repos.includes(full)) p.repos.push(full);
+          if (!p.lastCommitAt || new Date(c.date) > new Date(p.lastCommitAt)) p.lastCommitAt = c.date;
+        });
+        pulls.forEach((pr) => {
+          const login = pr.user?.login;
+          if (!login) return;
+          if (Date.parse(pr.created_at) >= cutoff) person(login, pr.user?.avatar_url).prsOpened += 1;
+          if (pr.merged_at && Date.parse(pr.merged_at) >= cutoff) person(login, pr.user?.avatar_url).prsMerged += 1;
+        });
+      });
+      return { repos, people: [...people.values()], fetchedAt: new Date().toISOString() };
+    }, req.query.refresh === '1');
+
+    const identities = await ITGithubIdentity.find({}).lean();
+    let hiddenNames = new Set();
+    if (isItLeaderRole(req.user.role)) {
+      const aliases = await getManagerAliases();
+      hiddenNames = new Set(identities.map((i) => i.name).filter((n) => aliases.includes(String(n).trim().toLowerCase())));
+    }
+    const byLogin = new Map(data.people.map((p) => [p.login.toLowerCase(), p]));
+    const people = identities
+      .filter((i) => !hiddenNames.has(i.name))
+      .map((i) => {
+        const p = byLogin.get(i.login.toLowerCase());
+        return {
+          name: i.name,
+          userId: i.user || null,
+          login: i.login,
+          avatarUrl: i.avatarUrl || p?.avatarUrl || '',
+          commits: p?.commits || 0,
+          activeDays: p ? Object.keys(p.days).length : 0,
+          days: p?.days || {},
+          repos: p?.repos || [],
+          prsOpened: p?.prsOpened || 0,
+          prsMerged: p?.prsMerged || 0,
+          lastCommitAt: p?.lastCommitAt || null,
+        };
+      });
+    res.json({ success: true, data: { connected: true, days: DAYS, repos: data.repos, people, fetchedAt: data.fetchedAt } });
+  } catch (error) {
+    sendError(res, error, 'Could not load team code activity', 'Contents and Pull requests');
+  }
+};
+
 module.exports = {
+  saveUserIdentity,
+  getTeamStats,
   setAutomation,
   getAutomation,
   syncNow,

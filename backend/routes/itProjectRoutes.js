@@ -65,6 +65,8 @@ router.put('/github/settings', githubController.saveSettings);
 router.delete('/github/settings', githubController.disconnect);
 router.get('/github/identities', githubController.listIdentities);
 router.put('/github/identities', githubController.saveIdentity);
+router.put('/github/identities/user/:userId', githubController.saveUserIdentity);
+router.get('/github/team-stats', githubController.getTeamStats);
 router.get('/github/repos', githubController.listOrgRepos);
 router.post('/github/webhook', githubController.receiveWebhook);
 

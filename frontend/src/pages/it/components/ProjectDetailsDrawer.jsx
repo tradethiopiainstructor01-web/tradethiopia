@@ -184,7 +184,12 @@ export default function ProjectDetailsDrawer({
   const dropBg = useColorModeValue('gray.50', 'whiteAlpha.50');
   const selectBg = useColorModeValue('white', 'gray.800');
 
-  const [docs, setDocs] = useState({ documents: [], links: [] });
+  const [docsRaw, setDocs] = useState({ documents: [], links: [] });
+  // Never trust the response shape: a missing list must not crash the whole project page.
+  const docs = {
+    documents: Array.isArray(docsRaw?.documents) ? docsRaw.documents : [],
+    links: Array.isArray(docsRaw?.links) ? docsRaw.links : [],
+  };
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [category, setCategory] = useState('plan');

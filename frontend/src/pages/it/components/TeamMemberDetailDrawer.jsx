@@ -62,6 +62,9 @@ import {
   buildMemberTrendSeries,
   evaluateTeamMember,
 } from '../utils/itTeamMetrics';
+import GithubActivity from './GithubActivity';
+import { useUserStore } from '../../../store/user';
+import { itRoleLabel } from '../utils/itSpecialties';
 
 export default function TeamMemberDetailDrawer({
   user,
@@ -72,6 +75,14 @@ export default function TeamMemberDetailDrawer({
   onClose,
 }) {
   const [timeframe, setTimeframe] = useState(initialTimeframe);
+  const { currentUser } = useUserStore();
+  const viewerRole = itRoleLabel(currentUser?.role);
+  // Manager or Team Leader can link anyone's GitHub username; others only their own.
+  const canEditGithub = Boolean(user) && (
+    viewerRole === 'IT Manager'
+    || (viewerRole === 'IT Team Leader' && itRoleLabel(user.role) !== 'IT Manager')
+    || String(currentUser?._id || '') === String(user._id || '')
+  );
   const [taskFilter, setTaskFilter] = useState('all');
   const [taskSearch, setTaskSearch] = useState('');
 
@@ -186,6 +197,7 @@ export default function TeamMemberDetailDrawer({
         </DrawerHeader>
 
         <DrawerBody p={{ base: 3.5, md: 5 }}>
+          <Box mb={4}><GithubActivity user={user} canEdit={canEditGithub} /></Box>
           {/* Timeframe Filter Bar */}
           <Flex justify="space-between" align="center" flexWrap="wrap" gap={2} mb={4} pb={3} borderBottom="1px solid" borderColor={borderColor}>
             <HStack spacing={1} flexWrap="wrap">
