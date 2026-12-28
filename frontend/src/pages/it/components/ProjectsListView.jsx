@@ -326,7 +326,9 @@ export default function ProjectsListView({ projects = [], tasks = [], loading, c
       ) : filteredProjects.length === 0 ? (
         <Flex direction="column" align="center" justify="center" py={14} bg={cardBg} border="1px solid" borderColor={borderColor} borderRadius="xl">
           <Text fontSize="sm" color={mutedColor} mb={3}>
-            {projects.length === 0 ? 'No projects yet — create one to start planning sprints and tasks.' : 'No projects match your current filters.'}
+            {projects.length === 0
+              ? (canCreate ? 'No projects yet — create one to start planning sprints and tasks.' : 'You are not on any project yet. The IT Manager or Team Leader adds you to a project team.')
+              : 'No projects match your current filters.'}
           </Text>
           {projects.length > 0 && (
             <Button size="sm" variant="outline" borderRadius="lg" onClick={() => { setSearch(''); setStatusFilter('all'); }}>
