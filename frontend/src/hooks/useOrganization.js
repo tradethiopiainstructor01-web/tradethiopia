@@ -45,10 +45,14 @@ const build = (data = {}) => {
 
   const roleLabels = new Map(accessRoles.map((role) => [keyOf(role.value), role.label]));
   const departmentByName = new Map(departments.map((dept) => [keyOf(dept.name), dept]));
-  const withDept = positions.map((position) => ({
-    ...position,
-    departmentName: byId.get(String(position.department))?.name || "",
-  }));
+  // Within a department: Officer, Team Leader, Manager, Executive, then the order HR set.
+  const rank = new Map((data.levels || []).map((level, i) => [level.value, i]));
+  const withDept = positions
+    .map((position) => ({
+      ...position,
+      departmentName: byId.get(String(position.department))?.name || "",
+    }))
+    .sort((a, b) => (rank.get(a.level) ?? 99) - (rank.get(b.level) ?? 99) || (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
 
   return {
     loaded: true,

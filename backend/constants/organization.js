@@ -143,20 +143,27 @@ const DEFAULT_POSITIONS = [
   { key: 'cs-team-leader', department: 'customer-success', name: 'Customer Success Team Leader', level: 'team_leader', accessRole: 'customerservice' },
   { key: 'cs-manager', department: 'customer-success', name: 'Customer Success Manager', level: 'manager', accessRole: 'CustomerSuccessManager' },
 
+  { key: 'marketing-team-leader', department: 'marketing', name: 'Marketing Team Leader', level: 'team_leader', accessRole: 'EventManager' },
   { key: 'event-manager', department: 'marketing', name: 'Event Manager', level: 'manager', accessRole: 'EventManager' },
+  { key: 'social-media-team-leader', department: 'social-media', name: 'Social Media Team Leader', level: 'team_leader', accessRole: 'SocialmediaManager' },
   { key: 'social-media-manager', department: 'social-media', name: 'Social Media Manager', level: 'manager', accessRole: 'SocialmediaManager' },
 
   { key: 'hr-officer', department: 'hr', name: 'HR Officer', level: 'officer', accessRole: 'HR' },
+  { key: 'hr-team-leader', department: 'hr', name: 'HR Team Leader', level: 'team_leader', accessRole: 'HR' },
   { key: 'hr-manager', department: 'hr', name: 'HR Manager', level: 'manager', accessRole: 'HR' },
   { key: 'finance-officer', department: 'finance', name: 'Finance Officer', level: 'officer', accessRole: 'finance' },
+  { key: 'finance-team-leader', department: 'finance', name: 'Finance Team Leader', level: 'team_leader', accessRole: 'finance' },
 
   { key: 'it-officer', department: 'it', name: 'IT Officer', level: 'officer', accessRole: 'IT Officer' },
   { key: 'it-team-leader', department: 'it', name: 'IT Team Leader', level: 'team_leader', accessRole: 'IT Team Leader' },
   { key: 'it-manager', department: 'it', name: 'IT Manager', level: 'manager', accessRole: 'IT Manager' },
 
   { key: 'tradex-tv-officer', department: 'tradex-tv', name: 'Tradex TV Officer', level: 'officer', accessRole: 'tradextv' },
+  { key: 'tradex-tv-team-leader', department: 'tradex-tv', name: 'Tradex TV Team Leader', level: 'team_leader', accessRole: 'tradextv' },
   { key: 'enisra-officer', department: 'enisra', name: 'Enisra Officer', level: 'officer', accessRole: 'Enisra' },
+  { key: 'enisra-team-leader', department: 'enisra', name: 'Enisra Team Leader', level: 'team_leader', accessRole: 'Enisra' },
   { key: 'registrar', department: 'tessbin', name: 'Registrar', level: 'manager', accessRole: 'tessbinadmin' },
+  { key: 'tessbin-team-leader', department: 'tessbin', name: 'Tessbin Team Leader', level: 'team_leader', accessRole: 'tessbinadmin' },
   { key: 'instructor', department: 'tessbin', name: 'Instructor', level: 'officer', accessRole: 'Instructor' },
 ];
 
