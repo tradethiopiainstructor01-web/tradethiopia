@@ -3,7 +3,9 @@ const ITTemplate = require('../models/ITTemplate');
 const ITTask = require('../models/ITTask');
 const User = require('../models/user.model');
 const { ensureBuiltIns, runTemplate: runTemplateService, requestClearance, decideClearance } = require('../services/itTemplates');
-const { normalizeRole, isItLeadRole, isItManagerRole, managerAssigneeError } = require('../services/itRoles');
+const {
+  normalizeRole, isItLeadRole, isItLeaderRole, isItManagerRole, managerAssigneeError, getManagerAliases, isHiddenFromLeader,
+} = require('../services/itRoles');
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 // Employee onboarding belongs to HR, so IT templates are offboarding or general only.
@@ -49,9 +51,15 @@ const listTemplates = async (req, res) => {
     await ensureBuiltIns();
     const templates = await ITTemplate.find({ kind: { $ne: 'onboarding' } }).sort({ kind: -1, name: 1 }).lean();
     const since = new Date(Date.now() - 45 * 86400000);
-    const tasks = await ITTask.find({ template: { $ne: null }, $or: [{ updatedAt: { $gte: since } }, { status: { $ne: 'done' } }] })
-      .select('taskName template templateKind checklistFor assignedTo subtasks endDate status workflowStatus createdAt resolvedAt issueKey clearance')
+    let tasks = await ITTask.find({ template: { $ne: null }, $or: [{ updatedAt: { $gte: since } }, { status: { $ne: 'done' } }] })
+      .select('taskName taskLeader template templateKind checklistFor assignedTo subtasks endDate status workflowStatus createdAt resolvedAt issueKey clearance')
       .sort({ createdAt: -1 }).limit(100).lean();
+    // The Team Leader does not see checklists that only involve the IT Manager.
+    if (isItLeaderRole(req.user.role)) {
+      const managerAliases = await getManagerAliases();
+      const mine = [req.user.fullName, req.user.username, req.user.email].filter(Boolean).map((v) => String(v).toLowerCase());
+      tasks = tasks.filter((t) => !isHiddenFromLeader(t, managerAliases, mine));
+    }
     const byId = new Map(templates.map((t) => [String(t._id), t]));
     const people = await User.find({ _id: { $in: tasks.map((t) => t.checklistFor).filter(Boolean) } }).select('fullName username email').lean();
     const personById = new Map(people.map((p) => [String(p._id), nameOf(p)]));
@@ -71,6 +79,7 @@ const listTemplates = async (req, res) => {
         dueDate: t.endDate,
         finished: isDone(t),
         overdue: !isDone(t) && t.endDate && new Date(t.endDate) < new Date(),
+        steps: steps.map((s) => ({ title: s.title, done: Boolean(s.done) })),
         clearance: t.clearance?.status || '',
         clearanceBy: t.clearance?.decidedByName || '',
         createdAt: t.createdAt,
@@ -104,7 +113,7 @@ const updateTemplate = async (req, res) => {
     const data = clean({ ...template.toObject(), ...req.body });
     if (!data.name || !data.steps.length) return res.status(400).json({ success: false, message: 'A template needs a name and at least one step.' });
     if (template.builtInKey === 'offboarding') data.kind = 'offboarding'; // automatic offboarding relies on it
-    Object.assign(template, data);
+    Object.assign(template, data, { updatedByName: nameOf(req.user) });
     await template.save();
     res.json({ success: true, data: template });
   } catch (error) {

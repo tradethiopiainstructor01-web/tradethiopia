@@ -27,7 +27,6 @@ import {
   Spinner,
   Switch,
   Text,
-  Textarea,
   Tooltip,
   VStack,
   useColorModeValue,
@@ -35,6 +34,9 @@ import {
 } from '@chakra-ui/react';
 import { FiCheckSquare, FiEdit2, FiPlay, FiPlus } from 'react-icons/fi';
 import { useItApi } from './ProjectCodePanel';
+import ChecklistBuilder from './ChecklistBuilder';
+import axios from 'axios';
+import { useUserStore } from '../../../store/user';
 import { useITWorkspace } from '../ITWorkspaceContext';
 import { displayNameForUser } from '../utils/itProject';
 import { useCanAssign } from '../utils/useCanAssign';
@@ -153,23 +155,23 @@ function UseTemplateModal({ template, onClose, onDone }) {
   );
 }
 
-const EMPTY = { name: '', emoji: '📋', kind: 'general', description: '', steps: '', priority: 'normal', dueInDays: 3, defaultAssignee: '', workCategory: 'it_support', active: true };
+const EMPTY = { name: '', emoji: '📋', kind: 'general', description: '', steps: [], priority: 'normal', dueInDays: 3, defaultAssignee: '', workCategory: 'it_support', active: true };
 
 function TemplateForm({ initial, onClose, onSaved }) {
   const api = useItApi();
   const ws = useITWorkspace();
   const toast = useToast();
   const canAssign = useCanAssign();
-  const [f, setF] = useState(() => ({ ...EMPTY, ...initial, steps: Array.isArray(initial?.steps) ? initial.steps.join('\n') : '' }));
+  const [f, setF] = useState(() => ({ ...EMPTY, ...initial, steps: Array.isArray(initial?.steps) ? [...initial.steps] : [] }));
   const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
   const members = useMemo(() => (ws.users || []).filter(canAssign).map(displayNameForUser).filter(Boolean).sort(), [ws.users, canAssign]);
-  const stepCount = f.steps.split('\n').filter((s) => s.trim()).length;
+  const stepCount = f.steps.filter((s) => s.trim()).length;
 
   const save = async () => {
     setSaving(true);
     try {
-      const body = { ...f, dueInDays: Number(f.dueInDays) };
+      const body = { ...f, steps: f.steps.map((s) => s.trim()).filter(Boolean), dueInDays: Number(f.dueInDays) };
       if (initial?._id) await api('put', `/templates/${initial._id}`, body);
       else await api('post', '/templates', body);
       toast({ status: 'success', title: 'Template saved', duration: 2000 });
@@ -211,8 +213,8 @@ function TemplateForm({ initial, onClose, onSaved }) {
               <Input size="sm" value={f.description} onChange={set('description')} placeholder="When to use it" />
             </FormControl>
             <FormControl isRequired>
-              <FormLabel fontSize="12px">Steps (one per line)</FormLabel>
-              <Textarea size="sm" rows={8} value={f.steps} onChange={set('steps')} placeholder={'Step one\nStep two'} />
+              <FormLabel fontSize="12px">Checklist</FormLabel>
+              <ChecklistBuilder steps={f.steps} onChange={(steps) => setF((x) => ({ ...x, steps }))} />
               <FormHelperText fontSize="11px">{stepCount} step{stepCount === 1 ? '' : 's'}. Each becomes a tick box on the task.</FormHelperText>
             </FormControl>
             <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3}>
@@ -256,7 +258,46 @@ function TemplateForm({ initial, onClose, onSaved }) {
   );
 }
 
-function ChecklistRow({ c, onOpen }) {
+// Change the steps of a checklist that is already running; ticked steps stay ticked.
+function EditRunningChecklist({ checklist, onClose, onSaved }) {
+  const toast = useToast();
+  const { currentUser } = useUserStore();
+  const [steps, setSteps] = useState(() => (checklist.steps || []).map((s) => s.title));
+  const [saving, setSaving] = useState(false);
+  const doneByTitle = new Map((checklist.steps || []).map((s) => [s.title, s.done]));
+  const save = async () => {
+    setSaving(true);
+    try {
+      const subtasks = steps.map((t) => t.trim()).filter(Boolean).map((title) => ({ title, done: Boolean(doneByTitle.get(title)) }));
+      await axios.put(`${import.meta.env.VITE_API_URL}/api/it/${checklist._id}`, { subtasks }, { headers: { Authorization: `Bearer ${currentUser?.token}` } });
+      toast({ status: 'success', title: 'Checklist updated', duration: 2000 });
+      onSaved();
+    } catch (e) {
+      toast({ status: 'error', title: errMsg(e) });
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal isOpen onClose={onClose} size="xl">
+      <ModalOverlay />
+      <ModalContent borderRadius="16px">
+        <ModalHeader>{checklist.emoji} Edit checklist<Text fontSize="12px" fontWeight="400" mt={1}>{checklist.title}</Text></ModalHeader>
+        <ModalCloseButton />
+        <ModalBody>
+          <ChecklistBuilder steps={steps} onChange={setSteps} />
+          <Text fontSize="11px" mt={2} color="gray.500">Only this running checklist changes; the template stays as it is. Steps already ticked stay ticked.</Text>
+        </ModalBody>
+        <ModalFooter>
+          <Button size="sm" variant="ghost" mr={2} onClick={onClose}>Cancel</Button>
+          <Button size="sm" bg={BRAND} color="white" _hover={{ bg: '#3a7d5c' }} isLoading={saving} isDisabled={!steps.some((s) => s.trim())} onClick={save}>Save</Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}
+
+function ChecklistRow({ c, onOpen, onEdit }) {
   const bg = useColorModeValue('white', 'gray.800');
   const border = useColorModeValue('gray.100', 'gray.700');
   const muted = useColorModeValue('gray.500', 'gray.400');
@@ -282,6 +323,9 @@ function ChecklistRow({ c, onOpen }) {
         <Text fontSize="10px" color={muted}>{c.dueDate ? `due ${isoDay(c.dueDate)}` : 'no due date'}</Text>
       </Box>
       {owner ? <Tooltip label={owner}><Avatar size="xs" name={owner} /></Tooltip> : <Badge colorScheme="orange" fontSize="9px">no owner</Badge>}
+      {onEdit && !c.finished && (
+        <Tooltip label="Edit checklist"><IconButton size="xs" variant="ghost" icon={<FiEdit2 />} aria-label="Edit checklist" onClick={(e) => { e.stopPropagation(); onEdit(c); }} /></Tooltip>
+      )}
     </Flex>
   );
 }
@@ -294,12 +338,13 @@ export default function TemplatesView() {
   const muted = useColorModeValue('gray.500', 'gray.400');
   const cardBg = useColorModeValue('white', 'gray.800');
   const border = useColorModeValue('gray.100', 'gray.700');
-  const autoBg = useColorModeValue('red.50', 'rgba(254,178,178,0.08)');
   const [data, setData] = useState(null);
   const [canManage, setCanManage] = useState(false);
   const [using, setUsing] = useState(null);
   const [editing, setEditing] = useState(null);
   const [showFinished, setShowFinished] = useState(false);
+  const [ownerFilter, setOwnerFilter] = useState('');
+  const [editingRun, setEditingRun] = useState(null);
 
   const load = useCallback(() => {
     api('get', '/templates')
@@ -310,7 +355,10 @@ export default function TemplatesView() {
 
   const visibleTemplates = (data?.templates || []).filter((t) => t.active || canManage);
   const peopleKind = (t) => t.kind === 'offboarding';
-  const checklists = (data?.checklists || []).filter((c) => showFinished || !c.finished);
+  const owners = [...new Set((data?.checklists || []).map((c) => c.assignedTo?.[0]).filter(Boolean))].sort();
+  const checklists = (data?.checklists || [])
+    .filter((c) => showFinished || !c.finished)
+    .filter((c) => !ownerFilter || (ownerFilter === '__none' ? !c.assignedTo?.length : c.assignedTo?.[0] === ownerFilter));
   const openCount = (data?.checklists || []).filter((c) => !c.finished).length;
 
   const started = (taskId) => {
@@ -337,11 +385,20 @@ export default function TemplatesView() {
           <Box>
             <Flex justify="space-between" align="center" mb={2}>
               <HStack><FiCheckSquare /><Text fontWeight="800" fontSize="sm">In progress ({openCount})</Text></HStack>
-              <Button size="xs" variant="ghost" onClick={() => setShowFinished((v) => !v)}>{showFinished ? 'Hide finished' : 'Show finished'}</Button>
+              <HStack>
+                {owners.length > 0 && (
+                  <Select size="xs" w="170px" borderRadius="md" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
+                    <option value="">Everyone&apos;s checklists</option>
+                    {owners.map((o) => <option key={o} value={o}>{o}</option>)}
+                    <option value="__none">No owner yet</option>
+                  </Select>
+                )}
+                <Button size="xs" variant="ghost" onClick={() => setShowFinished((v) => !v)}>{showFinished ? 'Hide finished' : 'Show finished'}</Button>
+              </HStack>
             </Flex>
             {checklists.length ? (
               <VStack align="stretch" spacing={2}>
-                {checklists.map((c) => <ChecklistRow key={c._id} c={c} onOpen={(id) => ws.openIssue?.(id)} />)}
+                {checklists.map((c) => <ChecklistRow key={c._id} c={c} onOpen={(id) => ws.openIssue?.(id)} onEdit={canManage ? setEditingRun : undefined} />)}
               </VStack>
             ) : <Text fontSize="sm" color={muted}>No checklists running. Pick a template below to start one.</Text>}
           </Box>
@@ -367,9 +424,9 @@ export default function TemplatesView() {
                     {canManage && <IconButton size="xs" variant="ghost" icon={<FiEdit2 />} aria-label="Edit template" onClick={() => setEditing(t)} />}
                   </HStack>
                   <Text fontSize="12px" color={muted} mt={2} flex="1">{t.description}</Text>
-                  {t.builtInKey === 'offboarding' && (
-                    <Text fontSize="11px" mt={2} p={2} borderRadius="lg" bg={autoBg}>⚡ Starts automatically when HR records a resignation. The Team Leader does the steps; the IT Manager gives the final clearance and HR is told.</Text>
-                  )}
+                  <Text fontSize="10px" color={muted} mt={1}>
+                    By {t.createdByName || 'IT'}{t.updatedByName ? ` · last edited by ${t.updatedByName}` : ''}
+                  </Text>
                   <Button
                     mt={3}
                     size="sm"
@@ -392,6 +449,7 @@ export default function TemplatesView() {
       )}
 
       {using && <UseTemplateModal template={using} onClose={() => setUsing(null)} onDone={started} />}
+      {editingRun && <EditRunningChecklist checklist={editingRun} onClose={() => setEditingRun(null)} onSaved={() => { setEditingRun(null); load(); ws.fetchTasks?.(); }} />}
       {editing && <TemplateForm initial={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </VStack>
   );

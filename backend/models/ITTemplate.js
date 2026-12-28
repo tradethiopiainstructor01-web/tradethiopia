@@ -16,6 +16,7 @@ const itTemplateSchema = new mongoose.Schema({
   active: { type: Boolean, default: true },
   timesUsed: { type: Number, default: 0 },
   createdByName: { type: String, default: '' },
+  updatedByName: { type: String, default: '' },
 }, { timestamps: true });
 
 itTemplateSchema.index(
