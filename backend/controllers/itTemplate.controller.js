@@ -6,7 +6,8 @@ const { ensureBuiltIns, runTemplate: runTemplateService } = require('../services
 const { normalizeRole, isItLeadRole, managerAssigneeError } = require('../services/itRoles');
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
-const KINDS = ['offboarding', 'onboarding', 'general'];
+// Employee onboarding belongs to HR, so IT templates are offboarding or general only.
+const KINDS = ['offboarding', 'general'];
 const isItMember = (role) => normalizeRole(role).startsWith('it') || normalizeRole(role) === 'admin';
 const nameOf = (u = {}) => u.fullName || u.username || u.email || '';
 const isDone = (t) => t.status === 'done' || ['completed', 'approved'].includes(t.workflowStatus);
@@ -46,7 +47,7 @@ const listTemplates = async (req, res) => {
   if (!requireMember(req, res)) return;
   try {
     await ensureBuiltIns();
-    const templates = await ITTemplate.find({}).sort({ kind: -1, name: 1 }).lean();
+    const templates = await ITTemplate.find({ kind: { $ne: 'onboarding' } }).sort({ kind: -1, name: 1 }).lean();
     const since = new Date(Date.now() - 45 * 86400000);
     const tasks = await ITTask.find({ template: { $ne: null }, $or: [{ updatedAt: { $gte: since } }, { status: { $ne: 'done' } }] })
       .select('taskName template templateKind checklistFor assignedTo subtasks endDate status workflowStatus createdAt resolvedAt issueKey')
@@ -132,10 +133,10 @@ const runTemplate = async (req, res) => {
   if (!requireMember(req, res)) return;
   try {
     const template = await ITTemplate.findById(req.params.templateId).lean();
-    if (!template || !template.active) return res.status(404).json({ success: false, message: 'Template not found or switched off' });
-    const peopleKind = template.kind === 'offboarding' || template.kind === 'onboarding';
+    if (!template || !template.active || template.kind === 'onboarding') return res.status(404).json({ success: false, message: 'Template not found or switched off' });
+    const peopleKind = template.kind === 'offboarding';
     if (peopleKind && !isItLeadRole(req.user.role)) {
-      return res.status(403).json({ success: false, message: 'Only the IT Manager or Team Leader can start on/offboarding.' });
+      return res.status(403).json({ success: false, message: 'Only the IT Manager or Team Leader can start offboarding.' });
     }
     const { subject, assignee, dueDate, projectId, employeeId } = req.body || {};
     let employee = null;
