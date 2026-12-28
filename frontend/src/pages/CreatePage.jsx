@@ -7,6 +7,7 @@ import { useState, useEffect, useMemo } from 'react';
 import axiosInstance from '../services/axiosInstance';
 import { FiDollarSign, FiCreditCard, FiFileText, FiShield, FiUserCheck, FiInfo } from 'react-icons/fi';
 import { calculateNetSalary, formatETB } from '../utils/ethiopianTax';
+import PositionFields, { placementFromUser, placementPayload } from '../components/org/PositionFields';
 
 const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
     const [newUser, setNewUser] = useState({
@@ -16,6 +17,8 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
         password: "",
         role: "",
         department: "",
+        positionId: "",
+        positionTouched: false,
         salary: "",
         salaryBankAccountNumber: "",
         tinNumber: "",
@@ -38,8 +41,7 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
                         fullName: userData.fullName || userData.username || "",
                         email: userData.email || "",
                         password: "", // Don't pre-fill password for security
-                        role: userData.role || "",
-                        department: userData.department || userData.jobTitle || "",
+                        ...placementFromUser(userData),
                         salary: userData.salary ?? "",
                         salaryBankAccountNumber: userData.personalInformation?.salaryBankAccountNumber || userData.salaryBankAccountNumber || "",
                         tinNumber: userData.personalInformation?.tinNumber || userData.tinNumber || "",
@@ -77,7 +79,11 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
             const method = userId ? 'put' : 'post';
     
             const salaryValue = newUser.salary !== "" ? Number(newUser.salary) : undefined;
-            const defaultActiveRoles = ["admin", "HR", "COO", "COO2", "coo2", "CEO"];
+            if (!newUser.positionId && !newUser.role) {
+                toast({ title: "Choose a position", description: "Pick the department and position, or \"No position — general employee\".", status: "warning", duration: 4000, isClosable: true });
+                return;
+            }
+            const defaultActiveRoles = ["admin", "HR", "COO", "CEO"];
             const status = (salaryValue && salaryValue > 0) || defaultActiveRoles.includes(newUser.role) ? "active" : "inactive";
 
             const dataToSend = {
@@ -86,7 +92,7 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
                 email: newUser.email,
                 password: newUser.password,
                 role: newUser.role,
-                department: newUser.department || newUser.role,
+                ...placementPayload(newUser),
                 status: status,
                 salary: salaryValue,
                 salaryBankAccountNumber: newUser.salaryBankAccountNumber?.trim() || "",
@@ -117,6 +123,8 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
                     password: "", 
                     role: "", 
                     department: "", 
+                    positionId: "",
+                    positionTouched: false,
                     salary: "",
                     salaryBankAccountNumber: "",
                     tinNumber: "",
@@ -210,49 +218,11 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
                             </FormControl>
                         </SimpleGrid>
 
-                        <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                            <FormControl isRequired>
-                                <FormLabel fontSize="xs" fontWeight="bold">Role</FormLabel>
-                                <Select
-                                    placeholder="Select Role"
-                                    value={newUser.role}
-                                    onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-                                >
-                                    <option value="admin">Admin</option>
-                                    <option value="HR">HR</option>
-                                    <option value="sales">Sales</option>
-                                    <option value="Enisra">Enisra</option>
-                                    <option value="customerservice">Customer Service</option>
-                                    <option value="CustomerSuccessManager">Customer Success Manager</option>
-                                    <option value="SocialmediaManager">Socialmedia Manager</option>
-                                    <option value="supervisor">Supervisor</option>
-                                    <option value="tradextv">tradextv</option>
-                                    <option value="IT Officer">IT Officer</option>
-                                    <option value="IT Team Leader">IT Team Leader</option>
-                                    <option value="IT Manager">IT Manager</option>
-                                    <option value="finance">Finance</option>
-                                    <option value="Instructor">Instructor</option>
-                                    <option value="EventManager">Event Manager</option>
-                                    <option value="salesmanager">Sales Manager</option>
-                                    <option value="reception">Reception</option>
-                                    <option value="COO">COO</option>
-                                    <option value="COO2">COO 2 (2 COO)</option>
-                                    <option value="CEO">CEO</option>
-                                    <option value="tessbinadmin">Tessbin Admin</option>
-                                    <option value="employee">General Employee</option>
-                                </Select>
-                            </FormControl>
-
-                            <FormControl>
-                                <FormLabel fontSize="xs" fontWeight="bold">Department</FormLabel>
-                                <Input
-                                    placeholder="Department (e.g. IT, Sales, HR, Finance)"
-                                    name="department"
-                                    value={newUser.department}
-                                    onChange={(e) => setNewUser({ ...newUser, department: e.target.value })}
-                                />
-                            </FormControl>
-                        </SimpleGrid>
+                        <PositionFields
+                            isRequired
+                            value={newUser}
+                            onChange={(patch) => setNewUser((prev) => ({ ...prev, ...patch }))}
+                        />
 
                         <Divider my={2} />
 

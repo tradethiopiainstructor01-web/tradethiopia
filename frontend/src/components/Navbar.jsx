@@ -39,6 +39,7 @@ const routeNameMap = {
     "/dashboard": "Overview",
     "/profile": "HR Profile",
     "/users": "Account Management",
+    "/departments": "Departments & Positions",
     "/assets": "Asset Management",
     "/attendance": "Attendance",
     "/candidate-pool": "Recruitment",

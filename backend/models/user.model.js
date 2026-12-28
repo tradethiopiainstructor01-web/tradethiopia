@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const { attachListEvents } = require('../utils/listCache');
+const { canonicalRole, isKnownRole } = require('../constants/organization');
 
 const userSchema = new mongoose.Schema({
     points: {
@@ -29,9 +30,22 @@ const userSchema = new mongoose.Schema({
     },
     role: {
         type: String,
-        enum: ['admin', 'HR', 'hr', 'Enisra', 'enisra', 'ENSRA', 'sales', 'salesmanager', 'tradextv', 'customerservice', 'SocialmediaManager', 'socialmedia', 'Socialmedia', 'CustomerSuccessManager', 'TETV', 'IT', 'ITAdmin', 'ITManager', 'ITTeamLeader', 'ITLeader', 'ITStaff', 'ITOfficer', 'IT Team Leader', 'IT Staff', 'IT Manager', 'IT Officer', 'itadmin', 'itmanager', 'itteamleader', 'itleader', 'itstaff', 'itofficer', 'supervisor', 'Instructor', 'EventManager', 'COO', 'coo', 'COO2', 'coo2', 'COO 2', 'coo_2', '2coo', 'CEO', 'ceo', 'TradeXTV', 'finance', 'reception', 'TessbinAdmin', 'tessbinadmin', 'Tessbin', 'tessbin', 'Tessbin Admin', 'employee'],
+        // Official values are in constants/organization.js. Old spellings are still
+        // accepted and saved as the official one.
+        set: canonicalRole,
+        validate: {
+            validator: isKnownRole,
+            message: (props) => `"${props.value}" is not a known access role`,
+        },
         default: 'sales',
         index: true, // Add index for faster queries
+    },
+    // The HR-defined job this person holds; it sets role, department and jobTitle.
+    positionId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Position',
+        default: null,
+        index: true,
     },
     status: {
         type: String,
