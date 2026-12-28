@@ -108,6 +108,18 @@ const ITTaskSchema = new mongoose.Schema({
   templateKind: { type: String, default: '' },
   checklistFor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   offboardingFor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  // Code linked to this task through its issue key (commits and pull requests on GitHub).
+  devLinks: [{
+    kind: { type: String, enum: ['commit', 'pr'], required: true },
+    ref: { type: String, required: true }, // commit sha or PR number
+    title: { type: String, default: '' },
+    url: { type: String, default: '' },
+    actor: { type: String, default: '' },
+    state: { type: String, enum: ['committed', 'open', 'merged', 'merged_other'], default: 'committed' },
+    branch: { type: String, default: '' },
+    at: { type: Date },
+    _id: false,
+  }],
   // Offboarding ends with the IT Manager's clearance; nobody else can close it.
   clearance: {
     status: { type: String, enum: ['', 'requested', 'granted', 'returned'], default: '' },

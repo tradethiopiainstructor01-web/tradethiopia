@@ -72,6 +72,12 @@ router.post('/github/webhook', githubController.receiveWebhook);
 
 // Daily job (Vercel Cron) and recurring duties
 router.get('/cron/daily', githubController.dailyCron);
+// Monthly performance reviews
+const reviewController = require('../controllers/itReview.controller');
+router.get('/reviews/:userId', reviewController.listReviews);
+router.get('/reviews/:userId/:month', reviewController.getReview);
+router.put('/reviews/:userId/:month', reviewController.saveReview);
+
 router.get('/templates', templateController.listTemplates);
 router.post('/templates', templateController.createTemplate);
 router.put('/templates/:templateId', templateController.updateTemplate);
@@ -113,6 +119,8 @@ router.delete('/:id/repo', githubController.unlinkRepo);
 router.get('/:id/repo/overview', githubController.getOverview);
 router.get('/:id/repo/dependencies', githubController.getDependencies);
 router.get('/:id/repo/automation', githubController.getAutomation);
+router.get('/:id/repo/unlinked', githubController.getUnlinkedWork);
+router.post('/:id/repo/unlinked/task', githubController.createTaskFromWork);
 router.post('/:id/repo/automation', githubController.setAutomation);
 router.post('/:id/repo/sync', githubController.syncNow);
 router.post('/:id/repo/collaborators', githubController.addCollaborator);

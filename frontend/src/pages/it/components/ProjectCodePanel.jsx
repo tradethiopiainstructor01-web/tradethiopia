@@ -48,6 +48,7 @@ import { useITWorkspace } from '../ITWorkspaceContext';
 import { displayNameForUser, isActiveTeamMember } from '../utils/itProject';
 import { timeAgo } from '../utils/itIssue';
 import AutomationCard from './AutomationCard';
+import UnlinkedWork from './UnlinkedWork';
 import DailyCodeActivity from './DailyCodeActivity';
 
 const API = () => import.meta.env.VITE_API_URL;
@@ -430,6 +431,7 @@ export default function ProjectCodePanel({ project }) {
       </Flex>
 
       <AutomationCard project={project} />
+      <UnlinkedWork project={project} />
 
       {error && <Text fontSize="sm" color="red.400">{error}</Text>}
       {!overview && loading && <Flex justify="center" py={4}><Spinner size="sm" /></Flex>}
