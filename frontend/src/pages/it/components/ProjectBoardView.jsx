@@ -63,11 +63,11 @@ import {
   getProjectTaskStats,
   getTaskTitle,
   isCompletedTask,
-  isActiveTeamMember,
   isOverdue,
   isProjectTask,
 } from '../utils/itProject';
 
+import { useCanAssign } from '../utils/useCanAssign';
 const SPRINT_STATUS_COLOR = { planned: 'gray', active: 'blue', completed: 'green' };
 const ALL_TASKS = 'all';
 const BACKLOG = 'backlog';
@@ -211,9 +211,10 @@ export default function ProjectBoardView({
     [...new Set(projectAllTasks.flatMap((t) => t.labels || []))].sort()
   ), [projectAllTasks]);
 
+  const canAssign = useCanAssign();
   const teamOptions = useMemo(() => (
-    users.filter(isActiveTeamMember).map(displayName).filter(Boolean).sort()
-  ), [users]);
+    users.filter(canAssign).map(displayName).filter(Boolean).sort()
+  ), [users, canAssign]);
 
   const scopedTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -382,7 +383,9 @@ export default function ProjectBoardView({
               {canManage && (
                 <HStack spacing={1}>
                   <IconButton aria-label="Edit sprint" icon={<FiEdit2 />} size="xs" variant="ghost" onClick={() => { setEditingSprint(activeSprint); setSprintFormOpen(true); }} />
-                  <IconButton aria-label="Delete sprint" icon={<FiTrash2 />} size="xs" variant="ghost" colorScheme="red" onClick={() => { setSprintToDelete(activeSprint); deleteSprintDialog.onOpen(); }} />
+                  {permissions?.canManageProjects && (
+                    <IconButton aria-label="Delete sprint" icon={<FiTrash2 />} size="xs" variant="ghost" colorScheme="red" onClick={() => { setSprintToDelete(activeSprint); deleteSprintDialog.onOpen(); }} />
+                  )}
                 </HStack>
               )}
             </HStack>
@@ -480,7 +483,7 @@ export default function ProjectBoardView({
           onSprintsChanged={onSprintsChanged}
           onCreateSprint={() => { setEditingSprint(null); setSprintFormOpen(true); }}
           onEditSprint={(sprint) => { setEditingSprint(sprint); setSprintFormOpen(true); }}
-          onDeleteSprint={(sprint) => { setSprintToDelete(sprint); deleteSprintDialog.onOpen(); }}
+          onDeleteSprint={permissions?.canManageProjects ? (sprint) => { setSprintToDelete(sprint); deleteSprintDialog.onOpen(); } : undefined}
         />
       ) : viewMode === 'sprints' ? (
         <SprintsView
@@ -508,7 +511,9 @@ export default function ProjectBoardView({
         project={project}
         sprints={sprints}
         tasks={tasks}
-        canManage={canManage}
+        canManage={Boolean(permissions?.canManageProjects)}
+        canRequestDelete={Boolean(permissions?.canRequestProjectDelete)}
+        onRequestChanged={() => ws.fetchProjects?.()}
         onEdit={() => { setDetailsOpen(false); setProjectFormOpen(true); }}
         onDelete={() => { setDetailsOpen(false); deleteProjectDialog.onOpen(); }}
       />

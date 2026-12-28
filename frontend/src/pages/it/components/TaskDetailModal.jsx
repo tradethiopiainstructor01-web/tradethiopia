@@ -97,6 +97,7 @@ import {
   timeAgo,
 } from '../utils/itIssue';
 
+import { useCanAssign } from '../utils/useCanAssign';
 const API = () => import.meta.env.VITE_API_URL;
 const displayName = (user = {}) => user.fullName || user.name || user.username || user.email || '';
 const toDateInput = (value) => (value ? new Date(value).toISOString().slice(0, 10) : '');
@@ -233,9 +234,10 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
   const tasksById = useMemo(() => new Map(allTasks.map((t) => [idOf(t._id), t])), [allTasks]);
   const project = (ws.projects || []).find((p) => idOf(p._id) === projectId);
 
+  const canAssign = useCanAssign();
   const teamOptions = useMemo(() => (
-    users.filter(isActiveTeamMember).map(displayName).filter(Boolean).sort()
-  ), [users]);
+    users.filter(canAssign).map(displayName).filter(Boolean).sort()
+  ), [users, canAssign]);
 
   const epicOptions = useMemo(() => (
     allTasks.filter((t) => t.issueType === 'epic' && idOf(t.project) === projectId && idOf(t._id) !== idOf(task?._id))
@@ -406,7 +408,7 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
     }
   };
 
-  const defaultDelegate = pickDefaultDelegate(users, project, myName);
+  const defaultDelegate = pickDefaultDelegate(users.filter(canAssign), project, myName);
   const delegateOptions = teamOptions.filter((n) => n !== myName).map((n) => ({
     name: n,
     tag: n === defaultDelegate ? 'team leader (default)' : '',

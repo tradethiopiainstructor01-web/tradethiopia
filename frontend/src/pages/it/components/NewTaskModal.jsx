@@ -29,12 +29,13 @@ import {
 import { FiCheck, FiCheckSquare, FiUsers } from 'react-icons/fi';
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
-import { getTaskTitle, initialsFor, isActiveTeamMember } from '../utils/itProject';
+import { getTaskTitle, initialsFor } from '../utils/itProject';
 import { ISSUE_TYPE_LIST, STORY_POINT_OPTIONS, getIssueKey, idOf } from '../utils/itIssue';
 import { useITWorkspace } from '../ITWorkspaceContext';
 import IssueTypeIcon from './IssueTypeIcon';
 import { CATEGORY_BY_ID, WORK_CATEGORIES } from '../utils/itCategories';
 
+import { useCanAssign } from '../utils/useCanAssign';
 const displayNameForUser = (user = {}) => user.fullName || user.name || user.username || user.email || '';
 
 const PRIORITY_OPTIONS = [
@@ -99,13 +100,14 @@ export default function NewTaskModal({
     return p?.workCategory || '';
   }, [isQuick, effectiveProjectId, ws.projects, projects]);
 
+  const canAssign = useCanAssign();
   const teamOptions = useMemo(() => (
     (users || [])
-      .filter(isActiveTeamMember)
+      .filter(canAssign)
       .map(displayNameForUser)
       .filter(Boolean)
       .sort()
-  ), [users]);
+  ), [users, canAssign]);
 
   const reset = () => {
     setTitle('');

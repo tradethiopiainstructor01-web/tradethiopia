@@ -111,6 +111,7 @@ export default function ITSidebar({
   currentUser,
   personaLabel,
   isOfficer = false,
+  canCreateProject = true,
 }) {
   const userPhoto = currentUser?.photoUrl || currentUser?.photo || currentUser?.photoURL;
   const safePhoto =
@@ -197,7 +198,7 @@ export default function ITSidebar({
       </Flex>
 
       {/* ─── Quick New Project CTA ─── */}
-      {!isOfficer && (
+      {!isOfficer && canCreateProject && (
       <Box px={isCollapsed ? 1.5 : 3} pt={3.5} pb={1}>
         <Tooltip label="New project" placement="right" hasArrow isDisabled={!isCollapsed}>
           <Button

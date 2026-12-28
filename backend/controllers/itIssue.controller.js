@@ -1,3 +1,4 @@
+const { managerAssigneeError } = require('../services/itRoles');
 const ITTask = require('../models/ITTask');
 const { _helpers } = require('./it.controller');
 
@@ -171,6 +172,8 @@ const delegateTask = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Only the assignee, a team leader or the IT Manager can delegate this issue.' });
     }
     if (to === me) return res.status(400).json({ success: false, message: 'Choose someone other than yourself.' });
+    const delegateBlock = await managerAssigneeError(req, [to]);
+    if (delegateBlock) return res.status(403).json({ success: false, message: delegateBlock });
 
     const previous = { assignedTo: [...(task.assignedTo || [])], taskLeader: task.taskLeader };
     const others = (task.assignedTo || []).filter((n) => n !== me && n !== to);

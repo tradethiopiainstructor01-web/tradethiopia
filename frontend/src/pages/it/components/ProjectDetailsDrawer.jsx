@@ -27,6 +27,7 @@ import {
   TabPanels,
   Tabs,
   Text,
+  Textarea,
   Tooltip,
   VStack,
   useColorModeValue,
@@ -102,6 +103,66 @@ function Stat({ label, value, tone }) {
   );
 }
 
+// Team Leader asks to delete; the IT Manager deletes or keeps the project.
+function DeleteRequestBox({ project, canManage, canRequest, token, currentUserId, onDelete, onChanged }) {
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pendingBg = useColorModeValue('red.50', 'rgba(254,178,178,0.08)');
+  const request = project?.deleteRequest?.at ? project.deleteRequest : null;
+  const url = `${import.meta.env.VITE_API_URL}/api/it-projects/${project?._id}/delete-request`;
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const call = async (fn, done) => {
+    setBusy(true);
+    try {
+      await fn();
+      toast({ title: done, status: 'success', duration: 2500 });
+      setAsking(false);
+      setReason('');
+      onChanged?.();
+    } catch (err) {
+      toast({ title: 'Something went wrong', description: err?.response?.data?.message || err.message, status: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (request) {
+    const mine = String(request.byId) === String(currentUserId);
+    return (
+      <Box mt={3} p={3} borderRadius="10px" bg={pendingBg} border="1px solid" borderColor="red.200">
+        <Text fontSize="12px" fontWeight="700">🗑️ Delete requested by {request.byName}</Text>
+        {request.reason && <Text fontSize="12px" mt={0.5}>&ldquo;{request.reason}&rdquo;</Text>}
+        <HStack mt={2} spacing={2}>
+          {canManage && <Button size="xs" colorScheme="red" onClick={onDelete}>Approve &amp; delete</Button>}
+          {canManage && <Button size="xs" variant="outline" isLoading={busy} onClick={() => call(() => axios.delete(url, { headers }), 'Project kept. Request declined.')}>Keep project</Button>}
+          {!canManage && mine && <Button size="xs" variant="outline" isLoading={busy} onClick={() => call(() => axios.delete(url, { headers }), 'Request withdrawn')}>Withdraw request</Button>}
+          {!canManage && !mine && <Text fontSize="11px">Waiting for the IT Manager.</Text>}
+        </HStack>
+      </Box>
+    );
+  }
+  if (!canRequest || canManage) return null;
+  if (!asking) {
+    return (
+      <HStack mt={3}>
+        <Button size="xs" leftIcon={<FiTrash2 />} variant="ghost" colorScheme="red" onClick={() => setAsking(true)}>Request delete</Button>
+      </HStack>
+    );
+  }
+  return (
+    <Box mt={3}>
+      <Textarea size="sm" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why should this project be deleted? The IT Manager decides." />
+      <HStack mt={2} spacing={2}>
+        <Button size="xs" colorScheme="red" isLoading={busy} isDisabled={!reason.trim()} onClick={() => call(() => axios.post(url, { reason }, { headers }), 'Sent to the IT Manager')}>Send request</Button>
+        <Button size="xs" variant="ghost" onClick={() => setAsking(false)}>Cancel</Button>
+      </HStack>
+    </Box>
+  );
+}
+
 export default function ProjectDetailsDrawer({
   isOpen,
   onClose,
@@ -109,6 +170,8 @@ export default function ProjectDetailsDrawer({
   sprints = [],
   tasks = [],
   canManage,
+  canRequestDelete = false,
+  onRequestChanged,
   onEdit,
   onDelete,
 }) {
@@ -237,6 +300,15 @@ export default function ProjectDetailsDrawer({
               <Button size="xs" leftIcon={<FiTrash2 />} variant="ghost" colorScheme="red" onClick={onDelete}>Delete</Button>
             </HStack>
           )}
+          <DeleteRequestBox
+            project={project}
+            canManage={canManage}
+            canRequest={canRequestDelete}
+            token={token}
+            currentUserId={currentUser?._id}
+            onDelete={onDelete}
+            onChanged={onRequestChanged}
+          />
         </DrawerHeader>
 
         <DrawerBody px={0} pt={2}>

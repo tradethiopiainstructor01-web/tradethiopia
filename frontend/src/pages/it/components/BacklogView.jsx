@@ -455,7 +455,7 @@ export default function BacklogView({
                           <MenuButton as={IconButton} size="xs" variant="ghost" icon={<FiMoreHorizontal />} aria-label="Sprint actions" />
                           <MenuList fontSize="sm">
                             <MenuItem icon={<FiEdit2 />} onClick={() => onEditSprint?.(sprint)}>Edit sprint</MenuItem>
-                            <MenuItem icon={<FiTrash2 />} color="red.500" onClick={() => onDeleteSprint?.(sprint)}>Delete sprint</MenuItem>
+                            {onDeleteSprint && <MenuItem icon={<FiTrash2 />} color="red.500" onClick={() => onDeleteSprint(sprint)}>Delete sprint</MenuItem>}
                           </MenuList>
                         </Menu>
                       )}

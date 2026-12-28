@@ -107,7 +107,7 @@ export default function ProjectsSection({
       projects={projects}
       tasks={tasks}
       loading={loadingProjects}
-      canCreate={Boolean(permissions?.canCreateTasks || permissions?.canDeleteTasks)}
+      canCreate={Boolean(permissions?.canManageProjects)}
       onOpenProject={(project) => setSelectedProjectId(project._id)}
       onRefresh={handleProjectsRefresh}
     />
