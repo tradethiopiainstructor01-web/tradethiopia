@@ -136,6 +136,17 @@ const HomePage = () => {
   const { fetchUsers, users, loading, error, updateUser, deleteUser, currentUser } = useUserStore();
   const isHrUser = normalizeRole(currentUser?.role || currentUser?.displayRole) === 'hr';
   const org = useOrganization();
+  // Where someone sits: their department and the departments above it (Enisra Sales -> Enisra).
+  const departmentPathOf = useCallback((user) => {
+    const name = getUserDepartment(user);
+    const node = org.departmentByName(name);
+    const inTree = node && org.tree.find((d) => String(d._id) === String(node._id));
+    return inTree ? inTree.path : name ? [name] : [];
+  }, [org]);
+  const positionNameOf = useCallback(
+    (user) => org.positionById(user.positionId)?.name || user.jobTitle || 'No position',
+    [org],
+  );
   const [accountPlacement, setAccountPlacement] = useState(placementFromUser());
   const [drawerPlacement, setDrawerPlacement] = useState(placementFromUser());
   
@@ -496,16 +507,14 @@ const HomePage = () => {
       // 2. Department matching
       if (deptFilter !== 'All') {
         // A department also shows the people in its teams (Enisra shows Enisra Sales).
-        const userDept = org.departmentByName(getUserDepartment(user));
-        const path = userDept ? org.tree.find((d) => String(d._id) === String(userDept._id))?.path || [userDept.name] : [getUserDepartment(user)];
-        if (!path.some((name) => String(name || '').toLowerCase() === deptFilter.toLowerCase())) {
+        if (!departmentPathOf(user).some((name) => String(name || '').toLowerCase() === deptFilter.toLowerCase())) {
           return false;
         }
       }
       
       // 3. Role matching
       if (roleFilter !== 'All') {
-        if (org.roleLabel(user.role) !== roleFilter) {
+        if (positionNameOf(user) !== roleFilter) {
           return false;
         }
       }
@@ -621,27 +630,55 @@ const HomePage = () => {
   ]);
 
   // Unique select options
-  const departments = useMemo(() => {
-    // The official departments, in tree order, then any old value still on a record.
-    const official = org.tree.map((d) => d.name);
-    const known = new Set(official.map((name) => name.toLowerCase()));
-    const leftover = new Set();
-    users.forEach(u => {
-      const dept = getUserDepartment(u);
-      if (dept && !known.has(dept.toLowerCase()) && !org.departmentByName(dept)) leftover.add(dept);
-    });
-    return ['All', ...official, ...Array.from(leftover).sort()];
-  }, [users, org]);
+  const listedUsers = useMemo(
+    () => users.filter((u) => u.username !== '.' && u.username !== '..'),
+    [users],
+  );
 
-  const roles = useMemo(() => {
-    const list = new Set();
-    users.forEach(u => {
-      if (u.role && u.role.trim() && u.role !== '.' && u.role !== '..') {
-        list.add(org.roleLabel(u.role.trim()));
-      }
+  // Official departments in tree order, each with its head count (teams included).
+  // Old values still on a record come last so nobody is hidden.
+  const departmentOptions = useMemo(() => {
+    const counts = new Map();
+    listedUsers.forEach((u) => departmentPathOf(u).forEach((name) => counts.set(name, (counts.get(name) || 0) + 1)));
+    const official = org.tree.map((d) => ({ name: d.name, depth: d.depth, count: counts.get(d.name) || 0, official: true }));
+    const known = new Set(official.map((d) => d.name));
+    const leftover = Array.from(counts.keys())
+      .filter((name) => !known.has(name) && !org.departmentByName(name))
+      .sort()
+      .map((name) => ({ name, depth: 0, count: counts.get(name), official: false }));
+    return [...official, ...leftover];
+  }, [listedUsers, departmentPathOf, org]);
+
+  // Positions held by the people in the chosen department, so the list stays short.
+  // With no department chosen they are grouped under each department.
+  const positionGroups = useMemo(() => {
+    const groups = new Map();
+    listedUsers.forEach((u) => {
+      const path = departmentPathOf(u);
+      if (deptFilter !== 'All' && !path.some((name) => name.toLowerCase() === deptFilter.toLowerCase())) return;
+      const group = deptFilter !== 'All' ? deptFilter : (path[path.length - 1] || 'No department');
+      if (!groups.has(group)) groups.set(group, new Map());
+      const name = positionNameOf(u);
+      groups.get(group).set(name, (groups.get(group).get(name) || 0) + 1);
     });
-    return ['All', ...Array.from(list).sort()];
-  }, [users, org]);
+    const order = new Map(org.positions.map((p, i) => [p.name, i]));
+    const deptOrder = new Map(org.tree.map((d, i) => [d.name, i]));
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => (deptOrder.get(a) ?? 999) - (deptOrder.get(b) ?? 999) || a.localeCompare(b))
+      .map(([department, items]) => ({
+        department,
+        items: Array.from(items.entries())
+          .sort(([a], [b]) => (order.get(a) ?? 999) - (order.get(b) ?? 999) || a.localeCompare(b))
+          .map(([name, count]) => ({ name, count })),
+      }));
+  }, [listedUsers, departmentPathOf, positionNameOf, deptFilter, org]);
+
+  // A position from another department makes no sense after switching department.
+  useEffect(() => {
+    if (roleFilter === 'All') return;
+    const stillListed = positionGroups.some((g) => g.items.some((item) => item.name === roleFilter));
+    if (!stillListed) setRoleFilter('All');
+  }, [positionGroups, roleFilter]);
 
   // Stats summaries
   const stats = useMemo(() => {
@@ -1000,30 +1037,39 @@ const HomePage = () => {
               </InputGroup>
 
               <Select 
-                placeholder="Department" 
+                placeholder="All departments" 
                 size="sm" 
-                maxW="140px" 
+                maxW="190px" 
                 borderRadius="xl"
                 value={deptFilter === 'All' ? '' : deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value || 'All')}
               >
-                {departments.filter(d => d !== 'All').map(d => {
-                  const node = org.tree.find((item) => item.name === d);
-                  return <option key={d} value={d}>{node ? `${'\u00A0\u00A0'.repeat(node.depth)}${node.depth ? '↳ ' : ''}${d}` : `${d} (old value)`}</option>;
-                })}
+                {departmentOptions.map((d) => (
+                  <option key={d.name} value={d.name}>
+                    {`${'\u00A0\u00A0\u00A0'.repeat(d.depth)}${d.depth ? '↳ ' : ''}${d.name}${d.official ? '' : ' (old value)'} (${d.count})`}
+                  </option>
+                ))}
               </Select>
 
               <Select 
-                placeholder="Role" 
+                placeholder={deptFilter === 'All' ? 'All positions' : `All in ${deptFilter}`} 
                 size="sm" 
-                maxW="130px" 
+                maxW="210px" 
                 borderRadius="xl"
                 value={roleFilter === 'All' ? '' : roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value || 'All')}
               >
-                {roles.filter(r => r !== 'All').map(r => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
+                {deptFilter !== 'All'
+                  ? (positionGroups[0]?.items || []).map((item) => (
+                    <option key={item.name} value={item.name}>{`${item.name} (${item.count})`}</option>
+                  ))
+                  : positionGroups.map((group) => (
+                    <optgroup key={group.department} label={group.department}>
+                      {group.items.map((item) => (
+                        <option key={`${group.department}-${item.name}`} value={item.name}>{`${item.name} (${item.count})`}</option>
+                      ))}
+                    </optgroup>
+                  ))}
               </Select>
 
               <Select 
@@ -1267,7 +1313,7 @@ const HomePage = () => {
 
               {roleFilter !== 'All' && (
                 <Tag size="sm" colorScheme="teal" borderRadius="full">
-                  <TagLabel>Role: {roleFilter}</TagLabel>
+                  <TagLabel>Position: {roleFilter}</TagLabel>
                   <TagCloseButton onClick={() => setRoleFilter('All')} />
                 </Tag>
               )}
