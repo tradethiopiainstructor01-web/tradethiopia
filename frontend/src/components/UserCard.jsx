@@ -298,7 +298,9 @@ const UserCard = ({ user, isSelectionMode = false, isSelected = false, onSelectT
                                 <option value="salesmanager">Sales Manager</option>
                             <option value="tradextv">tradextv</option>
                             <option value="CustomerSuccessManager">Customer Success Manager</option>
-                            <option value="IT">IT</option>
+                            <option value="IT Officer">IT Officer</option>
+                            <option value="IT Team Leader">IT Team Leader</option>
+                            <option value="IT Manager">IT Manager</option>
                             <option value="Enisra">Enisra</option>
                             <option value="HR">HR</option>
                             <option value="COO">COO</option>

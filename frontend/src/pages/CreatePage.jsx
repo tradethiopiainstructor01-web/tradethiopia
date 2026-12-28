@@ -227,7 +227,9 @@ const CreateOrUpdatePage = ({ userId, onClose, onCreated }) => {
                                     <option value="SocialmediaManager">Socialmedia Manager</option>
                                     <option value="supervisor">Supervisor</option>
                                     <option value="tradextv">tradextv</option>
-                                    <option value="IT">IT</option>
+                                    <option value="IT Officer">IT Officer</option>
+                                    <option value="IT Team Leader">IT Team Leader</option>
+                                    <option value="IT Manager">IT Manager</option>
                                     <option value="finance">Finance</option>
                                     <option value="Instructor">Instructor</option>
                                     <option value="EventManager">Event Manager</option>

@@ -41,6 +41,8 @@ import {
 import { hasProjectParticipation, initialsFor, isActiveTeamMember, isItTeamMember } from '../utils/itProject';
 import { TIMEFRAMES, displayName, evaluateTeamMember } from '../utils/itTeamMetrics';
 import TeamManagePanel from './TeamManagePanel';
+import SpecialtyBadge from './SpecialtyBadge';
+import { itRoleLabel } from '../utils/itSpecialties';
 import TeamMemberDetailDrawer from './TeamMemberDetailDrawer';
 
 function ScoreCard({ person, onInspect }) {
@@ -76,7 +78,10 @@ function ScoreCard({ person, onInspect }) {
                 {person.gradeInfo.grade}
               </Badge>
             </HStack>
-            <Text fontSize="11px" color={mutedColor} noOfLines={1}>{person.role}</Text>
+            <HStack spacing={1.5} mt={0.5} flexWrap="wrap">
+              <Text fontSize="11px" color={mutedColor} noOfLines={1}>{itRoleLabel(person.user?.role) || person.role}</Text>
+              <SpecialtyBadge user={person.user} size="xs" />
+            </HStack>
           </Box>
         </HStack>
         <CircularProgress value={person.score} color={`${person.gradeInfo.color}.500`} trackColor={trackColor} size="40px" thickness="9px" flexShrink={0}>
@@ -299,7 +304,7 @@ export default function TeamScorecards({
             />
           </ButtonGroup>
 
-          {permissions?.canManageUsers && (
+          {(permissions?.canManageUsers || permissions?.canApproveTasks) && (
             <Button size="sm" leftIcon={<FiUserPlus />} bg="#2d6a4f" color="white" _hover={{ bg: '#3a7d5c' }} borderRadius="lg" fontWeight="700" onClick={() => setShowManage(true)}>
               Manage team
             </Button>
@@ -344,7 +349,12 @@ export default function TeamScorecards({
                         )}
                       </HStack>
                     </Td>
-                    <Td fontSize="xs" color={mutedColor}>{person.role}</Td>
+                    <Td fontSize="xs" color={mutedColor}>
+                      <HStack spacing={1.5}>
+                        <Text>{itRoleLabel(person.user?.role) || person.role}</Text>
+                        <SpecialtyBadge user={person.user} size="xs" />
+                      </HStack>
+                    </Td>
                     <Td>
                       <Badge colorScheme={person.gradeInfo.color} borderRadius="full" fontSize="10px" px={2}>
                         {person.gradeInfo.grade}
@@ -385,6 +395,7 @@ export default function TeamScorecards({
           users={users}
           onClose={() => setShowManage(false)}
           refreshUsers={fetchUsers}
+          canEditRoles={Boolean(permissions?.canManageUsers)}
         />
       )}
     </Box>

@@ -30,7 +30,7 @@ export default function ITTaskProgressControl({ task, fetchTasks, onUpdated, min
   const { currentUser } = useUserStore();
   const token = currentUser?.token;
   const normalizedRole = normalizeRole(currentUser?.role || currentUser?.displayRole || '');
-  const canEditProgress = normalizedRole === 'it' || normalizedRole === 'itstaff';
+  const canEditProgress = ['it', 'itstaff', 'itofficer', 'itteamleader'].includes(normalizedRole);
   const toast = useToast();
   const trackBg = useColorModeValue('gray.100', 'whiteAlpha.200');
   const stepBg = useColorModeValue('white', 'gray.800');

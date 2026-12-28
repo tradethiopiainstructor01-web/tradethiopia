@@ -64,7 +64,7 @@ export const getItPersona = (user = {}) => {
 
   return {
     key: IT_ROLE_KEYS.STAFF,
-    label: 'IT Staff',
+    label: 'IT Officer',
     description: 'Views assigned work, receives task reminders, keeps notes, and tracks personal KPIs.',
     canViewAllTasks: false,
     canManageUsers: false,

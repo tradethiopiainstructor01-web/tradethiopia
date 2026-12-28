@@ -42,7 +42,10 @@ export const isItTeamMember = (user = {}) => {
   const role = normalizeKey(user.role || user.displayRole);
   const department = normalizeKey(user.department);
   const jobTitle = normalizeKey(user.jobTitle);
-  return role === 'it' || role.startsWith('it') || department.includes('it') || jobTitle.includes('it');
+  // IT roles all start with "it" (IT Manager, IT Team Leader, IT Officer…);
+  // otherwise only an exact IT department counts, not any word containing "it".
+  return role.startsWith('it') || department === 'it' || department.startsWith('it ') || department.includes('information tech')
+    || jobTitle === 'it' || jobTitle.startsWith('it ');
 };
 
 // Only active (non-resigned) people are managed and offered as assignees.

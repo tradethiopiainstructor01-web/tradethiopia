@@ -43,6 +43,7 @@ import {
 } from '../utils/itProject';
 import { timeAgo } from '../utils/itIssue';
 import { WORK_CATEGORIES } from '../utils/itCategories';
+import { getSpecialty } from '../utils/itSpecialties';
 import {
   PRIORITY_OPTIONS,
   REQUEST_TYPE_BY_ID,
@@ -86,7 +87,7 @@ function ResponseClock({ task }) {
     : <Badge fontSize="10px" colorScheme="red">{formatWait(-left)} over target</Badge>;
 }
 
-function TriageDrawer({ task, onClose, onDone, members, loadByName, projects }) {
+function TriageDrawer({ task, onClose, onDone, members, specialtyByName = {}, loadByName, projects }) {
   const toast = useToast();
   const { currentUser } = useUserStore();
   const muted = useColorModeValue('gray.500', 'gray.400');
@@ -171,7 +172,7 @@ function TriageDrawer({ task, onClose, onDone, members, loadByName, projects }) 
                 <FormControl>
                   <FormLabel fontSize="12px">Assign to</FormLabel>
                   <Select size="sm" value={assignee} onChange={(e) => setAssignee(e.target.value)} placeholder={action === 'project' ? 'Nobody yet' : undefined}>
-                    {members.map((m) => <option key={m} value={m}>{m} · {loadByName[m] || 0} open{m === leastLoaded ? ' (least busy)' : ''}</option>)}
+                    {members.map((m) => <option key={m} value={m}>{m}{specialtyByName[m] ? ` · ${specialtyByName[m]}` : ''} · {loadByName[m] || 0} open{m === leastLoaded ? ' (least busy)' : ''}</option>)}
                   </Select>
                 </FormControl>
                 <SimpleGrid columns={2} spacing={3}>
@@ -220,6 +221,14 @@ export default function RequestsInbox({ requests = [], permissions = {} }) {
   const canTriage = Boolean(permissions.canApproveTasks || permissions.canManageUsers);
 
   const members = useMemo(() => (ws.users || []).filter(isActiveTeamMember).map(displayNameForUser).filter(Boolean).sort(), [ws.users]);
+  const specialtyByName = useMemo(() => {
+    const map = {};
+    (ws.users || []).filter(isActiveTeamMember).forEach((u) => {
+      const spec = getSpecialty(u.itSpecialty);
+      if (spec) map[displayNameForUser(u)] = `${spec.emoji} ${spec.label}`;
+    });
+    return map;
+  }, [ws.users]);
   const loadByName = useMemo(() => {
     const m = {};
     (ws.tasks || []).filter((t) => !isCompletedTask(t)).forEach((t) => (t.assignedTo || []).forEach((n) => { m[n] = (m[n] || 0) + 1; }));
@@ -319,7 +328,7 @@ export default function RequestsInbox({ requests = [], permissions = {} }) {
       </Box>
 
       {selected && (
-        <TriageDrawer task={selected} onClose={() => setSelected(null)} onDone={onDone} members={members} loadByName={loadByName} projects={ws.projects || []} />
+        <TriageDrawer task={selected} onClose={() => setSelected(null)} onDone={onDone} members={members} specialtyByName={specialtyByName} loadByName={loadByName} projects={ws.projects || []} />
       )}
     </VStack>
   );
