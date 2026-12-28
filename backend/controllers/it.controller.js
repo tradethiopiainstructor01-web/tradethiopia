@@ -1154,6 +1154,9 @@ const approveTask = async (req, res) => {
 
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+    if (task.templateKind === 'offboarding') {
+      return res.status(400).json({ success: false, message: 'Offboarding is closed by the IT Manager\'s clearance, in the checklist panel.' });
+    }
 
     task.approvalStatus = decision;
     task.approvalNote = req.body.approvalNote || req.body.note || '';

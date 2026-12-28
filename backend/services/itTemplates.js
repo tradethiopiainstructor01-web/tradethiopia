@@ -114,6 +114,16 @@ const leadIds = async () => (await User.find({
 
 const nameOf = (u = {}) => u.fullName || u.username || u.email || '';
 
+const idsByRole = async (regex) => (await User.find({ role: { $regex: regex }, status: 'active' }).select('_id').lean()).map((u) => u._id);
+const managerIds = () => idsByRole(/^(it ?manager|it ?admin)$/i);
+const hrIds = () => idsByRole(/^hr$/i);
+const idsByNames = async (names = []) => {
+  const wanted = [...new Set(names.filter(Boolean))];
+  if (!wanted.length) return [];
+  return (await User.find({ $or: [{ fullName: { $in: wanted } }, { username: { $in: wanted } }] }).select('_id').lean()).map((u) => u._id);
+};
+const uniqIds = (ids) => [...new Map(ids.map((id) => [String(id), id])).values()];
+
 /**
  * Use a template: one task with the steps as subtasks.
  * `employee` (a User) is who the checklist is about, for offboarding.
@@ -163,6 +173,11 @@ const runTemplate = async ({ template, subject = '', assignee = '', dueDate, pro
     : null;
   const recipients = ownerUser ? [ownerUser._id] : await leadIds();
   await notify(recipients, `${template.emoji} ${title}${owner ? '' : ' (needs an owner)'}`, { itTaskId: task._id }).catch(() => {});
+  // Offboarding: the IT Manager always hears about it, since they give the final clearance.
+  if (template.kind === 'offboarding') {
+    const managers = (await managerIds()).filter((id) => !recipients.some((r) => String(r) === String(id)));
+    await notify(managers, `🚪 ${about || 'An employee'} is leaving. IT offboarding started${owner ? ` (owner: ${owner})` : ''}. You give the final IT clearance.`, { itTaskId: task._id }).catch(() => {});
+  }
   return task;
 };
 
@@ -197,4 +212,58 @@ const startPendingOffboardings = async (now = new Date()) => {
   return started;
 };
 
-module.exports = { BUILT_INS, ensureBuiltIns, runTemplate, startOffboarding, startPendingOffboardings };
+// The owner (or a lead) asks the IT Manager for clearance once every step is ticked.
+const requestClearance = async (task, actorName) => {
+  const open = (task.subtasks || []).filter((s) => !s.done);
+  if (open.length) {
+    const err = new Error(`Finish all steps first (${open.length} left).`);
+    err.status = 400;
+    throw err;
+  }
+  task.set('clearance', { status: 'requested', requestedAt: new Date(), requestedByName: actorName });
+  task.workflowStatus = 'submitted';
+  task.approvalStatus = 'pending_approval';
+  task.status = 'ongoing';
+  task.auditLog.push({ actorName, action: 'clearance_requested', note: 'Asked the IT Manager for IT clearance' });
+  await task.save();
+  await notify(await managerIds(), `✅ IT clearance requested by ${actorName}: ${task.taskName}`, { itTaskId: task._id, link: '/it?tab=templates' }).catch(() => {});
+  return task;
+};
+
+// IT Manager only: grant the clearance (closes the task, tells HR) or send it back.
+const decideClearance = async (task, actorName, decision, note = '') => {
+  const cleanNote = String(note || '').trim().slice(0, 1000);
+  const now = new Date();
+  if (decision === 'grant') {
+    task.set('clearance', { ...task.clearance?.toObject?.() || task.clearance || {}, status: 'granted', decidedAt: now, decidedByName: actorName, note: cleanNote });
+    task.workflowStatus = 'approved';
+    task.approvalStatus = 'approved';
+    task.approvedAt = now;
+    task.status = 'done';
+  } else {
+    task.set('clearance', { ...task.clearance?.toObject?.() || task.clearance || {}, status: 'returned', decidedAt: now, decidedByName: actorName, note: cleanNote });
+    task.workflowStatus = 'in_progress';
+    task.approvalStatus = 'rejected';
+    task.status = 'ongoing';
+  }
+  task.comments.push({
+    authorName: actorName,
+    authorRole: 'IT Manager',
+    body: decision === 'grant' ? `IT clearance granted${cleanNote ? `: ${cleanNote}` : ''}` : `Sent back${cleanNote ? `: ${cleanNote}` : ''}`,
+    audience: 'general',
+  });
+  task.auditLog.push({ actorName, action: decision === 'grant' ? 'clearance_granted' : 'clearance_returned', note: cleanNote });
+  await task.save();
+
+  const team = await idsByNames([...(task.assignedTo || []), task.taskLeader, task.clearance?.requestedByName]);
+  if (decision === 'grant') {
+    const person = task.checklistFor ? await User.findById(task.checklistFor).select('fullName username email').lean() : null;
+    const who = person ? nameOf(person) : task.taskName;
+    await notify(uniqIds([...(await hrIds()), ...team]), `✅ IT clearance granted for ${who} by ${actorName}. All IT accounts, access and devices are handled.`, { itTaskId: task._id, link: '' }).catch(() => {});
+  } else {
+    await notify(team, `↩️ IT clearance sent back by ${actorName}: ${task.taskName}${cleanNote ? ` (${cleanNote})` : ''}`, { itTaskId: task._id }).catch(() => {});
+  }
+  return task;
+};
+
+module.exports = { BUILT_INS, ensureBuiltIns, runTemplate, startOffboarding, startPendingOffboardings, requestClearance, decideClearance };
