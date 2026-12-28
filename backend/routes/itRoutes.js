@@ -60,6 +60,7 @@ router.post('/:id/triage', itRequestController.triageRequest);
 router.post('/bulk', itController.bulkUpdateTasks);
 
 // Task routes
+router.put('/team/:userId/specialty', itController.setMemberSpecialty);
 router.get('/:id', itController.getTaskById);
 router.post('/', itController.createTask);
 router.post('/:id/comments', itController.addTaskComment);

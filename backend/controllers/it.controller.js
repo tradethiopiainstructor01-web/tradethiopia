@@ -894,10 +894,10 @@ const updateTask = async (req, res) => {
 
     if (updateData.progressPercent !== undefined) {
       const role = normalizeRole(req.user?.role);
-      if (role !== 'it' && role !== 'itstaff' && !isItManagerRole(role)) {
+      if (!isItStaffRole(role) && !isItManagerRole(role)) {
         return res.status(403).json({
           success: false,
-          message: 'Only IT Staff or Managers can update task progress.'
+          message: 'Only the IT team can update task progress.'
         });
       }
 
@@ -2303,7 +2303,38 @@ const bulkUpdateTasks = async (req, res) => {
   }
 };
 
+// IT Manager or Team Leader sets a team member's specialty (Backend developer, DevOps…).
+const IT_SPECIALTY_IDS = [
+  'software_developer', 'frontend_developer', 'backend_developer', 'fullstack_developer', 'mobile_developer',
+  'devops_engineer', 'system_admin', 'network_admin', 'it_support', 'security_engineer', 'qa_engineer',
+  'ui_ux_designer', 'ai_engineer', 'data_scientist', 'data_analyst', 'database_admin', 'project_coordinator',
+];
+const setMemberSpecialty = async (req, res) => {
+  try {
+    const role = normalizeRole(req.user?.role);
+    if (!req.user) return res.status(401).json({ success: false, message: 'Login required' });
+    if (!isItManagerRole(role) && !['itteamleader', 'itleader'].includes(role)) {
+      return res.status(403).json({ success: false, message: 'Only the IT Manager or Team Leader can set specialties.' });
+    }
+    const specialty = String(req.body?.itSpecialty || '').trim();
+    if (specialty && !IT_SPECIALTY_IDS.includes(specialty)) {
+      return res.status(400).json({ success: false, message: 'Unknown specialty.' });
+    }
+    const note = String(req.body?.itSpecialtyNote || '').trim().slice(0, 140);
+    const target = await User.findById(req.params.userId);
+    if (!target) return res.status(404).json({ success: false, message: 'Team member not found' });
+    if (!/^it/.test(normalizeRole(target.role))) {
+      return res.status(400).json({ success: false, message: 'Specialties are only for IT department roles.' });
+    }
+    await User.updateOne({ _id: target._id }, { $set: { itSpecialty: specialty, itSpecialtyNote: note } });
+    res.json({ success: true, data: { _id: target._id, itSpecialty: specialty, itSpecialtyNote: note } });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
+  setMemberSpecialty,
   _helpers: { emitNotification, notifyOnTaskAssignment, safeNotify, appendAudit, canAccessTask, filterTaskCommentsForUser, getUserDisplayName, isItManagerRole, normalizeRole },
   createTask,
   bulkUpdateTasks,

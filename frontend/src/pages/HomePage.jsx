@@ -1828,13 +1828,14 @@ const HomePage = () => {
                           <option value="employee">Employee</option>
                           <option value="hr">HR Manager</option>
                           <option value="sales">Sales</option>
-                          <option value="it">IT Staff</option>
                           <option value="finance">Finance</option>
                           <option value="supervisor">Supervisor</option>
                           <option value="COO">COO</option>
                           <option value="COO2">COO 2</option>
                           <option value="tessbinadmin">Tessbin Admin</option>
-                          <option value="IT">IT</option>
+                          <option value="IT Officer">IT Officer</option>
+                          <option value="IT Team Leader">IT Team Leader</option>
+                          <option value="IT Manager">IT Manager</option>
                           <option value="HR">HR</option>
                         </Select>
                         <Text fontSize="10px" color="gray.400" mt={1}>
@@ -2101,7 +2102,9 @@ const HomePage = () => {
                     <option value="employee">Employee</option>
                     <option value="hr">HR Manager</option>
                     <option value="sales">Sales</option>
-                    <option value="it">IT Staff</option>
+                    <option value="IT Officer">IT Officer</option>
+                    <option value="IT Team Leader">IT Team Leader</option>
+                    <option value="IT Manager">IT Manager</option>
                     <option value="finance">Finance</option>
                     <option value="supervisor">Supervisor</option>
                     <option value="COO">COO</option>

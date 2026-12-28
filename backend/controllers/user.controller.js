@@ -284,7 +284,7 @@ const getuser = async (req, res) => {
         const Document = mongoose.models.Document || require('../models/Document');
         const [users, documents] = await Promise.all([
             User.find({}).select(
-                '_id username email role status fullName jobTitle photo guarantorFile phone gender education location digitalId managerId employmentType hireDate resignedAt resignationNote salary infoStatus trainingStatus examStatus examBypass createdAt updatedAt'
+                '_id username email role status fullName jobTitle itSpecialty itSpecialtyNote photo guarantorFile phone gender education location digitalId managerId employmentType hireDate resignedAt resignationNote salary infoStatus trainingStatus examStatus examBypass createdAt updatedAt'
             ),
             Document.find({}).select('userId employeeName').lean(),
         ]);

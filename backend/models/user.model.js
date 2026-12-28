@@ -29,7 +29,7 @@ const userSchema = new mongoose.Schema({
     },
     role: {
         type: String,
-        enum: ['admin', 'HR', 'hr', 'Enisra', 'enisra', 'ENSRA', 'sales', 'salesmanager', 'tradextv', 'customerservice', 'SocialmediaManager', 'socialmedia', 'Socialmedia', 'CustomerSuccessManager', 'TETV', 'IT', 'ITAdmin', 'ITManager', 'ITTeamLeader', 'ITLeader', 'ITStaff', 'ITOfficer', 'IT Team Leader', 'IT Staff', 'IT Manager', 'itadmin', 'itmanager', 'itteamleader', 'itleader', 'itstaff', 'itofficer', 'supervisor', 'Instructor', 'EventManager', 'COO', 'coo', 'COO2', 'coo2', 'COO 2', 'coo_2', '2coo', 'CEO', 'ceo', 'TradeXTV', 'finance', 'reception', 'TessbinAdmin', 'tessbinadmin', 'Tessbin', 'tessbin', 'Tessbin Admin', 'employee'],
+        enum: ['admin', 'HR', 'hr', 'Enisra', 'enisra', 'ENSRA', 'sales', 'salesmanager', 'tradextv', 'customerservice', 'SocialmediaManager', 'socialmedia', 'Socialmedia', 'CustomerSuccessManager', 'TETV', 'IT', 'ITAdmin', 'ITManager', 'ITTeamLeader', 'ITLeader', 'ITStaff', 'ITOfficer', 'IT Team Leader', 'IT Staff', 'IT Manager', 'IT Officer', 'itadmin', 'itmanager', 'itteamleader', 'itleader', 'itstaff', 'itofficer', 'supervisor', 'Instructor', 'EventManager', 'COO', 'coo', 'COO2', 'coo2', 'COO 2', 'coo_2', '2coo', 'CEO', 'ceo', 'TradeXTV', 'finance', 'reception', 'TessbinAdmin', 'tessbinadmin', 'Tessbin', 'tessbin', 'Tessbin Admin', 'employee'],
         default: 'sales',
         index: true, // Add index for faster queries
     },
@@ -152,6 +152,9 @@ const userSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.Mixed, // Supports various types (e.g., URL, file path)
         required: false, // Optional
     },
+    // IT department specialty (e.g. backend_developer), set by the IT Manager or Team Leader.
+    itSpecialty: { type: String, default: '', trim: true, maxlength: 40 },
+    itSpecialtyNote: { type: String, default: '', trim: true, maxlength: 140 },
     infoStatus: {
         type: String,
         default: 'pending',

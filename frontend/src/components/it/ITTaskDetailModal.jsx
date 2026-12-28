@@ -49,7 +49,7 @@ export default function ITTaskDetailModal({ isOpen, task, onClose, onDone, focus
   const { currentUser } = useUserStore();
   const token = currentUser?.token;
   const normalizedRole = normalizeRole(currentUser?.role || currentUser?.displayRole || '');
-  const canEditProgress = normalizedRole === 'it' || normalizedRole === 'itstaff';
+  const canEditProgress = ['it', 'itstaff', 'itofficer', 'itteamleader'].includes(normalizedRole);
   const isManager = ['admin', 'itmanager', 'itadmin'].includes(normalizedRole);
   const toast = useToast();
   const borderColor = useColorModeValue('gray.200', 'gray.700');
