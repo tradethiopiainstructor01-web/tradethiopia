@@ -49,7 +49,8 @@ import ChatLauncher from '../../components/chat/ChatLauncher';
 import NotificationBall from '../../components/notifications/NotificationBall';
 import { useUserStore } from '../../store/user';
 import { isReportLeader } from '../../utils/departmentReports';
-import { getItPersona, filterTasksForPersona } from './utils/itRbac';
+import { getItPersona, filterTasksForPersona, IT_ROLE_KEYS } from './utils/itRbac';
+import OfficerHome from './components/OfficerHome';
 import { isOverdue, isProjectTask } from './utils/itProject';
 
 const SECTION_TITLES = {
@@ -66,15 +67,21 @@ const SECTION_TITLES = {
   'employee-requests': 'Employee Requests',
 };
 
+// IT Officers get their own dashboard and only these sections.
+const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'performance', 'profile', 'employee-requests'];
+const OFFICER_TITLES = { dashboard: 'My dashboard', requests: 'My requests', performance: 'My performance' };
+
 export default function ITDashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeSection = searchParams.get('tab') || 'dashboard';
+  const requestedSection = searchParams.get('tab') || 'dashboard';
   const selectedProjectId = searchParams.get('projectId') || null;
 
   const { currentUser, users, loading: usersLoading, error: usersError, fetchUsers, clearUser } = useUserStore();
   const token = currentUser?.token;
   const persona = getItPersona(currentUser || {});
+  const isOfficer = persona.key === IT_ROLE_KEYS.STAFF;
+  const activeSection = isOfficer && !OFFICER_SECTIONS.includes(requestedSection) ? 'dashboard' : requestedSection;
   const greetingName = (currentUser?.fullName || currentUser?.username || '').split(' ')[0];
 
   const [tasks, setTasks] = useState([]);
@@ -326,6 +333,7 @@ export default function ITDashboard() {
         return <EmployeeRequestsPage />;
       case 'dashboard':
       default:
+        if (isOfficer) return <OfficerHome requests={requestTasks} onNavigate={handleTabChange} />;
         return (
           <OverviewView
             tasks={visibleTasks}
@@ -357,6 +365,7 @@ export default function ITDashboard() {
         badges={sidebarBadges}
         currentUser={currentUser}
         personaLabel={persona.label}
+        isOfficer={isOfficer}
       />
 
       <Box
@@ -405,7 +414,7 @@ export default function ITDashboard() {
               </>
             ) : (
               <Text fontSize="13px" fontWeight="700" color={breadcrumbActive} noOfLines={1}>
-                {SECTION_TITLES[activeSection] || 'Overview'}
+                {(isOfficer && OFFICER_TITLES[activeSection]) || SECTION_TITLES[activeSection] || 'Overview'}
               </Text>
             )}
             {overdueTasksCount > 0 && (

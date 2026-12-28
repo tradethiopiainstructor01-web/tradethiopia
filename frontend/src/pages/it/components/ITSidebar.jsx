@@ -110,6 +110,7 @@ export default function ITSidebar({
   badges = {},
   currentUser,
   personaLabel,
+  isOfficer = false,
 }) {
   const userPhoto = currentUser?.photoUrl || currentUser?.photo || currentUser?.photoURL;
   const safePhoto =
@@ -196,6 +197,7 @@ export default function ITSidebar({
       </Flex>
 
       {/* ─── Quick New Project CTA ─── */}
+      {!isOfficer && (
       <Box px={isCollapsed ? 1.5 : 3} pt={3.5} pb={1}>
         <Tooltip label="New project" placement="right" hasArrow isDisabled={!isCollapsed}>
           <Button
@@ -217,12 +219,13 @@ export default function ITSidebar({
           </Button>
         </Tooltip>
       </Box>
+      )}
 
       {/* ─── Navigation Sections ─── */}
       <VStack spacing={0.5} align="stretch" flex="1" pb={4}>
         <SectionLabel label="Workspace" isCollapsed={isCollapsed} />
         <SidebarItem
-          label="Overview"
+          label={isOfficer ? 'My dashboard' : 'Overview'}
           icon={FiGrid}
           isActive={activeSection === 'dashboard'}
           onClick={() => setActiveSection('dashboard')}
@@ -240,7 +243,7 @@ export default function ITSidebar({
           badgeColor={badges.mywork?.color || 'blue'}
         />
         <SidebarItem
-          label="Requests"
+          label={isOfficer ? 'My requests' : 'Requests'}
           icon={FiInbox}
           isActive={activeSection === 'requests'}
           onClick={() => setActiveSection('requests')}
@@ -258,6 +261,26 @@ export default function ITSidebar({
           badgeColor="green"
         />
 
+        {isOfficer ? (
+          <>
+            <SectionLabel label="My work" isCollapsed={isCollapsed} />
+            <SidebarItem
+              label="Recurring duties"
+              icon={FiRepeat}
+              isActive={activeSection === 'duties'}
+              onClick={() => setActiveSection('duties')}
+              isCollapsed={isCollapsed}
+            />
+            <SidebarItem
+              label="My performance"
+              icon={FiAward}
+              isActive={activeSection === 'performance'}
+              onClick={() => setActiveSection('performance')}
+              isCollapsed={isCollapsed}
+            />
+          </>
+        ) : (
+          <>
         <SectionLabel label="Operations" isCollapsed={isCollapsed} />
         <SidebarItem
           label="Team"
@@ -297,6 +320,9 @@ export default function ITSidebar({
           isCollapsed={isCollapsed}
         />
 
+          </>
+        )}
+
         <SectionLabel label="Account" isCollapsed={isCollapsed} />
         <SidebarItem
           label="Profile"
@@ -326,7 +352,7 @@ export default function ITSidebar({
           display={{ base: 'none', lg: 'block' }}
         >
           <Text fontSize="xs" fontWeight="700" color="white" mb={0.5}>
-            IT Command
+            {isOfficer ? 'IT Officer' : 'IT Command'}
           </Text>
           <Text fontSize="10px" color={SECTION_LABEL} mb={2.5}>
             Signed in as {currentUser?.role || 'IT'}
