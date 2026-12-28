@@ -19,7 +19,7 @@ import {
   Tr,
   useColorModeValue,
 } from '@chakra-ui/react';
-import { FiDownload, FiInfo } from 'react-icons/fi';
+import { FiAlertTriangle, FiDownload, FiInfo } from 'react-icons/fi';
 import {
   Bar,
   BarChart,
@@ -33,6 +33,8 @@ import {
   YAxis,
 } from 'recharts';
 import * as XLSX from 'xlsx';
+import { useUserStore } from '../../../store/user';
+import { itRoleLabel } from '../utils/itSpecialties';
 import IssueTypeIcon from './IssueTypeIcon';
 import {
   KANBAN_COLUMNS,
@@ -48,7 +50,7 @@ import {
   buildBurndown,
   buildCreatedVsResolved,
   buildVelocity,
-  buildWorkload,
+  buildProjectWorkload,
   formatHours,
   getIssueKey,
   getLoggedHours,
@@ -109,6 +111,7 @@ const tooltipStyle = (bg, border) => ({
 export default function ProjectReportsPanel({ project, sprints = [], tasks = [] }) {
   const colors = useSeriesColors();
   const muted = useColorModeValue('gray.500', 'gray.400');
+  const warnBg = useColorModeValue('orange.50', 'whiteAlpha.100');
   const tipBg = useColorModeValue('#ffffff', '#1a202c');
   const tipBorder = useColorModeValue('#e2e8f0', '#4a5568');
   const tip = tooltipStyle(tipBg, tipBorder);
@@ -140,7 +143,20 @@ export default function ProjectReportsPanel({ project, sprints = [], tasks = [] 
   const burndown = useMemo(() => buildBurndown(selectedSprint, sprintTasks), [selectedSprint, sprintTasks]);
   const velocity = useMemo(() => buildVelocity(sprints, projectTasks), [sprints, projectTasks]);
   const createdResolved = useMemo(() => buildCreatedVsResolved(projectTasks, 30), [projectTasks]);
-  const workload = useMemo(() => buildWorkload(projectTasks.filter((t) => !isCompletedTask(t) || getLoggedHours(t) > 0)), [projectTasks]);
+  const { users: allUsers, currentUser } = useUserStore();
+  const viewerIsManager = itRoleLabel(currentUser?.role) === 'IT Manager';
+  const wl = useMemo(() => {
+    const result = buildProjectWorkload(projectTasks, Array.isArray(allUsers) ? allUsers : [], project.members || []);
+    // The Team Leader never sees the IT Manager's row.
+    if (!viewerIsManager) {
+      const notManager = (r) => itRoleLabel(r.role) !== 'IT Manager';
+      result.active = result.active.filter(notManager);
+      result.gone = result.gone.filter(notManager);
+      result.outside = result.outside.filter(notManager);
+    }
+    return result;
+  }, [projectTasks, allUsers, project.members, viewerIsManager]);
+  const workload = useMemo(() => [...wl.active, ...(wl.unassigned ? [wl.unassigned] : []), ...wl.outside, ...wl.gone], [wl]);
 
   const stats = useMemo(() => {
     const done = projectTasks.filter(isCompletedTask);
@@ -192,8 +208,17 @@ export default function ProjectReportsPanel({ project, sprints = [], tasks = [] 
       Resolved: t.resolvedAt ? new Date(t.resolvedAt).toLocaleDateString() : '',
     }));
     const velocityRows = velocity.map((v) => ({ Sprint: v.name, Committed: v.committed, Completed: v.completed }));
+    const STATUS = { active: 'Active', outside: 'Outside IT', inactive: 'Inactive / resigned', unknown: 'No account', unassigned: '' };
     const workloadRows = workload.map((w) => ({
-      Person: w.name, 'Open issues': w.open, 'Open points': w.openPoints, 'In progress': w.inProgress, Done: w.done, 'Logged hours': w.hours,
+      Person: w.name,
+      Status: STATUS[w.status] || '',
+      'On project team': w.status === 'active' ? (w.onTeam ? 'Yes' : 'No') : '',
+      'Open issues': w.open,
+      'In progress': w.inProgress,
+      Overdue: w.overdue,
+      'Open points': w.openPoints,
+      Done: w.done,
+      'Logged hours': w.hours,
     }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Issues');
@@ -295,7 +320,23 @@ export default function ProjectReportsPanel({ project, sprints = [], tasks = [] 
         </Card>
       </SimpleGrid>
 
-      <Card title="Team workload" hint="Open issues and story points per person, with logged time. Use it to rebalance work before a sprint.">
+      <Card title="Team workload" hint="Open and finished issues per person in this project. People who are inactive or resigned are listed separately so their open work can be reassigned.">
+        {wl.reassignCount > 0 && (
+          <HStack bg={warnBg} borderRadius="md" px={3} py={2} mb={3} fontSize="13px" spacing={2}>
+            <Icon as={FiAlertTriangle} color="orange.400" />
+            <Text>
+              <Text as="span" fontWeight="700">{wl.reassignCount} open issue{wl.reassignCount === 1 ? ' is' : 's are'}</Text> still assigned to people who are no longer active. Reassign them from the List view.
+            </Text>
+          </HStack>
+        )}
+        {wl.outsideCount > 0 && (
+          <HStack bg={warnBg} borderRadius="md" px={3} py={2} mb={3} fontSize="13px" spacing={2}>
+            <Icon as={FiInfo} color="orange.400" />
+            <Text>
+              <Text as="span" fontWeight="700">{wl.outsideCount} open issue{wl.outsideCount === 1 ? ' is' : 's are'}</Text> assigned to people outside the IT team. Keep them if that is intended (e.g. a sign-off), otherwise reassign.
+            </Text>
+          </HStack>
+        )}
         <TableContainer>
           <Table size="sm">
             <Thead>
@@ -303,32 +344,55 @@ export default function ProjectReportsPanel({ project, sprints = [], tasks = [] 
                 <Th>Person</Th>
                 <Th isNumeric>Open issues</Th>
                 <Th isNumeric>In progress</Th>
+                <Th isNumeric>Overdue</Th>
                 <Th isNumeric>Open points</Th>
                 <Th isNumeric>Done</Th>
                 <Th isNumeric>Logged</Th>
-                <Th w="30%">Load</Th>
+                <Th w="24%">Load</Th>
               </Tr>
             </Thead>
             <Tbody>
               {workload.length === 0 && (
-                <Tr><Td colSpan={7} textAlign="center" color={muted}>No assigned work yet.</Td></Tr>
+                <Tr><Td colSpan={8} textAlign="center" color={muted}>No issues in this project yet.</Td></Tr>
               )}
-              {workload.map((w) => {
+              {workload.map((w, i) => {
                 const max = Math.max(...workload.map((x) => x.open), 1);
+                const gone = w.status === 'inactive' || w.status === 'unknown';
+                const firstGone = gone && (i === 0 || !['inactive', 'unknown'].includes(workload[i - 1].status));
+                const firstOutside = w.status === 'outside' && (i === 0 || workload[i - 1].status !== 'outside');
                 return (
-                  <Tr key={w.name}>
-                    <Td fontWeight="600">{w.name}</Td>
-                    <Td isNumeric>{w.open}</Td>
-                    <Td isNumeric>{w.inProgress}</Td>
-                    <Td isNumeric>{w.openPoints}</Td>
-                    <Td isNumeric>{w.done}</Td>
-                    <Td isNumeric>{formatHours(w.hours)}</Td>
-                    <Td>
-                      <Box h="8px" bg={colors.grid} borderRadius="full">
-                        <Box h="100%" w={`${(w.open / max) * 100}%`} bg={colors.a} borderRadius="full" />
-                      </Box>
-                    </Td>
-                  </Tr>
+                  <React.Fragment key={w.key}>
+                    {firstOutside && (
+                      <Tr><Td colSpan={8} pt={4} fontSize="11px" fontWeight="700" color={muted} textTransform="uppercase" letterSpacing="0.06em">Outside the IT team</Td></Tr>
+                    )}
+                    {firstGone && (
+                      <Tr><Td colSpan={8} pt={4} fontSize="11px" fontWeight="700" color={muted} textTransform="uppercase" letterSpacing="0.06em">No longer active</Td></Tr>
+                    )}
+                    <Tr opacity={gone ? 0.75 : 1}>
+                      <Td>
+                        <HStack spacing={2}>
+                          <Text fontWeight="600" fontStyle={w.status === 'unassigned' ? 'italic' : 'normal'}>{w.name}</Text>
+                          {w.status === 'inactive' && <Badge colorScheme="gray" fontSize="9px">inactive</Badge>}
+                          {w.status === 'outside' && <Badge colorScheme="purple" variant="subtle" fontSize="9px">{w.role || 'other department'}</Badge>}
+                          {w.status === 'unknown' && <Badge colorScheme="gray" fontSize="9px">no account</Badge>}
+                          {w.status === 'active' && wl.hasTeam && !w.onTeam && (
+                            <ChakraTooltip label="Has issues here but is not on the project team (Manage team)"><Badge colorScheme="orange" variant="subtle" fontSize="9px">not on team</Badge></ChakraTooltip>
+                          )}
+                        </HStack>
+                      </Td>
+                      <Td isNumeric color={gone && w.open ? 'orange.400' : undefined} fontWeight={gone && w.open ? '700' : undefined}>{w.open}</Td>
+                      <Td isNumeric>{w.inProgress}</Td>
+                      <Td isNumeric color={w.overdue ? 'red.400' : undefined}>{w.overdue}</Td>
+                      <Td isNumeric>{w.openPoints}</Td>
+                      <Td isNumeric>{w.done}</Td>
+                      <Td isNumeric>{formatHours(w.hours)}</Td>
+                      <Td>
+                        <Box h="8px" bg={colors.grid} borderRadius="full">
+                          <Box h="100%" w={`${(w.open / max) * 100}%`} bg={gone ? 'orange.300' : colors.a} borderRadius="full" />
+                        </Box>
+                      </Td>
+                    </Tr>
+                  </React.Fragment>
                 );
               })}
             </Tbody>
