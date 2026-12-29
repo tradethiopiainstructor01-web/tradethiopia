@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import TaskQuickActions from './TaskQuickActions';
+import { isAssigneeOf } from '../utils/itRbac';
 import {
   Avatar,
   AvatarGroup,
@@ -257,7 +259,7 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
   if (!task) return null;
 
   const myName = displayName(currentUser || {});
-  const isAssignee = (task.assignedTo || []).includes(myName);
+  const isAssignee = isAssigneeOf(task, currentUser || {});
   const canManage = Boolean(permissions?.canCreateTasks || permissions?.canDeleteTasks);
   const canEdit = canManage || isAssignee;
   const column = getColumnForTask(task);
@@ -880,8 +882,12 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
                 >
                   {KANBAN_COLUMNS.find((c) => c.key === column)?.label}
                 </MenuButton>
+                <Box display="inline-block" ml={2} verticalAlign="top">
+                  <TaskQuickActions task={task} isLead={Boolean(permissions?.canApproveTasks)} size="sm" onUpdated={applyUpdate} />
+                </Box>
                 <MenuList fontSize="13px">
-                  {KANBAN_COLUMNS.map((c) => (
+                  {/* Officers submit for review; only a lead marks work Done. */}
+                  {KANBAN_COLUMNS.filter((c) => permissions?.canApproveTasks || c.key !== 'done').map((c) => (
                     <MenuItem key={c.key} onClick={() => changeColumn(c.key)}>
                       <Badge colorScheme={COLUMN_SCHEME[c.key]} mr={2}>{c.label}</Badge>
                     </MenuItem>

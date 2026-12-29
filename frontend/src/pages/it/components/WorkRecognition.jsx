@@ -66,7 +66,7 @@ export default function WorkRecognition({ task, canReview, myName, request }) {
 
   const done = isCompletedTask(task);
   const kudos = task.kudos || [];
-  const isOwner = (task.assignedTo || []).includes(myName);
+  const isOwner = (task.assignedTo || []).some((a) => String(a).trim().toLowerCase() === String(myName || '').trim().toLowerCase());
   if (!done && !kudos.length) return null;
 
   const cycle = getCycleDays(task);

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { isAssigneeOf } from '../utils/itRbac';
 import {
   AlertDialog,
   AlertDialogBody,
@@ -229,7 +230,7 @@ export default function ProjectBoardView({
       if (overdueOnly && !isOverdue(task)) return false;
       if (typeFilter !== 'all' && (task.issueType || 'task') !== typeFilter) return false;
       if (labelFilter !== 'all' && !(task.labels || []).includes(labelFilter)) return false;
-      if (mineOnly && !(task.assignedTo || []).includes(myName)) return false;
+      if (mineOnly && !isAssigneeOf(task, currentUser || {})) return false;
       if (q) {
         const hay = `${task.issueKey || ''} ${getTaskTitle(task)} ${task.description || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;

@@ -39,6 +39,7 @@ import ITProfilePanel from './components/ITProfilePanel';
 import NewTaskModal from './components/NewTaskModal';
 import ProjectFormModal from './components/ProjectFormModal';
 import MyDayView from './components/MyDayView';
+import SideTasksBoard from './components/SideTasksBoard';
 import RequestsInbox from './components/RequestsInbox';
 import { isHiddenFromBoards, isRequest, intakeState } from './utils/itRequests';
 import IssueSearchModal from './components/IssueSearchModal';
@@ -51,14 +52,15 @@ import ChatLauncher from '../../components/chat/ChatLauncher';
 import NotificationBall from '../../components/notifications/NotificationBall';
 import { useUserStore } from '../../store/user';
 import { isReportLeader } from '../../utils/departmentReports';
-import { getItPersona, filterTasksForPersona, IT_ROLE_KEYS } from './utils/itRbac';
+import { getItPersona, filterTasksForPersona, isMyTask, IT_ROLE_KEYS } from './utils/itRbac';
 import { itRoleLabel } from './utils/itSpecialties';
 import OfficerHome from './components/OfficerHome';
-import { isOverdue, isProjectTask } from './utils/itProject';
+import { isCompletedTask, isOverdue, isProjectTask, isSideTask } from './utils/itProject';
 
 const SECTION_TITLES = {
   dashboard: 'Overview',
   mywork: 'My day',
+  sidetasks: 'Side tasks',
   requests: 'Requests',
   projects: 'Projects',
   team: 'Team',
@@ -263,8 +265,10 @@ export default function ITDashboard() {
     (t) => t.workflowStatus === 'submitted' || t.approvalStatus === 'pending_approval',
   ).length;
 
-  const myDisplayName = currentUser?.fullName || currentUser?.name || currentUser?.username || '';
-  const myOpenCount = visibleTasks.filter((t) => (t.assignedTo || []).includes(myDisplayName)
+  // Side tasks needing a lead: waiting for review, or overdue.
+  const sideTaskAttention = visibleTasks.filter((t) => isSideTask(t) && !isCompletedTask(t)
+    && (t.workflowStatus === 'submitted' || isOverdue(t))).length;
+  const myOpenCount = visibleTasks.filter((t) => isMyTask(t, currentUser || {})
     && !(t.status === 'done' || t.workflowStatus === 'completed')).length;
 
   const sidebarBadges = {
@@ -272,6 +276,7 @@ export default function ITDashboard() {
     projects: activeProjectsCount > 0 ? { count: activeProjectsCount, color: 'blue' } : undefined,
     kpis: pendingReviewCount > 0 ? { count: pendingReviewCount, color: 'orange' } : undefined,
     mywork: myOpenCount > 0 ? { count: myOpenCount, color: 'blue' } : undefined,
+    sidetasks: sideTaskAttention > 0 ? { count: sideTaskAttention, color: 'purple' } : undefined,
     requests: newRequestCount > 0 ? { count: newRequestCount, color: 'red' } : undefined,
   };
 
@@ -292,6 +297,24 @@ export default function ITDashboard() {
     },
     removeTask: (id) => setTasks((prev) => prev.filter((t) => String(t._id) !== String(id))),
   };
+  // Links from notifications: /it?task=<id> opens that task. Side tasks open
+  // on My day (or the Side tasks board for leads), not on Projects.
+  const linkedTaskId = searchParams.get('task');
+  useEffect(() => {
+    if (!linkedTaskId || loadingTasks) return;
+    const linked = personaTasks.find((t) => String(t._id) === String(linkedTaskId));
+    const next = new URLSearchParams(searchParams);
+    next.delete('task');
+    next.delete('comment');
+    if (linked) {
+      setOpenIssueId(String(linked._id));
+      if (isSideTask(linked) && ['projects', 'tickets'].includes(next.get('tab') || '')) {
+        next.set('tab', isOfficer ? 'mywork' : 'sidetasks');
+      }
+    }
+    setSearchParams(next, { replace: true });
+  }, [linkedTaskId, loadingTasks, personaTasks]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const inProject = activeSection === 'projects' && Boolean(projectHeader?.project);
   const openIssueTask = openIssueId ? personaTasks.find((t) => String(t._id) === openIssueId) : null;
 
@@ -299,6 +322,8 @@ export default function ITDashboard() {
     switch (activeSection) {
       case 'mywork':
         return <MyDayView permissions={persona} />;
+      case 'sidetasks':
+        return <SideTasksBoard onNewSideTask={() => setSideTaskOpen(true)} />;
       case 'requests':
         return <RequestsInbox requests={requestTasks} permissions={persona} />;
       case 'projects':

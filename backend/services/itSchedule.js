@@ -184,6 +184,57 @@ const sendReminders = async (now = new Date()) => {
   return sent;
 };
 
+const peopleOf = (t) => ((t.assignedTo || []).length ? t.assignedTo : [t.taskLeader].filter(Boolean));
+const ref = (t) => t.issueKey || `"${String(t.taskName || 'Untitled').slice(0, 40)}"`;
+
+/**
+ * Morning digest of side tasks for a lead: what is late (by person) and what
+ * is waiting for their review. Returns '' when there is nothing to say.
+ */
+const buildSideTaskDigest = (tasks, now = new Date()) => {
+  const open = tasks.filter((t) => t.taskKind === 'quick' && isOpen(t));
+  const waiting = open.filter((t) => t.workflowStatus === 'submitted');
+  const late = open.filter((t) => t.workflowStatus !== 'submitted' && t.endDate && new Date(t.endDate) < now);
+  if (!waiting.length && !late.length) return '';
+  const byPerson = new Map();
+  late.forEach((t) => {
+    const who = peopleOf(t).join(', ') || 'Unassigned';
+    if (!byPerson.has(who)) byPerson.set(who, []);
+    byPerson.get(who).push(ref(t));
+  });
+  const parts = [];
+  if (late.length) {
+    const people = [...byPerson].slice(0, 4).map(([who, refs]) => `${who}: ${refs.slice(0, 2).join(', ')}${refs.length > 2 ? ` +${refs.length - 2}` : ''}`);
+    parts.push(`${late.length} overdue (${people.join('; ')}${byPerson.size > 4 ? '; …' : ''})`);
+  }
+  if (waiting.length) parts.push(`${waiting.length} waiting for your review`);
+  return `Side tasks today: ${parts.join(' and ')}.`;
+};
+
+/** Send each IT lead the side-task digest. The Team Leader never sees the Manager's own tasks. */
+const sendSideTaskDigests = async (now = new Date()) => {
+  const { isItLeaderRole, getManagerAliases, isHiddenFromLeader } = require('./itRoles');
+  const tasks = await ITTask.find({
+    taskKind: 'quick',
+    status: { $ne: 'done' },
+    workflowStatus: { $nin: ['completed', 'approved'] },
+    intakeStatus: { $nin: ['new', 'declined'] },
+  }).select('taskName issueKey taskKind assignedTo taskLeader endDate workflowStatus status intakeStatus').lean();
+  if (!tasks.length) return 0;
+  const leads = await User.find({ role: { $regex: /^(it ?manager|it ?admin|it ?team ?leader|it ?leader)$/i } })
+    .select('_id role fullName username email').lean();
+  const managerAliases = await getManagerAliases();
+  const docs = [];
+  leads.forEach((u) => {
+    const mine = [u._id, u.fullName, u.username, u.email].filter(Boolean).map((v) => String(v).trim().toLowerCase());
+    const visible = isItLeaderRole(u.role) ? tasks.filter((t) => !isHiddenFromLeader(t, managerAliases, mine)) : tasks;
+    const text = buildSideTaskDigest(visible, now);
+    if (text) docs.push({ user: u._id, text, type: 'it_reminder', category: 'it', link: '/it?tab=sidetasks' });
+  });
+  if (docs.length) await Notification.insertMany(docs);
+  return docs.length;
+};
+
 /**
  * Daily job: runs once per day across all servers (claimed atomically in the
  * database). Triggered by Vercel Cron and, as a fallback, by the first IT
@@ -208,8 +259,12 @@ const runDailyJobs = async ({ force = false } = {}) => {
   }
   const created = await generateAllDuties(today);
   const reminders = await sendReminders();
+  const sideTaskDigests = await sendSideTaskDigests().catch((error) => {
+    console.error('Side task digest failed:', error.message);
+    return 0;
+  });
   const offboardings = await require('./itTemplates').startPendingOffboardings();
-  return { today, created, reminders, offboardings };
+  return { today, created, reminders, sideTaskDigests, offboardings };
 };
 
 module.exports = {
@@ -220,5 +275,7 @@ module.exports = {
   generateForDuty,
   generateAllDuties,
   sendReminders,
+  buildSideTaskDigest,
+  sendSideTaskDigests,
   runDailyJobs,
 };

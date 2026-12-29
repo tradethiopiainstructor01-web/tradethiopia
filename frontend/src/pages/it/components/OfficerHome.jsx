@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { isMyTask, isAssigneeOf } from '../utils/itRbac';
 import {
   Avatar,
   Skeleton,
@@ -46,6 +47,7 @@ import { buildPerformance, formatDuration } from '../utils/itPerformance';
 import { getUserAliases } from '../utils/itTeamMetrics';
 import { getSpecialty, itRoleLabel } from '../utils/itSpecialties';
 import { intakeState } from '../utils/itRequests';
+import TaskQuickActions from './TaskQuickActions';
 
 const BRAND = '#2d6a4f';
 const DAY = 86400000;
@@ -142,8 +144,8 @@ export default function OfficerHome({ requests = [], onNavigate }) {
   const tasks = ws.tasks || [];
   const tasksById = useMemo(() => new Map(tasks.map((t) => [idOf(t._id), t])), [tasks]);
   const mine = useMemo(
-    () => tasks.filter((t) => (t.assignedTo || []).includes(me) || (!(t.assignedTo || []).length && t.taskLeader === me)),
-    [tasks, me],
+    () => tasks.filter((t) => isMyTask(t, meUser)),
+    [tasks, meUser],
   );
   const open = mine.filter((t) => !isCompletedTask(t));
   const rank = (t) => PRIORITY_META[t.priority]?.rank || 2;
@@ -154,7 +156,7 @@ export default function OfficerHome({ requests = [], onNavigate }) {
   const dueSoon = open.filter((t) => !isOverdue(t) && t.endDate && new Date(t.endDate) - Date.now() <= 7 * DAY);
   const inReview = open.filter((t) => getColumnForTask(t) === 'review');
 
-  const myRequests = requests.filter((t) => (t.assignedTo || []).includes(me) && !isCompletedTask(t) && intakeState(t) !== 'declined');
+  const myRequests = requests.filter((t) => isAssigneeOf(t, meUser) && !isCompletedTask(t) && intakeState(t) !== 'declined');
 
   const week = useMemo(() => {
     const perf = buildPerformance({ tasks, members: [meUser], periodId: 'week', aliasesOf: (u) => getUserAliases(u), nameOf: () => me });
@@ -252,6 +254,7 @@ export default function OfficerHome({ requests = [], onNavigate }) {
                         <HStack spacing={1.5} flexShrink={0}>
                           <Badge fontSize="9px" variant="outline">{COLUMN_LABEL[getColumnForTask(t)] || ''}</Badge>
                           {due && <Badge fontSize="9px" colorScheme={due.color}>{due.text}</Badge>}
+                          <TaskQuickActions task={t} onUpdated={ws.patchTask} />
                         </HStack>
                       )}
                     />

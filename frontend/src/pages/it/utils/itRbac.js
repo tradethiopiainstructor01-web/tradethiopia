@@ -113,6 +113,19 @@ export const isTaskAssignedToUser = (task = {}, user = {}) => {
   );
 };
 
+/** Is this person one of the task's assignees? Matches name, username, email or id, ignoring case and spaces. */
+export const isAssigneeOf = (task = {}, user = {}) => {
+  const aliases = getUserTaskAliases(user);
+  return (task.assignedTo || []).some((a) => aliases.includes(String(a).trim().toLowerCase()));
+};
+
+/** My work: tasks assigned to me, or led by me when nobody is assigned. */
+export const isMyTask = (task = {}, user = {}) => {
+  if ((task.assignedTo || []).length) return isAssigneeOf(task, user);
+  const leader = String(task.taskLeader || '').trim().toLowerCase();
+  return Boolean(leader) && getUserTaskAliases(user).includes(leader);
+};
+
 export const filterTasksForPersona = (tasks = [], persona, user) => {
   if (persona?.canViewAllTasks) return tasks;
   return tasks.filter((task) => isTaskAssignedToUser(task, user));

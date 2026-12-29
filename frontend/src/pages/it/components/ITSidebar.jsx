@@ -15,6 +15,7 @@ import {
 import {
   FiAward,
   FiStar,
+  FiZap,
   FiRepeat,
   FiCheckSquare,
   FiBarChart2,
@@ -246,6 +247,17 @@ export default function ITSidebar({
           badgeCount={badges.mywork?.count || 0}
           badgeColor={badges.mywork?.color || 'blue'}
         />
+        {!isOfficer && (
+          <SidebarItem
+            label="Side tasks"
+            icon={FiZap}
+            isActive={activeSection === 'sidetasks'}
+            onClick={() => setActiveSection('sidetasks')}
+            isCollapsed={isCollapsed}
+            badgeCount={badges.sidetasks?.count || 0}
+            badgeColor={badges.sidetasks?.color || 'purple'}
+          />
+        )}
         <SidebarItem
           label={isOfficer ? 'My requests' : 'Requests'}
           icon={FiInbox}

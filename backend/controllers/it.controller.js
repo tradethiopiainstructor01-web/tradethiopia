@@ -3,7 +3,7 @@ const ITTask = require('../models/ITTask');
 const ITReport = require('../models/ITReport');
 const Notification = require('../models/Notification');
 const User = require('../models/user.model');
-const { isItLeaderRole, managerAssigneeError, getManagerAliases, isHiddenFromLeader } = require('../services/itRoles');
+const { isItLeaderRole, isItLeadRole, managerAssigneeError, getManagerAliases, isHiddenFromLeader } = require('../services/itRoles');
 const { emitToUsers } = require('../services/chatSocketService');
 const { nextIssueKey } = require('../services/itIssueKeys');
 
@@ -912,6 +912,11 @@ const updateTask = async (req, res) => {
     if (updateData.featureCount !== undefined) {
       updateData.featureCount = Number(updateData.featureCount);
     }
+    // IT Officers can't sign off their own work here either: they submit it for review.
+    if (req.user && isItStaffRole(req.user.role) && !isItLeadRole(req.user.role)
+      && (['approved', 'completed', 'rejected'].includes(updateData.workflowStatus) || updateData.status === 'done')) {
+      return res.status(403).json({ success: false, message: 'Submit it for review: the Team Leader or IT Manager approves or returns it.' });
+    }
 
     if (updateData.progressPercent !== undefined) {
       const role = normalizeRole(req.user?.role);
@@ -1224,8 +1229,27 @@ const updateWorkflow = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid workflow status' });
     }
 
+    if (!req.user) return res.status(401).json({ success: false, message: 'Please sign in again.' });
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+
+    // Leads move work anywhere. Everyone else moves only their own work, and
+    // only as far as "submitted": a lead approves it or returns it.
+    const isLead = isItLeadRole(req.user.role);
+    if (!isLead) {
+      const mine = getUserAliases(req.user);
+      const people = collectTaskParticipantAliases(task);
+      if (!people.some((p) => mine.includes(p))) {
+        return res.status(403).json({ success: false, message: 'Only the people on this task can change its status.' });
+      }
+      if (!['pending', 'assigned', 'in_progress', 'submitted'].includes(workflowStatus)) {
+        return res.status(403).json({ success: false, message: 'Submit it for review: the Team Leader or IT Manager approves or returns it.' });
+      }
+    }
+    const note = String(req.body.note || req.body.progressNote || '').trim().slice(0, 1000);
+    if (workflowStatus === 'rejected' && !note) {
+      return res.status(400).json({ success: false, message: 'Say what needs to change when you return a task.' });
+    }
 
     const previousWorkflow = task.workflowStatus || deriveWorkflowStatus(task);
     const previousStatus = task.status;
@@ -1252,9 +1276,24 @@ const updateWorkflow = async (req, res) => {
       task.rejectedBy = req.user?._id;
       task.rejectedAt = new Date();
     }
+    if (workflowStatus === 'rejected') {
+      task.status = 'pending';
+      task.comments.push({
+        author: req.user._id,
+        authorName: getUserDisplayName(req.user),
+        authorRole: String(req.user.role || ''),
+        body: `Returned: ${note}`,
+      });
+    }
     if (workflowStatus === 'completed') {
       task.status = 'done';
-      task.approvalStatus = task.approvalStatus === 'rejected' ? 'pending_approval' : task.approvalStatus;
+      if (isLead && previousWorkflow === 'submitted') {
+        task.approvalStatus = 'approved';
+        task.approvedBy = req.user._id;
+        task.approvedAt = new Date();
+      } else {
+        task.approvalStatus = task.approvalStatus === 'rejected' ? 'pending_approval' : task.approvalStatus;
+      }
       if (req.body.featureCount !== undefined) {
         task.featureCount = Number(req.body.featureCount) || task.featureCount || 1;
       }
