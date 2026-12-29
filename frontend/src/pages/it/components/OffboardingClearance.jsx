@@ -21,7 +21,7 @@ export default function OffboardingClearance({ task, permissions = {}, myName, o
   const steps = task.subtasks || [];
   const left = steps.filter((s) => !s.done).length;
   const isManager = Boolean(permissions.isManager);
-  const involved = [...(task.assignedTo || []), task.taskLeader].includes(myName);
+  const involved = [...(task.assignedTo || []), task.taskLeader].some((n) => n && String(n).trim().toLowerCase() === String(myName || '').trim().toLowerCase());
   const canRequest = (involved || permissions.canApproveTasks) && c.status !== 'requested' && c.status !== 'granted';
 
   const call = async (path, body, done, key = path) => {

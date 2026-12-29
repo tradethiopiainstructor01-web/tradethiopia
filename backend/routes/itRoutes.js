@@ -25,18 +25,28 @@ const optionalAuth = async (req, res, next) => {
 
 router.use(optionalAuth);
 
-// Auth is optional here so local IT screens can load without a token, while
-// authenticated users still get role-filtered tasks and notifications.
+// Every IT task route needs a signed-in user: without one the task list,
+// reports and audit log were readable, and tasks editable, by anyone.
+router.use((req, res, next) => (req.user ? next() : res.status(401).json({ success: false, message: 'Please log in.' })));
+
+const ROLE_KEY = (role) => String(role || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+const IT_TEAM = ['admin', 'itmanager', 'itadmin', 'it', 'itstaff', 'itteamleader', 'itleader', 'itofficer'];
+const onlyRoles = (roles, message) => (req, res, next) => (
+  roles.includes(ROLE_KEY(req.user.role)) ? next() : res.status(403).json({ success: false, message })
+);
+const itTeamOnly = onlyRoles(IT_TEAM, 'Only the IT team can see IT reports.');
+const itManagerOnly = onlyRoles(['admin', 'itmanager', 'itadmin'], 'Only the IT Manager can see the audit log.');
+
 router.get('/', itController.getTasks);
 
 // Reports
-router.get('/reports/all', itController.getReports);
-router.get('/reports/:id', itController.getReportById);
+router.get('/reports/all', itTeamOnly, itController.getReports);
+router.get('/reports/:id', itTeamOnly, itController.getReportById);
 router.put('/reports/:id', itController.updateReport);
 router.post('/reports', itController.createReport);
 
 // Audit
-router.get('/audit/all', itController.getAuditLog);
+router.get('/audit/all', itManagerOnly, itController.getAuditLog);
 
 // Support request creation
 router.post('/support-requests', itController.createSupportRequest);

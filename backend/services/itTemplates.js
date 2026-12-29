@@ -118,9 +118,9 @@ const idsByRole = async (regex) => (await User.find({ role: { $regex: regex }, s
 const managerIds = () => idsByRole(/^(it ?manager|it ?admin)$/i);
 const hrIds = () => idsByRole(/^hr$/i);
 const idsByNames = async (names = []) => {
-  const wanted = [...new Set(names.filter(Boolean))];
+  const { wanted, query } = require('./itRoles').usersNamedQuery(names);
   if (!wanted.length) return [];
-  return (await User.find({ $or: [{ fullName: { $in: wanted } }, { username: { $in: wanted } }] }).select('_id').lean()).map((u) => u._id);
+  return (await User.find(query).select('_id').lean()).map((u) => u._id);
 };
 const uniqIds = (ids) => [...new Map(ids.map((id) => [String(id), id])).values()];
 
@@ -169,7 +169,7 @@ const runTemplate = async ({ template, subject = '', assignee = '', dueDate, pro
   await ITTemplate.updateOne({ _id: template._id }, { $inc: { timesUsed: 1 } });
 
   const ownerUser = owner
-    ? await User.findOne({ $or: [{ fullName: owner }, { username: owner }] }).select('_id').lean()
+    ? await User.findOne(require('./itRoles').usersNamedQuery([owner]).query).select('_id').lean()
     : null;
   const recipients = ownerUser ? [ownerUser._id] : await leadIds();
   await notify(recipients, `${template.emoji} ${title}${owner ? '' : ' (needs an owner)'}`, { itTaskId: task._id }).catch(() => {});

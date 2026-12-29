@@ -416,7 +416,7 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
     name: n,
     tag: n === defaultDelegate ? 'team leader (default)' : '',
   }));
-  const canDelegate = isAssignee || canManage || task.taskLeader === myName;
+  const canDelegate = isAssignee || canManage || String(task.taskLeader || '').trim().toLowerCase() === String(myName || '').trim().toLowerCase();
   const submitDelegate = async (to, note) => {
     const ok = await request('post', `/api/it/${task._id}/delegate`, { to, note }, `Delegated to ${to}`);
     if (ok) setDelegateOpen(false);
