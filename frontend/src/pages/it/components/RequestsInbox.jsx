@@ -56,6 +56,7 @@ import {
 } from '../utils/itRequests';
 
 import { useCanAssign } from '../utils/useCanAssign';
+import { isAssigneeOf } from '../utils/itRbac';
 const BRAND = '#2d6a4f';
 const PRIORITY_COLOR = { urgent: 'red', critical: 'red', high: 'orange', normal: 'blue', low: 'gray' };
 const toDateInput = (t) => (t ? new Date(t).toISOString().slice(0, 10) : '');
@@ -269,6 +270,8 @@ export default function RequestsInbox({ requests = [], permissions = {} }) {
     setSelected(null);
   };
 
+  if (!canTriage) return <MyRequests requests={requests} muted={muted} cardBg={cardBg} border={border} hover={hover} />;
+
   return (
     <VStack align="stretch" spacing={4}>
       <Box>
@@ -332,6 +335,54 @@ export default function RequestsInbox({ requests = [], permissions = {} }) {
       {selected && (
         <TriageDrawer task={selected} onClose={() => setSelected(null)} onDone={onDone} members={members} specialtyByName={specialtyByName} loadByName={loadByName} projects={ws.projects || []} />
       )}
+    </VStack>
+  );
+}
+
+/** An officer's view: only the requests they were given. Triage and team stats are for leads. */
+function MyRequests({ requests, muted, cardBg, border, hover }) {
+  const ws = useITWorkspace();
+  const user = useUserStore((s) => s.currentUser);
+  const mine = useMemo(() => requests
+    .filter((t) => intakeState(t) === 'accepted' && isAssigneeOf(t, user))
+    .sort((a, b) => Number(isCompletedTask(a)) - Number(isCompletedTask(b)) || (requestedTime(b) || 0) - (requestedTime(a) || 0)), [requests, user]);
+  const open = mine.filter((t) => !isCompletedTask(t)).length;
+
+  return (
+    <VStack align="stretch" spacing={4}>
+      <Box>
+        <Heading size="md">My requests</Heading>
+        <Text fontSize="13px" color={muted}>Requests from other departments that were given to you. {open ? `${open} still open.` : 'Nothing open.'}</Text>
+      </Box>
+      <Box bg={cardBg} border="1px solid" borderColor={border} borderRadius="xl" overflow="hidden">
+        <VStack align="stretch" spacing={0} p={2}>
+          {mine.slice(0, 100).map((t) => {
+            const type = REQUEST_TYPE_BY_ID[t.requestType];
+            const col = getColumnForTask(t);
+            return (
+              <Flex key={t._id} align="center" gap={3} px={3} py={2.5} borderRadius="lg" cursor="pointer" _hover={{ bg: hover }} onClick={() => ws.openIssue?.(t._id)}>
+                <Text fontSize="lg" w="24px" textAlign="center">{type?.emoji || '🎫'}</Text>
+                <Box flex="1" minW={0}>
+                  <Text fontSize="13px" fontWeight="600" noOfLines={1}>{getTaskTitle(t)}</Text>
+                  <Text fontSize="11px" color={muted} noOfLines={1}>
+                    {t.requestedBy || 'unknown'}{t.requestedDepartment ? ` · ${t.requestedDepartment}` : ''} · {timeAgo(t.requestedAt || t.createdAt)}
+                  </Text>
+                </Box>
+                <Badge colorScheme={PRIORITY_COLOR[t.priority] || 'gray'} fontSize="10px">{t.priority || 'normal'}</Badge>
+                <Badge fontSize="10px" minW="76px" textAlign="center" colorScheme={col === 'done' ? 'green' : col === 'in_progress' ? 'blue' : 'gray'}>
+                  {KANBAN_COLUMNS.find((c) => c.key === col)?.label}
+                </Badge>
+              </Flex>
+            );
+          })}
+          {!mine.length && (
+            <VStack py={10} color={muted} spacing={1}>
+              <Icon as={FiInbox} boxSize={7} />
+              <Text fontSize="sm">No requests have been given to you.</Text>
+            </VStack>
+          )}
+        </VStack>
+      </Box>
     </VStack>
   );
 }

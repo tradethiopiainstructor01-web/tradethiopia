@@ -287,6 +287,10 @@ export default function ProjectsKanban({
 
     const column = KANBAN_COLUMNS.find((col) => col.key === destCol);
     if (!column) return;
+    if (destCol === 'done' && !permissions?.canApproveTasks) {
+      toast({ title: 'Move it to Review instead', description: 'A team lead or the IT Manager marks work as done after reviewing it.', status: 'info', duration: 4000 });
+      return;
+    }
 
     setPendingMoves((prev) => ({ ...prev, [draggableId]: column.workflow }));
     try {

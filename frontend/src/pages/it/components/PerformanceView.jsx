@@ -87,7 +87,7 @@ const COLUMNS = [
   { key: 'score', label: 'Score', numeric: true, tip: 'Weighted from the measures that have data' },
 ];
 
-export default function PerformanceView({ permissions = {} }) {
+export default function PerformanceView({ permissions = {}, hideTitle = false }) {
   const ws = useITWorkspace();
   const muted = useColorModeValue('gray.500', 'gray.400');
   const rowHover = useColorModeValue('gray.50', 'whiteAlpha.50');
@@ -124,16 +124,20 @@ export default function PerformanceView({ permissions = {} }) {
     ? perf.rows.flatMap((r) => r.doneTasks).filter((t, i, arr) => !t.qualityReview?.rating && arr.findIndex((x) => x._id === t._id) === i)
     : []), [perf.rows, isLead]);
 
+  // Officers see only their own numbers: no team totals, no team highlights.
+  const myRow = isLead ? null : perf.rows.find((r) => r.name === me);
   const period = PERIODS.find((p) => p.id === periodId);
   const toggleSort = (col) => setSort((s) => (s.key === col.key ? { ...s, asc: !s.asc } : { key: col.key, asc: Boolean(col.asc) }));
 
   return (
     <VStack align="stretch" spacing={4}>
-      <Flex justify="space-between" align="center" flexWrap="wrap" gap={2}>
-        <Box>
-          <Heading size="md">Team performance</Heading>
-          <Text fontSize="13px" color={muted}>Who finishes fast, who finishes on time, and whose work stands out, from real task times.</Text>
-        </Box>
+      <Flex justify={hideTitle ? 'flex-end' : 'space-between'} align="center" flexWrap="wrap" gap={2}>
+        {!hideTitle && (
+          <Box>
+            <Heading size="md">{isLead ? 'Team performance' : 'My performance'}</Heading>
+            <Text fontSize="13px" color={muted}>{isLead ? 'Who finishes fast, who finishes on time, and whose work stands out, from real task times.' : 'How fast and on time you finish, and how your work is reviewed, from real task times.'}</Text>
+          </Box>
+        )}
         <HStack spacing={2} flexWrap="wrap">
           <ButtonGroup size="sm" isAttached variant="outline">
             {PERIODS.map((p) => (
@@ -159,6 +163,7 @@ export default function PerformanceView({ permissions = {} }) {
         </Card>
       </Collapse>
 
+      {isLead ? (
       <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3}>
         <Stat label={`Finished (${period?.label.toLowerCase()})`} value={perf.totals.finished} />
         <Stat label="Team time to finish" value={formatDuration(perf.teamMedianCycle)} sub="median per item" />
@@ -166,6 +171,16 @@ export default function PerformanceView({ permissions = {} }) {
         <Stat label="Reviewed for quality" value={`${perf.totals.reviewed} / ${perf.totals.finished}`} sub={isLead && awaitingReview.length ? `${awaitingReview.length} waiting for your review` : undefined} />
       </SimpleGrid>
 
+      ) : (
+      <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3}>
+        <Stat label={`You finished (${period?.label.toLowerCase()})`} value={myRow?.finished ?? 0} />
+        <Stat label="Your time to finish" value={formatDuration(myRow?.medianCycle ?? null)} sub="median per item" />
+        <Stat label="Finished on time" value={fmtPct(myRow?.onTimePct ?? null)} sub="of items with a due date" />
+        <Stat label="Reviewed for quality" value={`${myRow?.reviewedCount ?? 0} / ${myRow?.finished ?? 0}`} />
+      </SimpleGrid>
+      )}
+
+      {isLead && (
       <SimpleGrid columns={{ base: 1, sm: 2, xl: 4 }} spacing={3}>
         {perf.highlights.map((h) => (
           <Card key={h.id}>
@@ -190,6 +205,7 @@ export default function PerformanceView({ permissions = {} }) {
           </Card>
         ))}
       </SimpleGrid>
+      )}
 
       <Card p={0} overflow="hidden">
         <Flex px={4} pt={4} pb={2} justify="space-between" align="baseline">
