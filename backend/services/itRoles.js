@@ -15,7 +15,7 @@ const managerAssigneeError = async (req, names = []) => {
   if (!req.user || isItManagerRole(req.user.role)) return null;
   const wanted = [...new Set((Array.isArray(names) ? names : [names]).map((n) => String(n || '').trim()).filter(Boolean))];
   if (!wanted.length) return null;
-  const patterns = wanted.map((n) => new RegExp(`^${escapeRegex(n)}$`, 'i'));
+  const patterns = wanted.map((n) => new RegExp(`^\\s*${escapeRegex(n)}\\s*$`, 'i'));
   const managers = await User.find({
     role: { $regex: /^(it ?manager|it ?admin|admin)$/i },
     $or: [{ fullName: { $in: patterns } }, { username: { $in: patterns } }, { email: { $in: patterns } }],

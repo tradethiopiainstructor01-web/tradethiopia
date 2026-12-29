@@ -34,7 +34,7 @@ const loadAllowedTarget = async (req, res) => {
 
 const taskMetrics = async (target, { from, to }) => {
   const aliases = [target.fullName, target.name, target.username, target.email].filter(Boolean).map(lower);
-  const patterns = aliases.map((a) => new RegExp(`^${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'));
+  const patterns = aliases.map((a) => new RegExp(`^\\s*${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i'));
   const tasks = await ITTask.find({
     $or: [{ assignedTo: { $in: patterns } }, { taskLeader: { $in: patterns } }],
     issueType: { $ne: 'epic' },
