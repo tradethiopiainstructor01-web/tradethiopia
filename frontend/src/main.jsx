@@ -4,15 +4,7 @@ import { ChakraProvider, Box, Flex, Text, CloseButton, extendTheme } from '@chak
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 
-// After a deploy, a tab still running the old version asks for page files that
-// no longer exist and shows a blank screen. Reload once to pick up the new version.
-window.addEventListener('vite:preloadError', (event) => {
-  const key = 'te-reloaded-after-deploy'
-  if (sessionStorage.getItem(key)) return
-  sessionStorage.setItem(key, '1')
-  event.preventDefault()
-  window.location.reload()
-})
+// Page files that fail to load are retried once by utils/lazyPage.js.
 window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('te-reloaded-after-deploy'), 10000))
 
 const theme = extendTheme({

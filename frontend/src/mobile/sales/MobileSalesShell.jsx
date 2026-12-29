@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import lazyPage from '../../utils/lazyPage';
 import { Box, Center, Spinner, Text, useDisclosure } from '@chakra-ui/react';
 import MobileSalesTopBar from '../../components/mobile/navigation/MobileSalesTopBar';
 import MobileBottomNav from '../../components/mobile/navigation/MobileBottomNav';
@@ -10,17 +11,17 @@ import MobileSalesHome from './MobileSalesHome';
 import MobileTasks from './MobileTasks';
 
 // Sections without a dedicated mobile screen reuse the desktop pages (see components/sales/Layout.jsx).
-const StudentRegistrationPage = lazy(() => import('../../components/customer/StudentRegistrationPage'));
-const OrderFollowup = lazy(() => import('../../components/sales/OrderFollowup.jsx'));
-const ContentTrackerPage = lazy(() => import('../../components/sales/ContentTrackerPage.jsx'));
-const CalledCallPage = lazy(() => import('../../components/sales/CalledCallPage.jsx'));
-const BulkSmsPage = lazy(() => import('../../components/sales/BulkSmsPage.jsx'));
-const EcommerceOutreachPage = lazy(() => import('../../components/sales/EcommerceOutreachPage.jsx'));
-const MonthlyReport = lazy(() => import('../../components/sales/MonthlyReport.jsx'));
-const SalesMessagesPage = lazy(() => import('../../pages/SalesMessagesPage'));
-const EmployeeRequestsPage = lazy(() => import('../../pages/EmployeeRequestsPage'));
-const EmployeeFileUploadForm = lazy(() => import('../../pages/EmployeeFileUploadForm'));
-const EmployeeWarningsPage = lazy(() => import('../../pages/EmployeeWarningsPage'));
+const StudentRegistrationPage = lazyPage(() => import('../../components/customer/StudentRegistrationPage'));
+const OrderFollowup = lazyPage(() => import('../../components/sales/OrderFollowup.jsx'));
+const ContentTrackerPage = lazyPage(() => import('../../components/sales/ContentTrackerPage.jsx'));
+const CalledCallPage = lazyPage(() => import('../../components/sales/CalledCallPage.jsx'));
+const BulkSmsPage = lazyPage(() => import('../../components/sales/BulkSmsPage.jsx'));
+const EcommerceOutreachPage = lazyPage(() => import('../../components/sales/EcommerceOutreachPage.jsx'));
+const MonthlyReport = lazyPage(() => import('../../components/sales/MonthlyReport.jsx'));
+const SalesMessagesPage = lazyPage(() => import('../../pages/SalesMessagesPage'));
+const EmployeeRequestsPage = lazyPage(() => import('../../pages/EmployeeRequestsPage'));
+const EmployeeFileUploadForm = lazyPage(() => import('../../pages/EmployeeFileUploadForm'));
+const EmployeeWarningsPage = lazyPage(() => import('../../pages/EmployeeWarningsPage'));
 
 const mobileSections = [
   'Home', 'Followup', 'Cold Call', 'Called Call', 'Bulk SMS', 'Package Sales', 'Orders', 'Tasks', 'Content Tracker', 'Monthly Report',

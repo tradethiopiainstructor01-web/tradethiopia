@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
+import lazyPage from '../../utils/lazyPage';
 import { Box, Drawer, DrawerOverlay, DrawerContent, useDisclosure, useColorMode, Text, Spinner, Flex } from "@chakra-ui/react";
 import SSidebar from "./Ssidebar";
 import SNavbar from "./Snavbar";
@@ -25,8 +26,8 @@ import './salesStyles.css';
 
 const DESKTOP_NAV_HEIGHT = '68px';
 const DESKTOP_SIDEBAR_WIDTH = '224px';
-const StudentRegistrationPage = lazy(() => import('../customer/StudentRegistrationPage.jsx'));
-const EcommerceOutreachPage = lazy(() => import('./EcommerceOutreachPage.jsx'));
+const StudentRegistrationPage = lazyPage(() => import('../customer/StudentRegistrationPage.jsx'));
+const EcommerceOutreachPage = lazyPage(() => import('./EcommerceOutreachPage.jsx'));
 
 const Layout = ({ initialActiveItem }) => {
   const documentReminder = useSalesDocumentReminder();
