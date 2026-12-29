@@ -20,7 +20,7 @@ import {
   useColorModeValue,
   useToast,
 } from '@chakra-ui/react';
-import { FiAlertCircle, FiChevronLeft, FiChevronRight, FiGithub, FiPlus, FiStar, FiTrash2 } from 'react-icons/fi';
+import { FiAlertCircle, FiCheckCircle, FiChevronLeft, FiChevronRight, FiCircle, FiGithub, FiPlus, FiStar, FiTrash2 } from 'react-icons/fi';
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
 import { displayNameForUser, isActiveTeamMember } from '../utils/itProject';
@@ -235,6 +235,48 @@ export default function MonthlyReview() {
             </Box>
           )}
 
+          {!canEdit && !data.review && (
+            <Box bg={cardBg} border="1px solid" borderColor={border} borderRadius="xl" p={4}>
+              <Text fontWeight="800" fontSize="sm" mb={1}>Review &amp; agreed actions</Text>
+              <Text fontSize="13px" color={muted}>Your lead has not written the review for this month yet.</Text>
+            </Box>
+          )}
+          {!canEdit && data.review && (
+            <Box bg={cardBg} border="1px solid" borderColor={border} borderRadius="xl" p={4}>
+              <Flex justify="space-between" align="center" mb={3} flexWrap="wrap" gap={2}>
+                <Text fontWeight="800" fontSize="sm">Review &amp; agreed actions</Text>
+                {form.rating > 0 && (
+                  <HStack spacing={0.5} aria-label={`${form.rating} of 5 stars`}>
+                    {[1, 2, 3, 4, 5].map((n) => <Icon key={n} as={FiStar} boxSize={3.5} fill={form.rating >= n ? 'currentColor' : 'none'} color={form.rating >= n ? 'yellow.400' : muted} />)}
+                  </HStack>
+                )}
+              </Flex>
+              <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
+                <Box>
+                  <Text fontSize="12px" fontWeight="700" mb={1}>What went well</Text>
+                  <Text fontSize="13px" whiteSpace="pre-wrap" color={form.wentWell ? undefined : muted}>{form.wentWell || 'Nothing written.'}</Text>
+                </Box>
+                <Box>
+                  <Text fontSize="12px" fontWeight="700" mb={1}>To improve</Text>
+                  <Text fontSize="13px" whiteSpace="pre-wrap" color={form.toImprove ? undefined : muted}>{form.toImprove || 'Nothing written.'}</Text>
+                </Box>
+              </SimpleGrid>
+              <Text fontSize="12px" fontWeight="700" mt={3} mb={1}>Agreed actions</Text>
+              <VStack align="stretch" spacing={1}>
+                {form.actions.map((a, i) => (
+                  <HStack key={`${a.text}${i}`} spacing={2}>
+                    <Icon as={a.done ? FiCheckCircle : FiCircle} color={a.done ? 'green.500' : muted} boxSize={3.5} />
+                    <Text fontSize="13px" flex="1" textDecoration={a.done ? 'line-through' : 'none'}>{a.text}</Text>
+                  </HStack>
+                ))}
+                {!form.actions.length && <Text fontSize="12px" color={muted}>No actions.</Text>}
+              </VStack>
+              <Text fontSize="11px" color={muted} mt={3}>
+                Written by {data.review.updatedByName || data.review.createdByName} · {new Date(data.review.updatedAt).toLocaleDateString()}
+              </Text>
+            </Box>
+          )}
+          {canEdit && (
           <Box bg={cardBg} border="1px solid" borderColor={border} borderRadius="xl" p={4}>
             <Flex justify="space-between" align="center" mb={3} flexWrap="wrap" gap={2}>
               <Text fontWeight="800" fontSize="sm">Review &amp; agreed actions</Text>
@@ -287,6 +329,7 @@ export default function MonthlyReview() {
               {canEdit && <Button size="sm" colorScheme="green" isLoading={saving} onClick={save}>Save review</Button>}
             </Flex>
           </Box>
+          )}
         </>
       )}
       {!data && !loading && userId && <Text fontSize="sm" color={muted}>No data.</Text>}

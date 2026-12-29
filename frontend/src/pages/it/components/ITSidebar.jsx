@@ -14,7 +14,6 @@ import {
 } from '@chakra-ui/react';
 import {
   FiAward,
-  FiStar,
   FiZap,
   FiRepeat,
   FiCheckSquare,
@@ -297,15 +296,8 @@ export default function ITSidebar({
             <SidebarItem
               label="My performance"
               icon={FiAward}
-              isActive={activeSection === 'performance'}
+              isActive={activeSection === 'performance' || activeSection === 'reviews'}
               onClick={() => setActiveSection('performance')}
-              isCollapsed={isCollapsed}
-            />
-            <SidebarItem
-              label="My reviews"
-              icon={FiStar}
-              isActive={activeSection === 'reviews'}
-              onClick={() => setActiveSection('reviews')}
               isCollapsed={isCollapsed}
             />
           </>
@@ -320,17 +312,10 @@ export default function ITSidebar({
           isCollapsed={isCollapsed}
         />
         <SidebarItem
-          label="Performance"
+          label="Team performance"
           icon={FiAward}
-          isActive={activeSection === 'performance'}
+          isActive={activeSection === 'performance' || activeSection === 'reviews'}
           onClick={() => setActiveSection('performance')}
-          isCollapsed={isCollapsed}
-        />
-        <SidebarItem
-          label="Monthly review"
-          icon={FiStar}
-          isActive={activeSection === 'reviews'}
-          onClick={() => setActiveSection('reviews')}
           isCollapsed={isCollapsed}
         />
         <SidebarItem
