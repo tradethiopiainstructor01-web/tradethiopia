@@ -1,5 +1,5 @@
 // Stars and badges for IT team members.
-//   Seeing:  any IT team member sees anyone's awards, except the Team Leader never sees the Manager.
+//   Seeing:  each person sees their own; the IT Manager sees everyone's; the Team Leader everyone's but the Manager's.
 //   Stars:   IT Manager or Team Leader, with a reason, at most 5 per giver per person per month.
 //   Badges:  IT Manager only, with a reason; "IT Star of the Month" goes to one person a month.
 //   Nobody awards themselves; the Team Leader never awards the Manager.
@@ -46,8 +46,10 @@ const getAwards = async (req, res) => {
     const target = await loadTarget(req, res, req.params.userId);
     if (!target) return;
     const self = String(target._id) === String(req.user._id);
-    if (!self && !isItTeam(req.user.role)) return fail(res, 403, 'Only the IT team can see these awards.');
-    if (!self && isItLeaderRole(req.user.role) && !isItManagerRole(req.user.role) && isItManagerRole(target.role)) {
+    // Awards are private: each person sees their own; the IT Manager sees everyone's;
+    // the Team Leader sees everyone's except the Manager's.
+    if (!self && !isItLeadRole(req.user.role)) return fail(res, 403, 'Awards are only visible to the person and their leads.');
+    if (!self && !isItManagerRole(req.user.role) && isItManagerRole(target.role)) {
       return fail(res, 403, 'You cannot open this profile.');
     }
     const [awards, earned] = await Promise.all([
