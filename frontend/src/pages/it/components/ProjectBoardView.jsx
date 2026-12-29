@@ -40,6 +40,7 @@ import {
   FiTarget,
   FiTrello,
   FiUser,
+  FiUsers,
 } from 'react-icons/fi';
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
@@ -52,6 +53,8 @@ import NewTaskModal from './NewTaskModal';
 import BacklogView from './BacklogView';
 import TimelineView from './TimelineView';
 import ProjectReportsPanel from './ProjectReportsPanel';
+import ProjectPeoplePanel from './ProjectPeoplePanel';
+import ProjectTeamModal from './ProjectTeamPicker';
 import ProjectDetailsDrawer from './ProjectDetailsDrawer';
 import SprintSelectorBar from './SprintSelectorBar';
 import SprintsView from './SprintsView';
@@ -83,6 +86,8 @@ const VIEW_TABS = [
   { key: 'timeline', label: 'Timeline', icon: FiCalendar },
   { key: 'reports', label: 'Reports', icon: FiBarChart2 },
 ];
+// Leads also get People: who is on the project, what they are doing, code access.
+const LEAD_TABS = [...VIEW_TABS, { key: 'people', label: 'People', icon: FiUsers }];
 
 export default function ProjectBoardView({
   project,
@@ -110,6 +115,8 @@ export default function ProjectBoardView({
 
   const [selectedSprintId, setSelectedSprintId] = useState(ALL_TASKS);
   const [viewMode, setViewMode] = useState('kanban');
+  const [teamOpen, setTeamOpen] = useState(false);
+  const canSeePeople = Boolean(permissions?.canViewAllTasks);
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [assigneeFilter, setAssigneeFilter] = useState('all');
@@ -185,7 +192,7 @@ export default function ProjectBoardView({
       onNewIssue: () => headerHandlers.current.onNewIssue(),
       onChangeView: (key) => headerHandlers.current.onChangeView(key),
       onOpenDetails: () => headerHandlers.current.onOpenDetails(),
-      tabs: VIEW_TABS,
+      tabs: canSeePeople ? LEAD_TABS : VIEW_TABS,
       viewMode,
       stats: projectStats,
       health: projectHealth,
@@ -502,8 +509,18 @@ export default function ProjectBoardView({
         />
       ) : viewMode === 'timeline' ? (
         <TimelineView project={project} sprints={sprints} tasks={tasks} users={users} fetchTasks={fetchTasks} permissions={permissions} />
+      ) : viewMode === 'people' && canSeePeople ? (
+        <ProjectPeoplePanel
+          project={project}
+          tasks={tasks}
+          canManageTeam={Boolean(permissions?.canManageProjectTeam)}
+          onManageTeam={() => setTeamOpen(true)}
+        />
       ) : (
         <ProjectReportsPanel project={project} sprints={sprints} tasks={tasks} />
+      )}
+      {teamOpen && (
+        <ProjectTeamModal isOpen={teamOpen} onClose={() => setTeamOpen(false)} project={project} onSaved={() => { setTeamOpen(false); onProjectUpdated?.(); ws.fetchProjects?.(); }} />
       )}
 
       <ProjectDetailsDrawer
