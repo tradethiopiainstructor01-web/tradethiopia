@@ -22,6 +22,7 @@ import axios from 'axios';
 import { useUserStore } from '../../../store/user';
 import { useITWorkspace } from '../ITWorkspaceContext';
 import IssueTypeIcon from './IssueTypeIcon';
+import TaskQuickActions from './TaskQuickActions';
 import {
   PRIORITY_META,
   displayNameForUser,
@@ -35,6 +36,7 @@ import {
 import { getIssueKey, getResolvedTime, idOf, isBlocked } from '../utils/itIssue';
 import { buildPerformance, formatDuration } from '../utils/itPerformance';
 import { getUserAliases } from '../utils/itTeamMetrics';
+import { isMyTask } from '../utils/itRbac';
 
 const BRAND = '#2d6a4f';
 const API = () => import.meta.env.VITE_API_URL;
@@ -59,6 +61,9 @@ function TaskLine({ task, onOpen, right }) {
           {getIssueKey(task) || (task.taskKind === 'quick' ? 'Side task' : 'Task')}
           {task.endDate && !isCompletedTask(task) ? ` · due ${formatDate(task.endDate)}` : ''}
         </Text>
+        {task.workflowStatus === 'rejected' && task.progressNote && (
+          <Text fontSize="11px" color="orange.500" noOfLines={2}>Returned: {task.progressNote}</Text>
+        )}
       </Box>
       {right}
     </Flex>
@@ -224,14 +229,15 @@ export default function MyDayView({ permissions = {} }) {
 
   const tasks = ws.tasks || [];
   const tasksById = useMemo(() => new Map(tasks.map((t) => [idOf(t._id), t])), [tasks]);
-  const mine = useMemo(() => tasks.filter((t) => (t.assignedTo || []).includes(me) || (!(t.assignedTo || []).length && t.taskLeader === me)), [tasks, me]);
+  const meUser = ws.currentUser || currentUser || {};
+  const mine = useMemo(() => tasks.filter((t) => isMyTask(t, meUser)), [tasks, meUser]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = mine.filter((t) => !isCompletedTask(t));
   const rank = (t) => PRIORITY_META[t.priority]?.rank || 2;
   const byUrgency = (a, b) => rank(b) - rank(a) || (new Date(a.endDate || 8.64e15) - new Date(b.endDate || 8.64e15));
 
   const inProgress = open.filter((t) => ['in_progress', 'review'].includes(getColumnForTask(t))).sort(byUrgency);
   const nextUp = open.filter((t) => getColumnForTask(t) === 'todo' && !isBlocked(t, tasksById)).sort(byUrgency);
-  const attention = open.filter((t) => isOverdue(t) || isBlocked(t, tasksById)).sort(byUrgency);
+  const attention = open.filter((t) => (isOverdue(t) && getColumnForTask(t) !== 'review') || isBlocked(t, tasksById)).sort(byUrgency);
   const doneSinceYesterday = mine.filter((t) => { const r = getResolvedTime(t); return r !== null && r >= startOfDay(-1); });
 
   const loadStandup = useCallback(() => {
@@ -252,6 +258,9 @@ export default function MyDayView({ permissions = {} }) {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const open$ = (id) => ws.openIssue?.(id);
+  const actions = (t) => <TaskQuickActions task={t} isLead={isLead} onUpdated={ws.patchTask} />;
+  // Leads: the team's work waiting for sign-off (the Team Leader never sees the Manager's own work: the list is already filtered).
+  const toReview = isLead ? tasks.filter((t) => getColumnForTask(t) === 'review' && !isCompletedTask(t) && !mine.includes(t)).sort(byUrgency) : [];
 
   return (
     <VStack align="stretch" spacing={4}>
@@ -276,14 +285,33 @@ export default function MyDayView({ permissions = {} }) {
       <SimpleGrid columns={{ base: 1, lg: 3 }} spacing={3}>
         <Column title="In progress" icon={FiPlay} color="blue.400" items={inProgress} onOpen={open$}
           empty="Nothing in progress. Pick something from Up next."
-          renderRight={(t) => getColumnForTask(t) === 'review' && <Badge colorScheme="purple" fontSize="9px">in review</Badge>} />
+          renderRight={(t) => (getColumnForTask(t) === 'review'
+            ? <Badge colorScheme="purple" fontSize="9px">waiting for review</Badge>
+            : actions(t))} />
         <Column title="Up next" icon={FiSkipForward} color="gray.400" items={nextUp} onOpen={open$}
           empty="Your queue is empty."
-          renderRight={(t) => <Badge colorScheme={PRIORITY_META[t.priority]?.color || 'gray'} fontSize="9px">{PRIORITY_META[t.priority]?.label || 'Normal'}</Badge>} />
+          renderRight={(t) => (
+            <HStack spacing={1}>
+              {t.workflowStatus === 'rejected'
+                ? <Badge colorScheme="orange" fontSize="9px">returned</Badge>
+                : <Badge colorScheme={PRIORITY_META[t.priority]?.color || 'gray'} fontSize="9px">{PRIORITY_META[t.priority]?.label || 'Normal'}</Badge>}
+              {actions(t)}
+            </HStack>
+          )} />
         <Column title="Needs attention" icon={FiAlertTriangle} color="red.400" items={attention} onOpen={open$}
           empty="Nothing overdue or blocked. 🎉"
           renderRight={(t) => (isBlocked(t, tasksById) ? <Badge colorScheme="red" fontSize="9px">blocked</Badge> : <Badge colorScheme="orange" fontSize="9px">overdue</Badge>)} />
       </SimpleGrid>
+
+      {isLead && toReview.length > 0 && (
+        <Column title="Waiting for your review" icon={FiCheck} color="purple.400" items={toReview} onOpen={open$}
+          empty="" renderRight={(t) => (
+            <HStack spacing={1}>
+              <Text fontSize="11px" color={muted} noOfLines={1} maxW="140px">{(t.assignedTo || []).join(', ')}</Text>
+              {actions(t)}
+            </HStack>
+          )} />
+      )}
 
       <Card>
         <Flex justify="space-between" align="center" mb={3}>
