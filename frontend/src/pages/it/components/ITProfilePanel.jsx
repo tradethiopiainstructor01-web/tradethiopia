@@ -27,6 +27,7 @@ import { FiAward, FiCheckCircle, FiClock } from 'react-icons/fi';
 import { getUserTaskAliases, isTaskAssignedToUser } from '../utils/itRbac';
 import { getTaskTitle } from '../utils/itWorkflow';
 import GithubActivity from './GithubActivity';
+import AwardsPanel from './AwardsPanel';
 
 export default function ITProfilePanel({ user, persona, tasks = [] }) {
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -73,6 +74,7 @@ export default function ITProfilePanel({ user, persona, tasks = [] }) {
       </Card>
 
       <GithubActivity user={user} canEdit />
+      <AwardsPanel user={user} />
 
       <SimpleGrid columns={{ base: 1, md: 5 }} spacing={4}>
         <Card bg={cardBg} borderColor={borderColor} borderWidth="1px" borderRadius="2xl">

@@ -76,6 +76,12 @@ router.post('/github/webhook', githubController.receiveWebhook);
 // Daily job (Vercel Cron) and recurring duties
 router.get('/cron/daily', githubController.dailyCron);
 // Monthly performance reviews
+// Stars and badges (awards) for IT team members.
+const awardController = require('../controllers/itAward.controller');
+router.get('/awards/:userId', awardController.getAwards);
+router.post('/awards', awardController.giveAward);
+router.delete('/awards/item/:awardId', awardController.removeAward);
+
 const reviewController = require('../controllers/itReview.controller');
 router.get('/reviews/:userId', reviewController.listReviews);
 router.get('/reviews/:userId/:month', reviewController.getReview);
