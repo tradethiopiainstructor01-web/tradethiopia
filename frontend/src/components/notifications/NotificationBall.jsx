@@ -3,7 +3,6 @@ import {
   Badge,
   Box,
   Button,
-  Divider,
   Flex,
   HStack,
   Icon,
@@ -15,7 +14,6 @@ import {
   Spinner,
   Text,
   Tooltip,
-  VStack,
   useColorModeValue,
   useToast,
 } from '@chakra-ui/react';
@@ -23,7 +21,6 @@ import { BsBell } from 'react-icons/bs';
 import {
   FiCheck,
   FiCheckCircle,
-  FiExternalLink,
   FiFileText,
   FiInbox,
   FiLayers,
@@ -268,7 +265,29 @@ const appendNotificationContext = (link, item) => {
   }
 };
 
+const WORKFLOW_TITLES = {
+  assigned: 'Assigned to you',
+  in_progress: 'Work started',
+  submitted: 'Submitted for review',
+  approved: 'Approved',
+  completed: 'Marked done',
+  rejected: 'Returned for changes',
+  pending: 'Moved back to to-do',
+};
+
+// "internal / General" says nothing; keep only a real place such as a project name.
+const usefulLocation = (value) => {
+  const v = String(value || '').trim();
+  if (!v || /^(internal|external|it)\s*\/\s*(general|project workspace)?$/i.test(v)) return '';
+  return v;
+};
+
+const categoryWord = (label = '') => (label.length <= 3 ? label.toUpperCase() : label.charAt(0) + label.slice(1).toLowerCase());
+
 const getNotificationTitle = (item) => {
+  if (item.metadata?.workflowStatus && /workflow changed|status update/i.test(item.metadata?.title || '')) {
+    return WORKFLOW_TITLES[item.metadata.workflowStatus] || item.metadata.title;
+  }
   if (item.type === 'risk document' || item.category === 'risk document' || item.metadata?.isRiskDocument) {
     return item.metadata?.title || 'Risk Document: License Renewal Alert';
   }
@@ -289,10 +308,11 @@ const getNotificationDetail = (item) => {
     return item.text || '';
   }
   if (['comment', 'task', 'reminder'].includes(item.type)) {
-    const taskTitle = item.metadata?.taskTitle ? `Task: ${item.metadata.taskTitle}` : '';
-    const author = item.metadata?.authorName || item.metadata?.actorName ? `By ${item.metadata.authorName || item.metadata.actorName}` : '';
+    const taskTitle = item.metadata?.taskTitle || '';
+    const author = item.metadata?.authorName || item.metadata?.actorName ? `by ${item.metadata.authorName || item.metadata.actorName}` : '';
     const reminder = item.metadata?.reminderTitle ? `Reminder: ${item.metadata.reminderTitle}` : '';
-    return [taskTitle, reminder, author].filter(Boolean).join(' - ');
+    if (!taskTitle && !reminder) return item.text || '';
+    return [taskTitle, reminder, author].filter(Boolean).join(' · ');
   }
   if (item.category === 'requests' || item.category === 'request' || item.type === 'request') {
     const emp = item.metadata?.employeeName ? `From: ${item.metadata.employeeName}` : '';
@@ -315,7 +335,7 @@ const getCommentPreview = (item) =>
 
 const shouldKeepVisible = (item) => item.type === 'reminder' && item.metadata?.keepVisible;
 
-export default function NotificationBall({ extraNotifications = [], iconColor = 'white' }) {
+export default function NotificationBall({ extraNotifications = [], iconColor }) {
   const currentUser = useUserStore((state) => state.currentUser);
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
@@ -323,14 +343,9 @@ export default function NotificationBall({ extraNotifications = [], iconColor = 
   const [activeCategory, setActiveCategory] = useState('all');
   const toast = useToast();
 
-  const cardBorder = useColorModeValue('gray.200', 'gray.700');
-  const cardHoverBorder = useColorModeValue('teal.300', 'teal.500');
-  const cardBg = useColorModeValue('white', 'gray.850');
-  const unreadCardBg = useColorModeValue('#f8fafc', 'whiteAlpha.100');
   const muted = useColorModeValue('gray.500', 'gray.400');
   const buttonBg = useColorModeValue('white', 'whiteAlpha.100');
   const buttonBorder = useColorModeValue('gray.200', 'whiteAlpha.200');
-  const buttonShadow = useColorModeValue('0 6px 20px rgba(0, 0, 0, 0.08)', '0 6px 20px rgba(0, 0, 0, 0.3)');
   const menuBg = useColorModeValue('white', 'gray.900');
   const itemBorder = useColorModeValue('gray.100', 'whiteAlpha.100');
 
@@ -507,41 +522,45 @@ export default function NotificationBall({ extraNotifications = [], iconColor = 
     }
   };
 
+  const visibleTabs = CATEGORY_TABS.filter((tab) => tab.id === 'all' || tab.id === activeCategory || categoryCounts[tab.id] > 0);
+  const headingColor = useColorModeValue('gray.900', 'white');
+  const defaultIcon = useColorModeValue('#4A5568', '#CBD5E0');
+  const bellColor = iconColor || defaultIcon;
+  const rowHover = useColorModeValue('gray.50', 'whiteAlpha.50');
+  const unreadRowBg = useColorModeValue('rgba(49, 151, 149, 0.05)', 'rgba(49, 151, 149, 0.08)');
+  const riskRowBg = useColorModeValue('red.50', 'rgba(239, 68, 68, 0.12)');
+  const tabActive = useColorModeValue('teal.700', 'teal.200');
+  const tabIdle = useColorModeValue('gray.600', 'gray.400');
+  const panelBorder = useColorModeValue('gray.200', 'gray.700');
+  const riskTitle = useColorModeValue('red.800', 'red.200');
+  const riskText = useColorModeValue('red.700', 'red.300');
+
   return (
-    <Menu placement="bottom-end">
+    <Menu placement="bottom-end" isLazy>
       <Tooltip label="Notifications">
         <MenuButton
           as={IconButton}
           icon={
             <Box position="relative">
-              <Box
-                position="absolute"
-                inset="-8px"
-                borderRadius="full"
-                bg={hasUnreadRisk ? 'red.500' : unreadCount > 0 ? 'teal.400' : 'transparent'}
-                opacity={hasUnreadRisk ? 0.35 : unreadCount > 0 ? 0.18 : 0}
-                animation={hasUnreadRisk ? 'hazardPulse 1.3s infinite' : unreadCount > 0 ? 'notificationPulse 1.7s infinite' : 'none'}
-              />
-              <BsBell color={hasUnreadRisk ? '#EF4444' : iconColor} size={19} />
+              <BsBell color={hasUnreadRisk ? '#EF4444' : bellColor} size={18} />
               {unreadCount > 0 && (
                 <Badge
                   position="absolute"
-                  top="-10px"
-                  right="-12px"
-                  colorScheme={hasUnreadRisk ? 'red' : 'teal'}
+                  top="-8px"
+                  right="-10px"
                   bg={hasUnreadRisk ? 'red.600' : 'teal.600'}
                   color="white"
                   borderRadius="full"
-                  minW="18px"
-                  h="18px"
+                  minW="16px"
+                  h="16px"
                   display="flex"
                   alignItems="center"
                   justifyContent="center"
                   fontSize="10px"
-                  fontWeight="800"
+                  fontWeight="700"
                   px={1}
-                  boxShadow={hasUnreadRisk ? '0 0 8px rgba(239, 68, 68, 0.9), 0 0 0 2px white' : '0 0 0 2px white'}
-                  animation={hasUnreadRisk ? 'hazardPulse 1.3s infinite' : 'notificationPulse 1.7s infinite'}
+                  boxShadow="0 0 0 2px white"
+                  animation={hasUnreadRisk ? 'hazardPulse 1.3s infinite' : 'none'}
                 >
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </Badge>
@@ -550,362 +569,177 @@ export default function NotificationBall({ extraNotifications = [], iconColor = 
           }
           variant="ghost"
           aria-label="Notifications"
+          size="sm"
           border="1px solid"
           borderColor={hasUnreadRisk ? 'red.300' : buttonBorder}
           bg={buttonBg}
-          boxShadow={hasUnreadRisk ? '0 0 14px rgba(239, 68, 68, 0.35)' : unreadCount > 0 ? buttonShadow : 'none'}
-          borderRadius="full"
+          borderRadius="md"
           sx={{
-            '@keyframes notificationPulse': {
+            '@keyframes hazardPulse': {
               '0%': { transform: 'scale(1)', opacity: 1 },
-              '70%': { transform: 'scale(1.18)', opacity: 0.35 },
+              '50%': { transform: 'scale(1.15)', opacity: 0.6 },
               '100%': { transform: 'scale(1)', opacity: 1 },
             },
-            '@keyframes hazardPulse': {
-              '0%': { transform: 'scale(1)', opacity: 0.9 },
-              '50%': { transform: 'scale(1.24)', opacity: 0.45 },
-              '100%': { transform: 'scale(1)', opacity: 0.9 },
-            },
-            '@keyframes hazardDotPulse': {
-              '0%': { transform: 'scale(1)', boxShadow: '0 0 0 0 rgba(239, 68, 68, 0.85)' },
-              '60%': { transform: 'scale(1.28)', boxShadow: '0 0 0 7px rgba(239, 68, 68, 0)' },
-              '100%': { transform: 'scale(1)', boxShadow: '0 0 0 0 rgba(239, 68, 68, 0)' },
-            },
           }}
-          _hover={{ bg: unreadCardBg, transform: 'translateY(-1px)' }}
+          _hover={{ bg: rowHover }}
         />
       </Tooltip>
 
       <Portal>
         <MenuList
           p={0}
-          w="490px"
-          maxW="calc(100vw - 28px)"
+          w="380px"
+          maxW="calc(100vw - 24px)"
           overflow="hidden"
           zIndex="9999"
           bg={menuBg}
-          borderRadius="2xl"
+          borderRadius="8px"
           border="1px solid"
-          borderColor={useColorModeValue('gray.200', 'gray.700')}
-          boxShadow="0 24px 60px -12px rgba(15, 23, 42, 0.22), 0 0 1px rgba(15, 23, 42, 0.15)"
+          borderColor={panelBorder}
+          boxShadow="0 12px 32px -8px rgba(15, 23, 42, 0.18)"
         >
-          {/* Header Card */}
-          <Box p={4} pb={3} bg={menuBg}>
-            <Flex justify="space-between" align="center">
-              <Box>
-                <HStack spacing={2.5}>
-                  <Text fontWeight="800" fontSize="lg" color={useColorModeValue('gray.900', 'white')}>
-                    Notifications
-                  </Text>
-                  {hasUnreadRisk && (
-                    <Badge colorScheme="red" bg="red.500" color="white" fontSize="2xs" borderRadius="full" px={2.5} py={0.5} fontWeight="800">
-                      HAZARD ALERT
-                    </Badge>
-                  )}
-                </HStack>
-                <Text fontSize="xs" color={muted} mt={0.5}>
-                  {unreadCount === 0 ? 'All caught up' : `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}`}
-                </Text>
-              </Box>
-
-              <HStack spacing={2}>
-                <Button
+          {/* Header */}
+          <Flex px={3.5} pt={3} pb={2} justify="space-between" align="center">
+            <HStack spacing={2}>
+              <Text fontWeight="700" fontSize="14px" color={headingColor}>Notifications</Text>
+              {unreadCount > 0 && (
+                <Text fontSize="12px" color={muted}>{unreadCount} unread</Text>
+              )}
+              {hasUnreadRisk && (
+                <Badge colorScheme="red" variant="solid" fontSize="9px" borderRadius="4px">Hazard</Badge>
+              )}
+            </HStack>
+            <HStack spacing={0.5}>
+              <Tooltip label="Refresh">
+                <IconButton
                   size="xs"
-                  variant="outline"
-                  colorScheme="gray"
+                  variant="ghost"
+                  aria-label="Refresh"
+                  icon={loading ? <Spinner size="xs" /> : <Icon as={FiRefreshCw} />}
                   onClick={loadNotifications}
-                  leftIcon={loading ? <Spinner size="xs" /> : <Icon as={FiRefreshCw} />}
-                  borderRadius="lg"
-                  px={2.5}
-                >
-                  Refresh
-                </Button>
-                <Button
-                  size="xs"
-                  colorScheme="teal"
-                  variant="solid"
-                  onClick={markAllRead}
-                  isDisabled={!filteredNotifications.length}
-                  borderRadius="lg"
-                  px={3}
-                >
-                  Mark all read
-                </Button>
-              </HStack>
-            </Flex>
-          </Box>
+                  borderRadius="4px"
+                />
+              </Tooltip>
+              <Button
+                size="xs"
+                variant="ghost"
+                colorScheme="teal"
+                onClick={markAllRead}
+                isDisabled={!filteredNotifications.length}
+                borderRadius="4px"
+                fontWeight="600"
+              >
+                Mark all read
+              </Button>
+            </HStack>
+          </Flex>
 
-          {/* Interactive Category Filter Pills Bar */}
-          <Box
-            px={4}
-            pb={3}
-            pt={1}
-            overflowX="auto"
-            whiteSpace="nowrap"
-            sx={{
-              '&::-webkit-scrollbar': { display: 'none' },
-              scrollbarWidth: 'none',
-              msOverflowStyle: 'none',
-            }}
-          >
-            <HStack spacing={2} minW="max-content">
-              {CATEGORY_TABS.map((tab) => {
-                const count = categoryCounts[tab.id] || 0;
+          {/* Category tabs: only the ones with something in them */}
+          {visibleTabs.length > 1 && (
+            <HStack px={3.5} spacing={3} borderBottom="1px solid" borderColor={itemBorder} overflowX="auto"
+              sx={{ '&::-webkit-scrollbar': { display: 'none' }, scrollbarWidth: 'none' }}>
+              {visibleTabs.map((tab) => {
                 const isActive = activeCategory === tab.id;
-                const TabIcon = tab.icon;
-
+                const count = categoryCounts[tab.id] || 0;
                 return (
-                  <Button
+                  <Box
                     key={tab.id}
-                    size="sm"
-                    height="32px"
-                    borderRadius="full"
-                    variant={isActive ? 'solid' : 'ghost'}
-                    colorScheme={isActive ? 'teal' : 'gray'}
-                    bg={isActive ? 'teal.600' : useColorModeValue('gray.100', 'gray.800')}
-                    color={isActive ? 'white' : useColorModeValue('gray.700', 'gray.300')}
-                    px={3.5}
-                    fontSize="xs"
-                    fontWeight={isActive ? '700' : '600'}
+                    as="button"
+                    type="button"
                     onClick={() => setActiveCategory(tab.id)}
-                    leftIcon={<Icon as={TabIcon} boxSize={3.5} />}
-                    _hover={{
-                      bg: isActive ? 'teal.700' : useColorModeValue('gray.200', 'gray.700'),
-                    }}
-                    transition="all 0.2s"
+                    py={1.5}
+                    fontSize="12px"
+                    fontWeight={isActive ? '700' : '500'}
+                    color={isActive ? tabActive : tabIdle}
+                    borderBottom="2px solid"
+                    borderColor={isActive ? 'teal.500' : 'transparent'}
+                    whiteSpace="nowrap"
+                    mb="-1px"
                   >
-                    <Text as="span">{tab.label}</Text>
-                    {count > 0 && (
-                      <Badge
-                        ml={2}
-                        borderRadius="full"
-                        fontSize="10px"
-                        fontWeight="800"
-                        px={1.5}
-                        py={0.2}
-                        colorScheme={isActive ? 'whiteAlpha' : 'teal'}
-                        bg={isActive ? 'whiteAlpha.300' : useColorModeValue('teal.100', 'teal.900')}
-                        color={isActive ? 'white' : useColorModeValue('teal.800', 'teal.200')}
-                      >
-                        {count}
-                      </Badge>
-                    )}
-                  </Button>
+                    {tab.label}{count > 0 ? ` ${count}` : ''}
+                  </Box>
                 );
               })}
             </HStack>
-          </Box>
+          )}
 
-          <Divider borderColor={itemBorder} />
-
-          {/* Notification Items List */}
-          <Box maxH="460px" overflowY="auto" p={3} bg={useColorModeValue('gray.50', 'gray.900')}>
+          {/* List */}
+          <Box maxH="420px" overflowY="auto">
             {filteredNotifications.length === 0 ? (
-              <Box py={12} px={4} textAlign="center">
-                <Flex
-                  boxSize="52px"
-                  borderRadius="2xl"
-                  bg={useColorModeValue('white', 'gray.800')}
-                  border="1px solid"
-                  borderColor={useColorModeValue('gray.200', 'gray.700')}
-                  align="center"
-                  justify="center"
-                  mx="auto"
-                  mb={3}
-                  boxShadow="xs"
-                >
-                  <Icon as={FiInbox} boxSize={6} color="teal.500" />
-                </Flex>
-                <Text fontWeight="800" fontSize="md" color={useColorModeValue('gray.800', 'gray.100')}>
-                  No {activeCategory !== 'all' ? activeCategory : ''} notifications
-                </Text>
-                <Text fontSize="xs" color={muted} mt={1} maxW="300px" mx="auto">
-                  You're all caught up! When new updates arrive, they will appear right here.
-                </Text>
+              <Box py={8} px={4} textAlign="center">
+                <Icon as={FiInbox} boxSize={5} color={muted} />
+                <Text fontWeight="600" fontSize="13px" mt={2} color={headingColor}>You&apos;re all caught up</Text>
+                <Text fontSize="12px" color={muted} mt={0.5}>New updates will show here.</Text>
               </Box>
             ) : (
-              <VStack align="stretch" spacing={2.5}>
-                {filteredNotifications.map((item, index) => {
-                  const link = buildNotificationLink(item, currentUser);
-                  const canOpen = Boolean(link);
-                  const title = getNotificationTitle(item);
-                  const detail = getNotificationDetail(item);
-                  const preview = getCommentPreview(item);
-                  const isRiskDoc =
-                    item.type === 'risk document' ||
-                    item.category === 'risk document' ||
-                    item.metadata?.isRiskDocument ||
-                    item.metadata?.isHazard;
-                  const badgeConfig = getCategoryBadgeConfig(item);
-
-                  return (
+              filteredNotifications.map((item, index) => {
+                const link = buildNotificationLink(item, currentUser);
+                const canOpen = Boolean(link);
+                const title = getNotificationTitle(item);
+                const detail = getNotificationDetail(item);
+                const preview = getCommentPreview(item);
+                const isRiskDoc = item.type === 'risk document' || item.category === 'risk document'
+                  || item.metadata?.isRiskDocument || item.metadata?.isHazard;
+                const badgeConfig = getCategoryBadgeConfig(item);
+                const where = usefulLocation(item.metadata?.taskLocation);
+                return (
+                  <Flex
+                    key={item._id || item.id || `${item.text}-${index}`}
+                    role="group"
+                    gap={2.5}
+                    px={3.5}
+                    py={2.5}
+                    borderBottom="1px solid"
+                    borderColor={itemBorder}
+                    bg={!item.read ? (isRiskDoc ? riskRowBg : unreadRowBg) : 'transparent'}
+                    cursor={canOpen ? 'pointer' : 'default'}
+                    onClick={() => (canOpen ? openNotification(item) : undefined)}
+                    _hover={{ bg: rowHover }}
+                  >
                     <Box
-                      key={item._id || item.id || `${item.text}-${index}`}
-                      p={4}
-                      borderRadius="xl"
-                      bg={
-                        !item.read
-                          ? isRiskDoc
-                            ? useColorModeValue('red.50', 'rgba(239, 68, 68, 0.12)')
-                            : useColorModeValue('white', 'gray.800')
-                          : useColorModeValue('white', 'gray.800')
-                      }
-                      border="1px solid"
-                      borderColor={
-                        isRiskDoc && !item.read
-                          ? 'red.300'
-                          : !item.read
-                          ? useColorModeValue('teal.200', 'teal.700')
-                          : cardBorder
-                      }
-                      borderLeft={
-                        isRiskDoc && !item.read
-                          ? '4px solid #EF4444'
-                          : !item.read
-                          ? '4px solid #319795'
-                          : '4px solid transparent'
-                      }
-                      boxShadow="xs"
-                      cursor={canOpen ? 'pointer' : 'default'}
-                      onClick={() => (canOpen ? openNotification(item) : undefined)}
-                      transition="all 0.2s cubic-bezier(0.4, 0, 0.2, 1)"
-                      _hover={{
-                        transform: 'translateY(-1px)',
-                        boxShadow: 'sm',
-                        borderColor: isRiskDoc
-                          ? 'red.400'
-                          : !item.read
-                          ? 'teal.400'
-                          : cardHoverBorder,
-                      }}
-                    >
-                      <HStack align="start" spacing={3.5}>
-                        {/* Status Dot */}
-                        <Box
-                          w="10px"
-                          h="10px"
-                          borderRadius="full"
-                          bg={isRiskDoc ? 'red.500' : !item.read ? 'teal.500' : 'gray.300'}
-                          boxShadow={
-                            isRiskDoc
-                              ? '0 0 10px #ef4444, 0 0 4px #dc2626'
-                              : !item.read
-                              ? '0 0 6px rgba(49, 151, 149, 0.5)'
-                              : 'none'
-                          }
-                          animation={isRiskDoc && !item.read ? 'hazardDotPulse 1.3s infinite' : 'none'}
-                          mt={1.5}
-                          flexShrink={0}
-                        />
-
-                        <Box flex="1" minW={0} lineHeight="1.4">
-                          {/* Title & Mark Read Checkmark Button */}
-                          <HStack justify="space-between" align="start" spacing={2}>
-                            <Text
-                              fontSize="sm"
-                              fontWeight={!item.read ? '800' : '700'}
-                              color={
-                                isRiskDoc
-                                  ? useColorModeValue('red.900', 'red.200')
-                                  : useColorModeValue('gray.900', 'white')
-                              }
-                              noOfLines={2}
-                            >
-                              {title}
-                            </Text>
-
-                            <Tooltip label="Mark as read">
-                              <IconButton
-                                size="xs"
-                                variant="ghost"
-                                colorScheme="gray"
-                                icon={<Icon as={FiCheck} boxSize={3.5} />}
-                                aria-label="Mark as read"
-                                onClick={(e) => markOneRead(item, e)}
-                                flexShrink={0}
-                                borderRadius="md"
-                                _hover={{ bg: useColorModeValue('gray.100', 'gray.700'), color: 'teal.600' }}
-                              />
-                            </Tooltip>
-                          </HStack>
-
-                          {/* Description Detail */}
-                          {detail && (
-                            <Text
-                              fontSize="xs"
-                              color={isRiskDoc ? useColorModeValue('red.700', 'red.300') : muted}
-                              mt={1}
-                              noOfLines={3}
-                            >
-                              {detail}
-                            </Text>
-                          )}
-
-                          {item.metadata?.taskLocation && (
-                            <Text fontSize="xs" color={muted} mt={1} noOfLines={2}>
-                              {item.metadata.taskLocation}
-                            </Text>
-                          )}
-
-                          {item.type === 'comment' && preview && (
-                            <Text fontSize="xs" color={muted} mt={1} fontStyle="italic" noOfLines={2}>
-                              &quot;{preview}&quot;
-                            </Text>
-                          )}
-
-                          {/* Footer Badges & Actions */}
-                          <HStack mt={3} spacing={2} align="center" flexWrap="wrap">
-                            <Badge
-                              fontSize="9px"
-                              fontWeight="800"
-                              borderRadius="full"
-                              px={2.5}
-                              py={0.5}
-                              colorScheme={badgeConfig.colorScheme}
-                              bg={badgeConfig.bg}
-                              color={badgeConfig.color}
-                              border={badgeConfig.border}
-                              borderColor={badgeConfig.borderColor}
-                              boxShadow={badgeConfig.boxShadow}
-                              textTransform="uppercase"
-                            >
-                              {badgeConfig.label}
-                            </Badge>
-
-                            <Text fontSize="10px" color={muted} fontWeight="500">
-                              {formatTimeAgo(item.createdAt)}
-                            </Text>
-
-                            {shouldKeepVisible(item) && item.read && (
-                              <Badge size="sm" colorScheme="purple" variant="outline" fontSize="9px" borderRadius="full">
-                                reminder on
-                              </Badge>
-                            )}
-
-                            {canOpen && (
-                              <Badge
-                                fontSize="9px"
-                                fontWeight="700"
-                                borderRadius="full"
-                                px={2.5}
-                                py={0.5}
-                                colorScheme={isRiskDoc ? 'red' : 'teal'}
-                                variant={isRiskDoc ? 'solid' : 'subtle'}
-                                ml="auto"
-                              >
-                                <HStack spacing={1}>
-                                  <Text>{item.metadata?.actionLabel || (isRiskDoc ? 'View Document Library' : 'Open')}</Text>
-                                  <Icon as={FiExternalLink} boxSize={2.5} />
-                                </HStack>
-                              </Badge>
-                            )}
-                          </HStack>
-                        </Box>
-                      </HStack>
+                      w="7px"
+                      h="7px"
+                      mt="6px"
+                      borderRadius="full"
+                      flexShrink={0}
+                      bg={isRiskDoc ? 'red.500' : !item.read ? 'teal.500' : 'transparent'}
+                    />
+                    <Box flex="1" minW={0}>
+                      <Text fontSize="13px" fontWeight={item.read ? '500' : '600'} lineHeight="1.35" noOfLines={2}
+                        color={isRiskDoc ? riskTitle : headingColor}>
+                        {title}
+                      </Text>
+                      {detail && (
+                        <Text fontSize="12px" color={isRiskDoc ? riskText : muted} mt={0.5} lineHeight="1.4" noOfLines={2}>
+                          {detail}
+                        </Text>
+                      )}
+                      {item.type === 'comment' && preview && (
+                        <Text fontSize="12px" color={muted} mt={0.5} fontStyle="italic" noOfLines={2}>&quot;{preview}&quot;</Text>
+                      )}
+                      <Text fontSize="11px" color={muted} mt={1}>
+                        {[categoryWord(badgeConfig.label), where, formatTimeAgo(item.createdAt)].filter(Boolean).join(' · ')}
+                        {shouldKeepVisible(item) && item.read ? ' · reminder on' : ''}
+                      </Text>
                     </Box>
-                  );
-                })}
-              </VStack>
+                    {!item.read && (
+                      <Tooltip label="Mark as read">
+                        <IconButton
+                          size="xs"
+                          variant="ghost"
+                          aria-label="Mark as read"
+                          icon={<Icon as={FiCheck} />}
+                          onClick={(e) => markOneRead(item, e)}
+                          borderRadius="4px"
+                          flexShrink={0}
+                          opacity={0.6}
+                          _groupHover={{ opacity: 1 }}
+                        />
+                      </Tooltip>
+                    )}
+                  </Flex>
+                );
+              })
             )}
           </Box>
         </MenuList>
