@@ -24,3 +24,14 @@ test('submitted work is not counted as overdue, and nothing to report gives an e
   );
   assert.equal(buildSideTaskDigest([{ taskKind: 'quick', taskName: 'On time', assignedTo: ['A'], endDate: later, workflowStatus: 'assigned' }], now), '');
 });
+
+test('user lookups by name ignore case and stray spaces', () => {
+  const { usersNamedQuery } = require('../services/itRoles');
+  const { wanted, query } = usersNamedQuery(['abysinya getachew', ' Abysinya Getachew ', '', null]);
+  assert.deepEqual(wanted, ['abysinya getachew', 'Abysinya Getachew']);
+  const [byFullName] = query.$or;
+  const matches = (stored) => byFullName.fullName.$in.some((re) => re.test(stored));
+  assert.equal(matches('abysinya getachew '), true);
+  assert.equal(matches('ABYSINYA GETACHEW'), true);
+  assert.equal(matches('abysinya getachew2'), false);
+});

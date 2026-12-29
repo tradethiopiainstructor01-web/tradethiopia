@@ -42,6 +42,17 @@ const isHiddenFromLeader = (task, managerAliases, myAliases) => {
   return !people.some((p) => myAliases.includes(p));
 };
 
+/**
+ * Mongo filter for users with any of these names (full name or username),
+ * ignoring case and stray spaces: some stored names end in a space.
+ */
+const usersNamedQuery = (names = []) => {
+  const wanted = [...new Set((Array.isArray(names) ? names : [names]).map((n) => String(n || '').trim()).filter(Boolean))];
+  const patterns = wanted.map((n) => new RegExp(`^\\s*${escapeRegex(n)}\\s*$`, 'i'));
+  return { wanted, query: { $or: [{ fullName: { $in: patterns } }, { username: { $in: patterns } }] } };
+};
+
 module.exports = {
+  usersNamedQuery,
   normalizeRole, isItManagerRole, isItLeaderRole, isItLeadRole, managerAssigneeError, getManagerAliases, isHiddenFromLeader,
 };

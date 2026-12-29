@@ -52,9 +52,9 @@ const linkOnTask = (task, e, mergedToMain) => {
 };
 
 const notifyAssignees = async (task, text) => {
-  const names = (task.assignedTo || []).filter(Boolean);
-  if (!names.length) return;
-  const users = await User.find({ $or: [{ fullName: { $in: names } }, { username: { $in: names } }] }).select('_id').lean();
+  const { wanted, query } = require('./itRoles').usersNamedQuery(task.assignedTo || []);
+  if (!wanted.length) return;
+  const users = await User.find(query).select('_id').lean();
   if (!users.length) return;
   await Notification.insertMany(users.map((u) => ({ user: u._id, text, type: 'it_automation', category: 'it', itTaskId: task._id, link: `/it?tab=projects&projectId=${task.project}` })));
 };

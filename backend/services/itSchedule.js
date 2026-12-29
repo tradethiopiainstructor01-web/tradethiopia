@@ -67,9 +67,9 @@ const describeSchedule = (duty) => {
 };
 
 const notifyNames = async (names, text, extra = {}) => {
-  const wanted = [...new Set(names.filter(Boolean))];
+  const { wanted, query } = require('./itRoles').usersNamedQuery(names);
   if (!wanted.length) return 0;
-  const users = await User.find({ $or: [{ fullName: { $in: wanted } }, { username: { $in: wanted } }] }).select('_id').lean();
+  const users = await User.find(query).select('_id').lean();
   if (!users.length) return 0;
   await Notification.insertMany(users.map((u) => ({ user: u._id, text, type: 'it_reminder', category: 'it', link: '/it?tab=mywork', ...extra })));
   return users.length;
