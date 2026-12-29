@@ -22,6 +22,12 @@ import {
   NumberInput,
   NumberInputField,
   NumberInputStepper,
+  Popover,
+  PopoverArrow,
+  PopoverBody,
+  PopoverContent,
+  PopoverTrigger,
+  Textarea,
   Progress,
   SimpleGrid,
   Stack,
@@ -75,6 +81,40 @@ import {
   isInTimeframe,
 } from '../utils/itTeamMetrics';
 import TeamMemberDetailDrawer from './TeamMemberDetailDrawer';
+
+// Sending work back needs a note so the officer knows what to change.
+function ReviseButton({ isLoading, onSend }) {
+  const [note, setNote] = useState('');
+  return (
+    <Popover placement="bottom-end" isLazy>
+      {({ onClose }) => (
+        <>
+          <PopoverTrigger>
+            <Button size="xs" variant="outline" colorScheme="orange" leftIcon={<FiX />} isLoading={isLoading} borderRadius="lg">
+              Revise
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent w="260px">
+            <PopoverArrow />
+            <PopoverBody>
+              <VStack align="stretch" spacing={2}>
+                <Textarea size="sm" rows={3} autoFocus placeholder="What needs to change?" value={note} onChange={(e) => setNote(e.target.value)} />
+                <Button
+                  size="xs"
+                  colorScheme="orange"
+                  isDisabled={!note.trim()}
+                  onClick={() => { onSend(note.trim()); setNote(''); onClose(); }}
+                >
+                  Send back for revision
+                </Button>
+              </VStack>
+            </PopoverBody>
+          </PopoverContent>
+        </>
+      )}
+    </Popover>
+  );
+}
 
 const KPI_PERIODS = [
   { key: 'day', label: 'Daily' },
@@ -296,12 +336,12 @@ export default function KPIView({
     tasks.filter((t) => t.workflowStatus === 'submitted' || t.approvalStatus === 'pending_approval')
   ), [tasks]);
 
-  const handleReviewAction = async (task, workflowStatus) => {
+  const handleReviewAction = async (task, workflowStatus, note = '') => {
     setBusyTaskId(task._id);
     try {
       await axios.post(
         `${import.meta.env.VITE_API_URL}/api/it/${task._id}/workflow`,
-        { workflowStatus },
+        { workflowStatus, note },
         { headers: { Authorization: `Bearer ${token}` } },
       );
       toast({
@@ -519,17 +559,10 @@ export default function KPIView({
                       >
                         Approve
                       </Button>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        colorScheme="orange"
-                        leftIcon={<FiX />}
+                      <ReviseButton
                         isLoading={busyTaskId === task._id}
-                        onClick={() => handleReviewAction(task, 'rejected')}
-                        borderRadius="lg"
-                      >
-                        Revise
-                      </Button>
+                        onSend={(note) => handleReviewAction(task, 'rejected', note)}
+                      />
                     </HStack>
                   )}
                 </HStack>
