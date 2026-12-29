@@ -48,6 +48,12 @@ router.post('/reports', itController.createReport);
 // Audit
 router.get('/audit/all', itManagerOnly, itController.getAuditLog);
 
+// One-time IT workspace fresh start (IT Manager only; checked again in the controller).
+const itFreshStart = require('../controllers/itFreshStart.controller');
+router.get('/fresh-start', itManagerOnly, itFreshStart.preview);
+router.get('/fresh-start/backup', itManagerOnly, itFreshStart.backup);
+router.post('/fresh-start', itManagerOnly, itFreshStart.run);
+
 // Support request creation
 router.post('/support-requests', itController.createSupportRequest);
 

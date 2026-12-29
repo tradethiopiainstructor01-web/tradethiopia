@@ -23,6 +23,7 @@ import {
   FiChevronLeft,
   FiClipboard,
   FiFileText,
+  FiRefreshCw,
   FiFolder,
   FiGrid,
   FiLogOut,
@@ -348,6 +349,13 @@ export default function ITSidebar({
           icon={FiFileText}
           isActive={activeSection === 'reports'}
           onClick={() => setActiveSection('reports')}
+          isCollapsed={isCollapsed}
+        />
+        <SidebarItem
+          label="Fresh start"
+          icon={FiRefreshCw}
+          isActive={activeSection === 'fresh-start'}
+          onClick={() => setActiveSection('fresh-start')}
           isCollapsed={isCollapsed}
         />
 

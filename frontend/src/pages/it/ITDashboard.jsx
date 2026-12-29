@@ -31,6 +31,7 @@ import TeamScorecards from './components/TeamScorecards';
 import KPIView from './components/KPIView';
 import ReportsView from './components/ReportsView';
 import PerformancePage from './components/PerformancePage';
+import FreshStartView from './components/FreshStartView';
 import RecurringDutiesView from './components/RecurringDutiesView';
 import TemplatesView from './components/TemplatesView';
 import EmployeeRequestsPage from '../EmployeeRequestsPage';
@@ -57,6 +58,7 @@ import OfficerHome from './components/OfficerHome';
 import { isCompletedTask, isOverdue, isProjectTask, isSideTask } from './utils/itProject';
 
 const SECTION_TITLES = {
+  'fresh-start': 'Fresh start',
   dashboard: 'Overview',
   mywork: 'My day',
   sidetasks: 'Side tasks',
@@ -76,7 +78,7 @@ const SECTION_TITLES = {
 // IT Officers get their own dashboard and only these sections.
 const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'templates', 'performance', 'reviews', 'profile', 'employee-requests'];
 // The Team Leader's workspace leaves out manager-only pages.
-const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports'];
+const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports', 'fresh-start'];
 const OFFICER_TITLES = { dashboard: 'My dashboard', requests: 'My requests', performance: 'My performance', reviews: 'My performance' };
 
 export default function ITDashboard() {
@@ -368,6 +370,8 @@ export default function ITDashboard() {
             fetchTasks={fetchTasks}
           />
         );
+      case 'fresh-start':
+        return <FreshStartView />;
       case 'reports':
         return (
           <ReportsView
