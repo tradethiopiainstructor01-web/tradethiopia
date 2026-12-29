@@ -121,12 +121,13 @@ const getReview = async (req, res) => {
     const ctx = await loadAllowedTarget(req, res);
     if (!ctx) return;
     const range = monthRange(ctx.month);
-    const [review, tasks, code] = await Promise.all([
+    const [review, tasks, code, awards] = await Promise.all([
       ITReview.findOne({ user: ctx.target._id, month: ctx.month }).lean(),
       taskMetrics(ctx.target, range),
       codeMetrics(ctx.target, range).catch((e) => ({ linked: true, error: e.message })),
+      require('./itAward.controller').awardsInMonth(ctx.target._id, ctx.month).catch(() => null),
     ]);
-    res.json({ success: true, data: { user: { _id: ctx.target._id, name: nameOf(ctx.target), role: ctx.target.role }, month: ctx.month, canEdit: ctx.canEdit, review: review || null, tasks, code } });
+    res.json({ success: true, data: { user: { _id: ctx.target._id, name: nameOf(ctx.target), role: ctx.target.role }, month: ctx.month, canEdit: ctx.canEdit, review: review || null, tasks, code, awards } });
   } catch (error) {
     console.error('getReview error', error);
     res.status(500).json({ success: false, message: error.message });

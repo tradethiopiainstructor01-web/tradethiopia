@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { StarIcon } from './BadgeMedallion';
 import {
   Badge,
   Box,
@@ -165,6 +166,30 @@ export default function MonthlyReview() {
               <Metric label="New tasks this month" value={t.assigned} />
             </SimpleGrid>
           </Box>
+
+          {data.awards && (
+            <Box bg={cardBg} border="1px solid" borderColor={border} borderRadius="xl" p={4}>
+              <HStack mb={2} spacing={2}>
+                <StarIcon size={16} />
+                <Text fontWeight="800" fontSize="sm">Recognition this month</Text>
+                <Text fontSize="12px" color={muted}>
+                  {data.awards.stars} star{data.awards.stars === 1 ? '' : 's'}
+                  {data.awards.badges.length ? ` · ${data.awards.badges.join(', ')}` : ''}
+                </Text>
+              </HStack>
+              {data.awards.list.length === 0 ? (
+                <Text fontSize="13px" color={muted}>No stars or badges given this month.</Text>
+              ) : (
+                <VStack align="stretch" spacing={1}>
+                  {data.awards.list.slice(0, 10).map((a) => (
+                    <Text key={a._id} fontSize="12.5px">
+                      {a.kind === 'star' ? 'Star' : 'Badge'}: “{a.reason}” <Text as="span" color={muted}>· {a.givenByName}</Text>
+                    </Text>
+                  ))}
+                </VStack>
+              )}
+            </Box>
+          )}
 
           <Box bg={cardBg} border="1px solid" borderColor={border} borderRadius="xl" p={4}>
             <HStack mb={3}><Icon as={FiGithub} /><Text fontWeight="800" fontSize="sm">Code in their projects</Text>{c?.login && <Text fontSize="12px" color={muted}>@{c.login}</Text>}</HStack>

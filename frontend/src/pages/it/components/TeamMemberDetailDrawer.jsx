@@ -63,6 +63,7 @@ import {
   evaluateTeamMember,
 } from '../utils/itTeamMetrics';
 import GithubActivity from './GithubActivity';
+import AwardsPanel from './AwardsPanel';
 import { useUserStore } from '../../../store/user';
 import { itRoleLabel } from '../utils/itSpecialties';
 
@@ -198,6 +199,7 @@ export default function TeamMemberDetailDrawer({
 
         <DrawerBody p={{ base: 3.5, md: 5 }}>
           <Box mb={4}><GithubActivity user={user} canEdit={canEditGithub} /></Box>
+          <Box mb={4}><AwardsPanel user={user} /></Box>
           {/* Timeframe Filter Bar */}
           <Flex justify="space-between" align="center" flexWrap="wrap" gap={2} mb={4} pb={3} borderBottom="1px solid" borderColor={borderColor}>
             <HStack spacing={1} flexWrap="wrap">
