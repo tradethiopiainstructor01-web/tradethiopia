@@ -104,7 +104,7 @@ export default function NewTaskModal({
   const teamOptions = useMemo(() => (
     (users || [])
       .filter(canAssign)
-      .map(displayNameForUser)
+      .map((u) => displayNameForUser(u).trim())
       .filter(Boolean)
       .sort()
   ), [users, canAssign]);

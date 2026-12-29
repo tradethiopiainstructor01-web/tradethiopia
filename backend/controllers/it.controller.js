@@ -85,6 +85,9 @@ const getTaskTitle = (task) => (
   || 'IT task'
 );
 
+// Assignee names as stored on tasks: trimmed, no blanks, no repeats.
+const cleanNames = (names = []) => [...new Set(names.map((n) => String(n || '').trim()).filter(Boolean))];
+
 const getUserAliases = (user) => (
   [
     user?._id,
@@ -187,7 +190,8 @@ const buildTaskAccessFilter = (req, baseFilter = {}) => {
 
   const aliases = getUserAliases(req.user);
   if (!aliases.length) return { ...baseFilter, _id: null };
-  const aliasPatterns = aliases.map((alias) => new RegExp(`^${escapeRegex(alias)}$`, 'i'));
+  // Names on older tasks may carry stray spaces ("Name "), so allow them around the match.
+  const aliasPatterns = aliases.map((alias) => new RegExp(`^\\s*${escapeRegex(alias)}\\s*$`, 'i'));
 
   const orConditions = [
     { taskLeader: { $in: aliasPatterns } },
@@ -776,6 +780,8 @@ const createTask = async (req, res) => {
     if (data.assignedTo && typeof data.assignedTo === 'string') {
       data.assignedTo = [data.assignedTo];
     }
+    if (Array.isArray(data.assignedTo)) data.assignedTo = cleanNames(data.assignedTo);
+    if (typeof data.taskLeader === 'string') data.taskLeader = data.taskLeader.trim();
     const createBlock = await managerAssigneeError(req, [...(data.assignedTo || []), data.taskLeader]);
     if (createBlock) return res.status(403).json({ success: false, message: createBlock });
 
@@ -905,6 +911,7 @@ const getTaskById = async (req, res) => {
 const updateTask = async (req, res) => {
   try {
     const updateData = { ...req.body };
+    if (Array.isArray(updateData.assignedTo)) updateData.assignedTo = cleanNames(updateData.assignedTo);
     if (updateData.assignedTo !== undefined || updateData.taskLeader !== undefined) {
       const updateBlock = await managerAssigneeError(req, [...[].concat(updateData.assignedTo || []), updateData.taskLeader]);
       if (updateBlock) return res.status(403).json({ success: false, message: updateBlock });
@@ -1341,9 +1348,7 @@ const reassignTask = async (req, res) => {
       task.taskLeader = String(req.body.taskLeader || '').trim();
     }
     if (req.body.assignedTo !== undefined) {
-      task.assignedTo = Array.isArray(req.body.assignedTo)
-        ? req.body.assignedTo
-        : [req.body.assignedTo].filter(Boolean);
+      task.assignedTo = cleanNames(Array.isArray(req.body.assignedTo) ? req.body.assignedTo : [req.body.assignedTo]);
     }
     if (task.workflowStatus === 'pending' && (task.taskLeader || task.assignedTo.length)) {
       task.workflowStatus = 'assigned';
@@ -2326,7 +2331,7 @@ const bulkUpdateTasks = async (req, res) => {
         if (action === 'reassign') {
           const previous = { taskLeader: task.taskLeader, assignedTo: task.assignedTo };
           if (payload.assignedTo !== undefined) {
-            task.assignedTo = Array.isArray(payload.assignedTo) ? payload.assignedTo : [payload.assignedTo].filter(Boolean);
+            task.assignedTo = cleanNames(Array.isArray(payload.assignedTo) ? payload.assignedTo : [payload.assignedTo]);
           }
           if (task.workflowStatus === 'pending' && task.assignedTo.length) {
             task.workflowStatus = 'assigned';
