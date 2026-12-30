@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node tests/finance_erp_core.test.js && node --test tests/userAccess.test.js tests/documentAccess.test.js tests/recordAccess.test.js tests/cooSales.test.js tests/departmentReport.test.js tests/saleDate.test.js tests/resignation.test.js tests/payrollHelpers.test.js tests/payrollAttendance.test.js tests/employeePersonalInfoValidation.test.js tests/itSideTaskDigest.test.js tests/itBadges.test.js tests/itOneTaskEach.test.js && node tests/responseCache.test.js && node tests/salesActivity.test.js && node tests/calledCall.test.js",
+    "test": "node tests/finance_erp_core.test.js && node --test tests/userAccess.test.js tests/documentAccess.test.js tests/recordAccess.test.js tests/cooSales.test.js tests/departmentReport.test.js tests/saleDate.test.js tests/resignation.test.js tests/payrollHelpers.test.js tests/payrollAttendance.test.js tests/employeePersonalInfoValidation.test.js tests/itSideTaskDigest.test.js tests/itBadges.test.js tests/itOneTaskEach.test.js tests/itEvaluation.test.js tests/webPush.test.js && node tests/responseCache.test.js && node tests/salesActivity.test.js && node tests/calledCall.test.js",
     "test:finance": "node tests/finance_erp_core.test.js",
     "test:ecommerce": "node --test tests/ecommerceTable.test.js tests/ecommerceTableController.test.js",
     "test:finance:e2e": "node tests/finance_erp_flow.e2e.js",
@@ -46,7 +46,8 @@
     "react-quill": "^2.0.0",
     "react-router-dom": "^6.28.0",
     "save": "^2.9.0",
-    "socket.io": "^4.8.3"
+    "socket.io": "^4.8.3",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

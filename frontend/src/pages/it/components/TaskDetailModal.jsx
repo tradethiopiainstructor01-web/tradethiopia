@@ -1181,6 +1181,7 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
               <VStack align="stretch" spacing={1} fontSize="11px" color={muted}>
                 <Text>Created {timeAgo(task.createdAt)}{task.createdAt ? ` · ${formatDate(task.createdAt)}` : ''}</Text>
                 <Text>Updated {timeAgo(task.updatedAt)}</Text>
+                {task.finishedAt && <Text>Work finished {timeAgo(task.finishedAt)} · {formatDate(task.finishedAt)}</Text>}
                 {task.resolvedAt && <Text>Resolved {timeAgo(task.resolvedAt)}</Text>}
                 {(task.watchers || []).length > 0 && <Text>Watchers: {task.watchers.join(', ')}</Text>}
                 <Text>Type: {typeMeta.label}{isQuick ? ' (side task)' : ''}</Text>

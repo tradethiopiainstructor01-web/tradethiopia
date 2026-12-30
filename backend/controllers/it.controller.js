@@ -54,6 +54,8 @@ const normalizeIssueFields = (data = {}) => {
   delete data.workLogs;
   delete data.links;
   delete data.resolvedAt;
+  delete data.submittedAt;
+  delete data.finishedAt;
   delete data.startedAt;
   delete data.reopenCount;
   delete data.returnCount;
@@ -328,6 +330,7 @@ const notifyOnTaskCreation = async (task, req) => {
             link: `/it?tab=projects&task=${task._id}`,
             metadata: {
               title: 'New IT task assigned',
+              taskGiven: true,
               taskTitle,
               taskLocation: getTaskLocation(task),
               actionLabel: 'View task',
@@ -369,6 +372,7 @@ const notifyOnTaskAssignment = async (task, req, previous = {}) => {
     const isTicket = isSupportTicketTask(task);
 
     // 1. Notify newly assigned staff / leader
+    const alreadyOn = [previous.taskLeader, ...(previous.assignedTo || [])].map((n) => String(n || '').trim().toLowerCase()).filter(Boolean);
     const participantAliases = collectTaskParticipantAliases(task);
     allUsers.forEach((u) => {
       const matches = getUserAliases(u).some((alias) => participantAliases.includes(alias));
@@ -384,6 +388,7 @@ const notifyOnTaskAssignment = async (task, req, previous = {}) => {
           metadata: {
             isTicket,
             title: isTicket ? 'Support Ticket Assigned' : 'Task assignment',
+            taskGiven: !getUserAliases(u).some((alias) => alreadyOn.includes(alias)),
             taskTitle,
             taskLocation: isTicket ? 'IT Support Department' : getTaskLocation(task),
             actionLabel: isTicket ? 'Accept Ticket' : 'View task',
@@ -1310,7 +1315,8 @@ const updateWorkflow = async (req, res) => {
       task.status = 'ongoing';
       task.approvalStatus = 'pending_approval';
       task.submittedBy = req.user?._id;
-      task.submittedAt = new Date();
+      // Submitting again while it already waits for review keeps the first time.
+      if (previousWorkflow !== 'submitted' || !task.submittedAt) task.submittedAt = new Date();
     }
     if (workflowStatus === 'approved') {
       task.approvalStatus = 'approved';

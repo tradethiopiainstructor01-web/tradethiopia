@@ -6,7 +6,9 @@ const ITReviewSchema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   userName: { type: String, default: '' },
   month: { type: String, required: true, match: /^\d{4}-\d{2}$/ }, // YYYY-MM
-  rating: { type: Number, min: 0, max: 5, default: 0 }, // 0 = not rated
+  rating: { type: Number, min: 0, max: 5, default: 0 }, // overall stars of reviews written before `evaluation`; 0 = not rated
+  // Task score + three lead ratings, frozen when saved: { ratings, notes, tasks, parts, total }.
+  evaluation: { type: mongoose.Schema.Types.Mixed },
   wentWell: { type: String, default: '', maxlength: 3000 },
   toImprove: { type: String, default: '', maxlength: 3000 },
   actions: [{

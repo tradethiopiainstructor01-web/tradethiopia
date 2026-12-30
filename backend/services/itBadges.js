@@ -27,11 +27,13 @@ const AWARDED_BADGES = [
 
 const STARS_PER_MONTH = 5; // per giver, per person
 
+const { workFinishedAt } = require('./itFinishTime');
+
 const lower = (v) => String(v || '').trim().toLowerCase();
 const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isDone = (t) => t.status === 'done' || ['completed', 'approved'].includes(t.workflowStatus);
 const isRequest = (t) => Boolean(t.intakeStatus) || t.category === 'Support Ticket' || t.requestSource === 'it_request_form';
-const doneAt = (t) => (t.resolvedAt ? new Date(t.resolvedAt).getTime() : null);
+const doneAt = workFinishedAt;
 
 /** Bronze / silver / gold for a count, and how many more for the next tier. */
 const tierFor = (count, thresholds) => {
@@ -95,7 +97,7 @@ const computeEarned = async (user) => {
   const [tasks, identity] = await Promise.all([
     patterns.length
       ? ITTask.find({ $or: [{ assignedTo: { $in: patterns } }, { taskLeader: { $in: patterns } }] })
-        .select('status workflowStatus approvalStatus issueType endDate resolvedAt sprint intakeStatus category requestSource sla devLinks').lean()
+        .select('status workflowStatus approvalStatus issueType endDate resolvedAt finishedAt submittedAt approvedAt rejectedAt reopenCount sprint intakeStatus category requestSource sla devLinks').lean()
       : [],
     ITGithubIdentity.findOne({ $or: [{ user: user._id }, ...(patterns.length ? [{ name: { $in: patterns } }] : [])] }).select('login').lean(),
   ]);

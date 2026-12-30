@@ -28,6 +28,7 @@ import { getUserTaskAliases, isTaskAssignedToUser } from '../utils/itRbac';
 import { getTaskTitle } from '../utils/itWorkflow';
 import GithubActivity from './GithubActivity';
 import AwardsPanel from './AwardsPanel';
+import PushNotifications from './PushNotifications';
 
 export default function ITProfilePanel({ user, persona, tasks = [] }) {
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -73,6 +74,7 @@ export default function ITProfilePanel({ user, persona, tasks = [] }) {
         </CardBody>
       </Card>
 
+      <PushNotifications />
       <GithubActivity user={user} canEdit />
       <AwardsPanel user={user} />
 

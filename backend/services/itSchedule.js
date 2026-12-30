@@ -111,7 +111,7 @@ const generateForDuty = async (duty, today = todayStr()) => {
         auditLog: [{ actorName: 'Recurring duty', action: 'task_created', note: `Created from "${duty.title}" (${describeSchedule(duty)})` }],
       });
       if (duty.owner) {
-        await notifyNames([duty.owner], `Recurring duty due ${latest}: ${duty.title}`, { itTaskId: created._id });
+        await notifyNames([duty.owner], `Recurring duty due ${latest}: ${duty.title}`, { itTaskId: created._id, metadata: { taskGiven: true } });
       }
     } catch (error) {
       if (error.code !== 11000) throw error; // already created by another run

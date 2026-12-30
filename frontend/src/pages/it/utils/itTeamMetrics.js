@@ -6,7 +6,7 @@ import {
   isOverdue,
   isSideTask,
 } from './itProject';
-import { getResolvedTime } from './itIssue';
+import { getFinishedTime } from './itIssue';
 
 export const TIMEFRAMES = [
   { key: 'day', label: 'Today' },
@@ -81,7 +81,7 @@ export function evaluateTeamMember(user = {}, tasks = [], reports = [], timefram
 
   const allOwnedTasks = tasks.filter((t) => taskMatchesUser(t, aliases));
   const scopedTasks = allOwnedTasks.filter((t) => (
-    isInTimeframe(isCompletedTask(t) ? (getResolvedTime(t) || t.createdAt) : (t.updatedAt || t.createdAt), timeframe)
+    isInTimeframe(isCompletedTask(t) ? (getFinishedTime(t) || t.createdAt) : (t.updatedAt || t.createdAt), timeframe)
   ));
 
   const completed = scopedTasks.filter(isCompletedTask);
@@ -90,7 +90,7 @@ export function evaluateTeamMember(user = {}, tasks = [], reports = [], timefram
 
   const completedWithDue = completed.filter((t) => t.endDate);
   const onTimeCompleted = completedWithDue.filter((t) => {
-    const doneAt = getResolvedTime(t);
+    const doneAt = getFinishedTime(t);
     const due = new Date(t.endDate);
     due.setHours(23, 59, 59, 999);
     return doneAt !== null && !Number.isNaN(due.getTime()) && doneAt <= due.getTime();
@@ -208,7 +208,7 @@ export function buildMemberTrendSeries(tasks = [], timeframe = 'month') {
         if (b) b.assigned += 1;
       }
       if (isCompletedTask(t)) {
-        const done = new Date(getResolvedTime(t) || t.createdAt);
+        const done = new Date(getFinishedTime(t) || t.createdAt);
         if (!Number.isNaN(done.getTime())) {
           done.setHours(0, 0, 0, 0);
           const b = buckets.find((x) => x.ts === done.getTime());
@@ -238,7 +238,7 @@ export function buildMemberTrendSeries(tasks = [], timeframe = 'month') {
       if (b) b.assigned += 1;
     }
     if (isCompletedTask(t)) {
-      const done = new Date(getResolvedTime(t) || t.createdAt);
+      const done = new Date(getFinishedTime(t) || t.createdAt);
       if (!Number.isNaN(done.getTime())) {
         const b = buckets.find((x) => x.year === done.getFullYear() && x.month === done.getMonth());
         if (b) b.completed += 1;

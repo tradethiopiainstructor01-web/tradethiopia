@@ -1,7 +1,7 @@
 // Business areas the IT department reports on. Colors are the validated
 // categorical palette, assigned in fixed order (never cycled).
 import { getTaskTitle, isCompletedTask } from './itProject';
-import { getLoggedHours, getResolvedTime, idOf } from './itIssue';
+import { getLoggedHours, getFinishedTime, idOf } from './itIssue';
 
 export const WORK_CATEGORIES = [
   { id: 'ecommerce', label: 'Ecommerce', hint: 'Online store, marketplace, payments', light: '#257de0', dark: '#338ced' },
@@ -93,7 +93,7 @@ const createdTime = (t) => {
 export const isInPeriod = (task, start, end) => {
   const created = createdTime(task);
   if (created > end) return false;
-  const resolved = getResolvedTime(task);
+  const resolved = getFinishedTime(task);
   if (resolved !== null && resolved < start) return false;
   return true;
 };
@@ -104,7 +104,7 @@ const dueTime = (t) => (t.endDate ? new Date(t.endDate).getTime() : null);
 const overdueAt = (task, at) => {
   const due = dueTime(task);
   if (!due || due >= at) return false;
-  const resolved = getResolvedTime(task);
+  const resolved = getFinishedTime(task);
   return resolved === null || resolved > due;
 };
 
@@ -115,12 +115,12 @@ const workType = (t) => (t.taskKind === 'quick' ? 'side task' : (t.issueType || 
 const weightOf = (task, measure) => (measure === 'hours' ? getLoggedHours(task) : 1);
 
 const summarize = (tasks, { start, end }, measure, assigneesOf) => {
-  const done = tasks.filter((t) => { const r = getResolvedTime(t); return r !== null && r >= start && r <= end; });
+  const done = tasks.filter((t) => { const r = getFinishedTime(t); return r !== null && r >= start && r <= end; });
   const open = tasks.filter((t) => !isCompletedTask(t));
   const withDue = done.filter((t) => dueTime(t));
-  const onTime = withDue.filter((t) => getResolvedTime(t) <= dueTime(t) + DAY - 1);
+  const onTime = withDue.filter((t) => getFinishedTime(t) <= dueTime(t) + DAY - 1);
   const overdue = open.filter((t) => overdueAt(t, end));
-  const cycle = done.map((t) => (getResolvedTime(t) - createdTime(t)) / DAY).filter((d) => d >= 0);
+  const cycle = done.map((t) => (getFinishedTime(t) - createdTime(t)) / DAY).filter((d) => d >= 0);
   const created = tasks.filter((t) => createdTime(t) >= start);
   const people = new Map();
   tasks.forEach((t) => assigneesOf(t).forEach((n) => people.set(n, (people.get(n) || 0) + 1)));
