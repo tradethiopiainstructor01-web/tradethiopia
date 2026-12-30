@@ -4,7 +4,10 @@ const orderController = require("../controllers/orderController.js");
 const { protect } = require('../middleware/auth.js');
 const { authorizeRoles } = require('../middleware/roles.js');
 
+const { managersOnly, canBulkEmail } = require('../middleware/recordAccess');
+
 const router = express.Router();
+router.use(protect);
 
 // Get customer report for customer service users
 router.get("/report", followupController.getCustomerReport);
@@ -13,9 +16,9 @@ router.get("/report", followupController.getCustomerReport);
 router.get("/b2b-pending", followupController.getPendingB2BCustomers);
 
 // Import B2B customers to follow-up system
-router.post("/import-b2b", followupController.importB2BCustomers);
+router.post("/import-b2b", managersOnly, followupController.importB2BCustomers);
 
-router.post("/bulk-email", followupController.sendBulkEmail);
+router.post("/bulk-email", canBulkEmail, followupController.sendBulkEmail);
 router.get("/:id/messages", followupController.getMessages);
 router.post("/:id/messages", followupController.addMessage);
 router.patch("/:id/attempts", followupController.incrementAttempts);
@@ -36,7 +39,7 @@ router.post("/", followupController.createFollowup);
 router.put("/:id", followupController.updateFollowup);
 
 // Delete a follow-up
-router.delete("/:id", followupController.deleteFollowup);
+router.delete("/:id", managersOnly, followupController.deleteFollowup);
 router.post('/:id/process-order', protect, authorizeRoles('sales','sales_manager','admin','customerservice'), followupController.processOrder);
 // Reserve stock (allocate from on-hand then buffer) for a followup
 router.post('/:id/reserve', protect, authorizeRoles('sales','sales_manager','admin','customerservice'), orderController.reserveForFollowup);

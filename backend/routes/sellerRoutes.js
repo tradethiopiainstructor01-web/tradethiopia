@@ -11,7 +11,11 @@ const {
   removeSellerPackage
 } = require('../controllers/sellerController');
 
+const { protect } = require('../middleware/auth');
+const { managersOnly } = require('../middleware/recordAccess');
+
 const router = express.Router();
+router.use(protect);
 
 // Create a new seller
 router.post('/', createSeller);
@@ -26,7 +30,7 @@ router.get('/:id', getSellerById);
 router.put('/:id', updateSeller);
 
 // Delete a seller
-router.delete('/:id', deleteSeller);
+router.delete('/:id', managersOnly, deleteSeller);
 
 // Get sellers by industry
 router.get('/industry/:industry', getSellersByIndustry);

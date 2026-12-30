@@ -10,6 +10,7 @@ const followupStatsCache = createResponseCache({ name: "Follow-up stats", ttlMs:
 Followup.listEvents.on("change", followupStatsCache.refresh);
 Followup.listEvents.on("bulkChange", followupStatsCache.refresh);
 const nodemailer = require("nodemailer");
+const { buildBulkEmail } = require("../utils/bulkEmail");
 
 // @desc    Get analytics data for dashboard
 // @route   GET /api/followups/analytics
@@ -253,7 +254,7 @@ const deleteFollowup = async (req, res) => {
 
 const sendBulkEmail = async (req, res) => {
   try {
-    const { ids = [], subject, body, sender = "System", senderEmail } = req.body || {};
+    const { ids = [], subject, body } = req.body || {};
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ message: "No follow-up ids provided" });
     }
@@ -261,35 +262,37 @@ const sendBulkEmail = async (req, res) => {
       return res.status(400).json({ message: "Subject and body are required" });
     }
 
+    const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM } = process.env;
+    if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
+      return res.status(503).json({ message: "Email is not configured on the server" });
+    }
+
     const followups = await Followup.find({ _id: { $in: ids } });
 
-    const emails = followups.map((f) => f.email).filter(Boolean);
-    if (emails.length === 0) {
+    const recipients = followups.map((f) => f.email).filter(Boolean);
+    if (recipients.length === 0) {
       return res.status(400).json({ message: "No valid email addresses found" });
     }
 
-    let transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || 'smtp.example.com',
-      port: process.env.SMTP_PORT || 587,
-      secure: false,
-      auth: {
-        user: process.env.SMTP_USER || 'user@example.com',
-        pass: process.env.SMTP_PASS || 'password'
-      }
+    const transporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: Number(SMTP_PORT) || 587,
+      secure: SMTP_SECURE === "true",
+      auth: { user: SMTP_USER, pass: SMTP_PASS },
     });
 
-    const info = await transporter.sendMail({
-      from: senderEmail || process.env.SMTP_USER || 'no-reply@example.com',
-      to: emails.join(","),
-      subject: subject,
-      text: body,
-      html: `<p>${body}</p>`
-    });
+    const info = await transporter.sendMail(buildBulkEmail({
+      recipients,
+      subject,
+      body,
+      from: SMTP_FROM || SMTP_USER,
+      replyTo: req.user?.email,
+    }));
 
     res.json({ success: true, message: "Bulk email sent", messageId: info.messageId });
   } catch (error) {
     console.error("Bulk email error:", error);
-    res.status(500).json({ message: "Failed to send bulk email", error: error.message });
+    res.status(500).json({ message: "Failed to send bulk email" });
   }
 };
 

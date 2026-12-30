@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useState } from 'react';
 import { Button, FormControl, FormLabel, Input, Textarea, useToast } from '@chakra-ui/react';
 import axios from 'axios';
@@ -33,7 +34,7 @@ const EditFollowUpForm = ({ followUp, onClose }) => {
         serviceNotProvided: formData.serviceNotProvided
       };
       
-      await axios.patch(`${import.meta.env.VITE_API_URL}/api/followups/${followUp._id}/edit`, backendData);
+      await axiosInstance.patch(`/followups/${followUp._id}/edit`, backendData);
       
       toast({
         title: 'Success',

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Center, Spinner } from '@chakra-ui/react';
+import PageLoader from '../components/PageLoader';
 import { useUserStore } from '../store/user';
 import {
   isUserPermittedForDashboard,
@@ -32,9 +32,7 @@ const DashboardPermitRoute = ({ children }) => {
 
   if (checking) {
     return (
-      <Center minH="100vh">
-        <Spinner color="teal.500" size="xl" thickness="4px" />
-      </Center>
+      <PageLoader label="Checking your access" />
     );
   }
 

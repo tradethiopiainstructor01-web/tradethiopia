@@ -5,6 +5,8 @@ const { storage: appwriteStorage } = require('../config/appwriteClient');
 const { File } = require('node-fetch-native-with-agent'); // Import File class like in document routes
 const { protect } = require('../middleware/auth');
 
+const { isFullAdmin } = require('../middleware/userAccess');
+
 const router = express.Router();
 
 // Helper function to generate Appwrite file URL
@@ -96,9 +98,13 @@ router.post(
 );
 
 // Get user with file URLs
-router.get('/user/:id', async (req, res) => {
+router.get('/user/:id', protect, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
+    if (!isFullAdmin(req.user) && String(req.user._id) !== req.params.id) {
+      return res.status(403).json({ success: false, message: 'You can only view your own record.' });
+    }
+
+    const user = await User.findById(req.params.id).select('-password');
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }

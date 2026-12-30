@@ -1,4 +1,5 @@
 import { useState, useEffect, useContext } from "react";
+import axiosInstance from '../../services/axiosInstance';
 import AuthContext from "../../context/AuthContext.jsx";
 import axios from "axios";
 import {
@@ -87,7 +88,7 @@ const AddCustomer = ({ onSuccess }) => {
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/users`);
+        const response = await axiosInstance.get(`/users`);
         const usersData = response.data.users || response.data.data || [];
         setAllUsers(usersData);
         const filteredUsers = usersData.filter(user => user.role === "customerservice");
@@ -221,8 +222,8 @@ const AddCustomer = ({ onSuccess }) => {
           packageType: formData.packageType,
         };
 
-        const buyerResponse = await axios.post(
-          `${import.meta.env.VITE_API_URL}/api/buyers`,
+        const buyerResponse = await axiosInstance.post(
+          `/buyers`,
           buyerData
         );
 
@@ -244,8 +245,8 @@ const AddCustomer = ({ onSuccess }) => {
           deadline: calculatedDeadline,
         };
 
-          await axios.post(
-            `${import.meta.env.VITE_API_URL}/api/followups`,
+          await axiosInstance.post(
+            `/followups`,
             followupData
           );
 
@@ -289,8 +290,8 @@ const AddCustomer = ({ onSuccess }) => {
           packageType: formData.packageType,
         };
 
-        const sellerResponse = await axios.post(
-          `${import.meta.env.VITE_API_URL}/api/sellers`,
+        const sellerResponse = await axiosInstance.post(
+          `/sellers`,
           sellerData
         );
 
@@ -312,8 +313,8 @@ const AddCustomer = ({ onSuccess }) => {
           deadline: calculatedDeadline,
         };
 
-          await axios.post(
-            `${import.meta.env.VITE_API_URL}/api/followups`,
+          await axiosInstance.post(
+            `/followups`,
             followupData
           );
 

@@ -1,7 +1,11 @@
 const express = require('express');
 const { createFollowUp, getAllFollowUps, updateFollowUp, deleteFollowUp, getFollowUpCount } = require('../controllers/customerFollowUpController.js');
 
+const { protect } = require('../middleware/auth');
+const { managersOnly } = require('../middleware/recordAccess');
+
 const router = express.Router();
+router.use(protect);
 
 // Create a new follow-up
 router.post('/', createFollowUp);
@@ -16,6 +20,6 @@ router.get('/count', getFollowUpCount); // New endpoint for count
 router.put('/:id', updateFollowUp);
 
 // Delete a follow-up
-router.delete('/:id', deleteFollowUp);
+router.delete('/:id', managersOnly, deleteFollowUp);
 
 module.exports = router;

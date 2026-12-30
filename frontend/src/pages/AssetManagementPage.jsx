@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import axiosInstance from '../services/axiosInstance';
 import {
   Box, Flex, Text, Heading, HStack, VStack, Button, IconButton,
   Input, Select, InputGroup, InputLeftElement, InputRightElement, Table, Thead, Tbody,
@@ -251,7 +252,7 @@ const AssetManagementPage = () => {
     if (!detailAsset) return;
     try {
       const payload = { ...detailAsset, imageURL: newImgUrl };
-      const res = await axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${detailAsset._id}`, payload);
+      const res = await axiosInstance.put(`/assets/${detailAsset._id}`, payload);
       if (res.data?.success && res.data?.data) {
         setDetailAsset(res.data.data);
       } else {
@@ -324,7 +325,7 @@ const AssetManagementPage = () => {
   const fetchAssets = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/assets`);
+      const res = await axiosInstance.get(`/assets`);
       const rawAssets = res.data?.data || [];
       const cleaned = rawAssets.map(a => ({
         ...a,
@@ -341,7 +342,7 @@ const AssetManagementPage = () => {
 
   const fetchCatalogCategories = useCallback(async () => {
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/assetcategories`);
+      const res = await axiosInstance.get(`/assetcategories`);
       let data = Array.isArray(res.data) ? res.data : res.data?.data || [];
 
       // Auto-seeding logic:
@@ -363,12 +364,12 @@ const AssetManagementPage = () => {
         if (missingCats.length > 0) {
           console.log("Auto-registering missing asset categories into catalog:", missingCats);
           try {
-            await axios.post(`${import.meta.env.VITE_API_URL}/api/assetcategories/bulk`, { categories: missingCats.map(c => c.trim()) });
+            await axiosInstance.post(`/assetcategories/bulk`, { categories: missingCats.map(c => c.trim()) });
           } catch (seedErr) {
             console.error(`Failed to auto-seed categories:`, seedErr);
           }
           // Re-fetch fresh categories catalog list
-          const refetched = await axios.get(`${import.meta.env.VITE_API_URL}/api/assetcategories`);
+          const refetched = await axiosInstance.get(`/assetcategories`);
           data = Array.isArray(refetched.data) ? refetched.data : refetched.data?.data || [];
         }
       }
@@ -380,7 +381,7 @@ const AssetManagementPage = () => {
 
   const fetchUsers = useCallback(async () => {
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/users`);
+      const res = await axiosInstance.get(`/users`);
       const data = Array.isArray(res.data) ? res.data : res.data?.data || [];
       setAllUsers(data.filter(u => u.username && u.username !== "." && u.username !== ".."));
     } catch (err) {
@@ -556,7 +557,7 @@ const AssetManagementPage = () => {
     try {
       await Promise.all(Array.from(selectedAssetIds).map(id => {
         const found = assets.find(a => a._id === id);
-        return axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${id}`, { ...found, status: targetStatus });
+        return axiosInstance.put(`/assets/${id}`, { ...found, status: targetStatus });
       }));
       toast({ title: "Bulk update complete", status: "success", duration: 3000 });
       setSelectedAssetIds(new Set());
@@ -572,7 +573,7 @@ const AssetManagementPage = () => {
     setIsSaving(true);
     try {
       const payload = { ...detailAsset, condition: editCondition, location: editLocation, assignedTo: editAssignedTo, status: editStatus, description: editDescription };
-      const res = await axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${detailAsset._id}`, payload);
+      const res = await axiosInstance.put(`/assets/${detailAsset._id}`, payload);
       const updatedAsset = res.data?.data || payload;
       setDetailAsset(updatedAsset);
       // Also update the local state inputs if the asset was changed
@@ -603,7 +604,7 @@ const AssetManagementPage = () => {
       const updatedLogs = [...logs, newEntry];
 
       const payload = { ...detailAsset, maintenanceLog: updatedLogs };
-      const res = await axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${detailAsset._id}`, payload);
+      const res = await axiosInstance.put(`/assets/${detailAsset._id}`, payload);
       if (res.data?.success && res.data?.data) {
         setDetailAsset(res.data.data);
       } else {
@@ -628,7 +629,7 @@ const AssetManagementPage = () => {
       const logs = Array.isArray(detailAsset.maintenanceLog) ? detailAsset.maintenanceLog : [];
       const updatedLogs = logs.filter(l => l.id !== logId && l.id !== String(logId));
       const payload = { ...detailAsset, maintenanceLog: updatedLogs };
-      const res = await axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${detailAsset._id}`, payload);
+      const res = await axiosInstance.put(`/assets/${detailAsset._id}`, payload);
       if (res.data?.success && res.data?.data) {
         setDetailAsset(res.data.data);
       } else {
@@ -659,7 +660,7 @@ const AssetManagementPage = () => {
       const updatedDocs = [...docs, newDoc];
 
       const payload = { ...detailAsset, documents: updatedDocs };
-      const res = await axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${detailAsset._id}`, payload);
+      const res = await axiosInstance.put(`/assets/${detailAsset._id}`, payload);
       if (res.data?.success && res.data?.data) {
         setDetailAsset(res.data.data);
       } else {
@@ -683,7 +684,7 @@ const AssetManagementPage = () => {
       const docs = Array.isArray(detailAsset.documents) ? detailAsset.documents : [];
       const updatedDocs = docs.filter(d => d.id !== docId && d.id !== String(docId));
       const payload = { ...detailAsset, documents: updatedDocs };
-      const res = await axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${detailAsset._id}`, payload);
+      const res = await axiosInstance.put(`/assets/${detailAsset._id}`, payload);
       if (res.data?.success && res.data?.data) {
         setDetailAsset(res.data.data);
       } else {
@@ -700,7 +701,7 @@ const AssetManagementPage = () => {
   const handleDeleteAsset = async (id) => {
     if (!window.confirm("Are you sure you want to delete this asset?")) return;
     try {
-      await axios.delete(`${import.meta.env.VITE_API_URL}/api/assets/${id}`);
+      await axiosInstance.delete(`/assets/${id}`);
       toast({ title: "Asset deleted", status: "success" });
       if (detailAsset?._id === id) { setDetailAsset(null); onDetailClose(); }
       fetchAssets();
@@ -714,7 +715,7 @@ const AssetManagementPage = () => {
   const handleExecuteTransfer = async () => {
     setIsTransferring(true);
     try {
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/assets/transfer`, { fromUser: transferFrom, toUser: transferTo });
+      const res = await axiosInstance.post(`/assets/transfer`, { fromUser: transferFrom, toUser: transferTo });
       if (res.data?.success) {
         toast({ title: "Transfer successful", status: "success" });
         onTransferClose();
@@ -736,7 +737,7 @@ const AssetManagementPage = () => {
     }
     setIsMigratingCategory(true);
     try {
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/assets/migrate-category`, {
+      const res = await axiosInstance.post(`/assets/migrate-category`, {
         fromCategory: migrateFromCategory,
         toCategory: migrateToCategory
       });
@@ -771,7 +772,7 @@ const AssetManagementPage = () => {
         name: newCatName.trim(),
         parent: newCatParent || null
       };
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/assetcategories`, payload);
+      await axiosInstance.post(`/assetcategories`, payload);
       toast({ title: "Category added successfully", status: "success" });
       setNewCatName("");
       setNewCatParent("");
@@ -792,9 +793,9 @@ const AssetManagementPage = () => {
         name: editingCatName.trim(),
         parent: editingCatParent || null
       };
-      await axios.put(`${import.meta.env.VITE_API_URL}/api/assetcategories/${editingCatId}`, payload);
+      await axiosInstance.put(`/assetcategories/${editingCatId}`, payload);
 
-      const catRes = await axios.get(`${import.meta.env.VITE_API_URL}/api/assetcategories`);
+      const catRes = await axiosInstance.get(`/assetcategories`);
       const freshCats = Array.isArray(catRes.data) ? catRes.data : catRes.data?.data || [];
       setCatalogCategories(freshCats);
 
@@ -818,7 +819,7 @@ const AssetManagementPage = () => {
           } else if (asset.category.startsWith(`${oldPath} > `)) {
             updatedCatStr = newPath + asset.category.slice(oldPath.length);
           }
-          return axios.put(`${import.meta.env.VITE_API_URL}/api/assets/${asset._id}`, {
+          return axiosInstance.put(`/assets/${asset._id}`, {
             ...asset,
             category: updatedCatStr
           });
@@ -859,7 +860,7 @@ const AssetManagementPage = () => {
 
     setIsSavingCategory(true);
     try {
-      await axios.delete(`${import.meta.env.VITE_API_URL}/api/assetcategories/${catId}`);
+      await axiosInstance.delete(`/assetcategories/${catId}`);
 
       toast({ title: "Category deleted", status: "success" });
       if (editingCatId === catId) {
@@ -886,13 +887,13 @@ const AssetManagementPage = () => {
     setIsSavingCategory(true);
     try {
       // 1. Migrate assets
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/assets/migrate-category`, {
+      await axiosInstance.post(`/assets/migrate-category`, {
         fromCategory: categoryToDelete.path,
         toCategory: deleteMigrateTarget
       });
 
       // 2. Delete the category
-      await axios.delete(`${import.meta.env.VITE_API_URL}/api/assetcategories/${categoryToDelete.id}`);
+      await axiosInstance.delete(`/assetcategories/${categoryToDelete.id}`);
 
       toast({ title: "Category migrated and deleted successfully!", status: "success" });
       if (editingCatId === categoryToDelete.id) {
@@ -933,13 +934,13 @@ const AssetManagementPage = () => {
         const path = getCategoryPath(catId);
 
         // 1. Migrate assets from this category to the target
-        await axios.post(`${import.meta.env.VITE_API_URL}/api/assets/migrate-category`, {
+        await axiosInstance.post(`/assets/migrate-category`, {
           fromCategory: path,
           toCategory: migrateToCategory
         });
 
         // 3. Delete the category
-        await axios.delete(`${import.meta.env.VITE_API_URL}/api/assetcategories/${catId}`);
+        await axiosInstance.delete(`/assetcategories/${catId}`);
       }
 
       toast({ title: "Bulk merge and cleanup completed!", status: "success" });
@@ -1057,7 +1058,7 @@ const AssetManagementPage = () => {
 
     // Perform the API put request in the background
     try {
-      await axios.put(`${import.meta.env.VITE_API_URL}/api/assetcategories/${dNode._id}`, {
+      await axiosInstance.put(`/assetcategories/${dNode._id}`, {
         name: dNode.name,
         parent: targetParentId || null
       });

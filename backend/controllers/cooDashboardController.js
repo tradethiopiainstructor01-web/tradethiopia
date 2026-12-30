@@ -14,8 +14,11 @@ const InventoryItem = require('../models/InventoryItem');
 const CooKpiTarget = require('../models/CooKpiTarget');
 const HrKpi = require('../models/HrKpi');
 const TessbinKpi = require('../models/TessbinKpi');
-const { calculateRevenueSummary } = require('../utils/revenue');
-const { buildExpenseSummary } = require('./financeController');
+const Order = require('../models/Order');
+const Cost = require('../models/Cost');
+const Payroll = require('../models/Payroll');
+const { calculatePackageRevenue } = require('../utils/revenue');
+const { completedOn, localDay } = require('../services/salesOversightService');
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const periodKey = (month, year) => {
@@ -175,32 +178,82 @@ const addTessbinKpis = (store, records) => {
   });
 };
 
+const sumByMonth = (model, dateField, valueField, match = {}) => model.aggregate([
+  { $match: match },
+  { $group: { _id: { $dateToString: { date: `$${dateField}`, format: '%Y-%m', timezone: '+03:00' } }, total: { $sum: `$${valueField}` } } },
+]);
+
+// Revenue is completed sales plus delivered orders; expenses are recorded costs plus gross payroll.
+const addMonthlyFinance = (store, { sales, orders, costs, payrolls }) => {
+  const months = new Map();
+  const add = (key, field, amount) => {
+    if (!key) return;
+    if (!months.has(key)) months.set(key, { revenue: 0, costs: 0, payroll: 0 });
+    months.get(key)[field] += numeric(amount);
+  };
+  sales.forEach((sale) => add(localDay(completedOn(sale)).slice(0, 7), 'revenue', sale.coursePrice));
+  orders.forEach((row) => add(row._id, 'revenue', row.total));
+  costs.forEach((row) => add(row._id, 'costs', row.total));
+  payrolls.forEach((row) => add(periodKey(row._id.month, row._id.year), 'payroll', row.total));
+
+  const metric = (pillar, name, key, value, options = {}) => addMetric(store, {
+    department: 'Finance', pillar, name, unit: 'ETB', format: 'currency', aggregate: 'sum', ...options,
+  }, key, value, null, { source: 'monthly-records' });
+  months.forEach(({ revenue, costs: recordedCosts, payroll }, key) => {
+    metric('Finance', 'Total Revenue', key, revenue);
+    metric('Finance', 'Total Expenses', key, recordedCosts + payroll, { lowerIsBetter: true });
+    metric('Finance', 'Net Profit', key, revenue - recordedCosts - payroll);
+    metric('Payroll', 'Payroll Cost', key, payroll, { lowerIsBetter: true });
+  });
+};
+
+exports.addMonthlyFinance = addMonthlyFinance;
+
+// The page asks for the same data several times with different filters.
+const KPI_CACHE_MS = 60000;
+let kpiCache = null;
+const loadKpiData = () => {
+  const previous = kpiCache;
+  if (previous && Date.now() - previous.at < KPI_CACHE_MS) return previous.data;
+  const entry = { at: Date.now(), data: Promise.all([
+    MonthlyPerformance.find({}).populate('employeeId', 'fullName username').lean(),
+    RevenueActual.find({ active: { $ne: false } }).lean(),
+    SocialActual.find({ active: { $ne: false } }).lean(),
+    SocialWeeklyKpi.find({ active: { $ne: false } }).lean(),
+    SalesKpiSnapshot.find({}).populate('agentId', 'fullName username').lean(),
+    SalesCustomer.find({ followupStatus: 'Completed' }).select('agentId date saleDate completedAt updatedAt createdAt coursePrice').lean(),
+    SalesTarget.find({}).lean(),
+    User.find({ role: 'sales' }).select('fullName username').lean(),
+    Followup.find({}).select('followupStatus status createdAt').lean(),
+    Buyer.countDocuments(),
+    Seller.countDocuments(),
+    TrainingFollowup.countDocuments({ progress: { $ne: 'Completed' } }),
+    calculatePackageRevenue(),
+    sumByMonth(Order, 'createdAt', 'totalAmount', { status: 'Delivered' }),
+    sumByMonth(Cost, 'incurredOn', 'amount'),
+    Payroll.aggregate([{ $group: { _id: { month: '$month', year: '$year' }, total: { $sum: '$grossSalary' } } }]),
+    InventoryItem.find({}).select('price quantity').lean(),
+    CooKpiTarget.find({}).lean(),
+    HrKpi.find({ periodType: { $in: ['monthly', 'weekly'] } }).lean(),
+    TessbinKpi.find({ timeframe: { $in: ['monthly', 'weekly'] } }).lean(),
+  ]) };
+  kpiCache = entry;
+  entry.data.then(() => { entry.loaded = true; }, () => {
+    // Keep the earlier figures; the next request tries again.
+    if (kpiCache === entry) kpiCache = previous?.loaded ? previous : null;
+  });
+  // Earlier figures are shown at once while newer ones load in the background.
+  return previous?.loaded ? previous.data : entry.data;
+};
+exports.preloadKpis = loadKpiData;
+
 exports.getKpis = async (req, res) => {
   try {
     const [
       performances, revenue, social, weekly, salesKpis, completedSales, salesTargets, salesAgents,
       customerFollowups, buyerCount, sellerCount, incompleteTrainingCount,
-      financeRevenue, financeExpenses, inventoryItems, targetOverrides, hrKpis, tessbinKpis,
-    ] = await Promise.all([
-      MonthlyPerformance.find({}).populate('employeeId', 'fullName username').lean(),
-      RevenueActual.find({ active: { $ne: false } }).lean(),
-      SocialActual.find({ active: { $ne: false } }).lean(),
-      SocialWeeklyKpi.find({ active: { $ne: false } }).lean(),
-      SalesKpiSnapshot.find({}).populate('agentId', 'fullName username').lean(),
-      SalesCustomer.find({ followupStatus: 'Completed', agentId: { $ne: null } }).select('agentId date updatedAt createdAt coursePrice').lean(),
-      SalesTarget.find({}).lean(),
-      User.find({ role: 'sales' }).select('fullName username').lean(),
-      Followup.find({}).select('followupStatus status createdAt').lean(),
-      Buyer.countDocuments(),
-      Seller.countDocuments(),
-      TrainingFollowup.countDocuments({ progress: { $ne: 'Completed' } }),
-      calculateRevenueSummary(),
-      buildExpenseSummary(),
-      InventoryItem.find({}).select('price quantity').lean(),
-      CooKpiTarget.find({}).lean(),
-      HrKpi.find({ periodType: { $in: ['monthly', 'weekly'] } }).lean(),
-      TessbinKpi.find({ timeframe: { $in: ['monthly', 'weekly'] } }).lean(),
-    ]);
+      packageRevenue, deliveredOrders, monthlyCosts, monthlyPayroll, inventoryItems, targetOverrides, hrKpis, tessbinKpis,
+    ] = await loadKpiData();
     const store = { definitions: new Map(), rows: [] };
 
     addHrKpis(store, hrKpis);
@@ -221,14 +274,9 @@ exports.getKpis = async (req, res) => {
     addDashboardMetric(store, 'Customer Success', 'B2B Marketplace', 'B2B Marketplace Customers', buyerCount + sellerCount);
     addDashboardMetric(store, 'Customer Success', 'Training', 'Incomplete Training', incompleteTrainingCount);
 
-    const totalRevenue = numeric(financeRevenue.totalRevenue);
-    const totalExpenses = numeric(financeExpenses.totalExpenses);
     const stockValue = inventoryItems.reduce((sum, item) => sum + (numeric(item.price) * numeric(item.quantity)), 0);
-    addDashboardMetric(store, 'Finance', 'Finance', 'Total Revenue', totalRevenue, { unit: 'ETB', format: 'currency' });
-    addDashboardMetric(store, 'Finance', 'Finance', 'Total Expenses', totalExpenses, { unit: 'ETB', format: 'currency' });
-    addDashboardMetric(store, 'Finance', 'Finance', 'Net Profit', totalRevenue - totalExpenses, { unit: 'ETB', format: 'currency' });
-    addDashboardMetric(store, 'Finance', 'Payroll', 'Payroll Cost', financeExpenses.payrollCost, { unit: 'ETB', format: 'currency' });
-    addDashboardMetric(store, 'Finance', 'Revenue', 'Package Revenue', financeRevenue.packageRevenue, { unit: 'ETB', format: 'currency' });
+    addMonthlyFinance(store, { sales: completedSales, orders: deliveredOrders, costs: monthlyCosts, payrolls: monthlyPayroll });
+    addDashboardMetric(store, 'Finance', 'Revenue', 'Package Revenue (all time)', packageRevenue, { unit: 'ETB', format: 'currency' });
     addDashboardMetric(store, 'Finance', 'Inventory', 'Stock Value', stockValue, { unit: 'ETB', format: 'currency' });
     revenue.forEach((item) => addMetric(store, {
       department: 'Tradex TV', pillar: 'Finance', name: item.metric,
@@ -266,10 +314,10 @@ exports.getKpis = async (req, res) => {
 
     const liveSalesBuckets = new Map();
     completedSales.forEach((sale) => {
-      const date = sale.date || sale.updatedAt || sale.createdAt;
-      if (!date || Number.isNaN(new Date(date).getTime())) return;
-      const month = `${new Date(date).getUTCFullYear()}-${String(new Date(date).getUTCMonth() + 1).padStart(2, '0')}`;
-      const week = isoWeekKey(date);
+      if (!sale.agentId) return;
+      const day = localDay(completedOn(sale));
+      const month = day.slice(0, 7);
+      const week = isoWeekKey(day);
       [['month', month], ['week', week]].forEach(([granularity, period]) => {
         if (!period) return;
         const bucketKey = `${sale.agentId}|${granularity}|${period}`;
@@ -306,11 +354,10 @@ exports.getKpis = async (req, res) => {
       const key = granularity === 'week' ? weekMonthKey(period) : period;
       const agent = snapshot?.agentId?.fullName || snapshot?.agentId?.username || agentNames.get(agentId) || 'Sales Agent';
       const savedTarget = numeric(snapshot?.target);
-      const configuredTarget = targetMap.get(`${agentId}|${granularity}|${period}`) || 0;
       addMetric(store, {
         department: 'Sales', pillar: 'Sales', name: `${agent} Sales Achievement`,
         unit: 'ETB', format: 'currency', aggregate: 'sum', agentId,
-      }, key, live ? live.achieved : snapshot?.achieved, savedTarget || configuredTarget, {
+      }, key, live ? live.achieved : snapshot?.achieved, savedTarget || null, {
         granularity, period, source: live ? 'completed-sales' : 'saved-kpi', deals: live?.deals || 0,
       });
     });
@@ -320,7 +367,7 @@ exports.getKpis = async (req, res) => {
       addMetric(store, {
         department: 'Sales', pillar: 'Sales', name: `${agentNames.get(bucket.agentId) || bucket.agentId} Completed Sales`,
         unit: 'deals', format: 'number', aggregate: 'sum', agentId: bucket.agentId,
-      }, key, bucket.deals, targetMap.get(`${bucket.agentId}|${bucket.granularity}|${bucket.period}`) || 0, {
+      }, key, bucket.deals, targetMap.get(`${bucket.agentId}|${bucket.granularity}|${bucket.period}`) || null, {
         granularity: bucket.granularity,
         period: bucket.period,
         source: 'completed-sales',
@@ -395,6 +442,7 @@ exports.upsertKpiTarget = async (req, res) => {
       { $set: { target, updatedBy: req.user?._id } },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     ).lean();
+    kpiCache = null;
     return res.json({ message: 'Target saved successfully.', target: saved });
   } catch (error) {
     if (error?.code === 11000) return res.status(409).json({ message: 'The target was updated by another request. Please try again.' });

@@ -1,7 +1,7 @@
 const express = require('express');
 const bodyParser = require('body-parser');
-const cors = require('cors');
 const compression = require('compression');
+const cors = require('cors');
 const dotenv = require('dotenv');
 const path = require('path');
 const mongoose = require('mongoose');
@@ -201,7 +201,8 @@ const corsOptions = {
 app.use(compression());
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
-app.use(express.json({ limit: '10mb' }));
+// Keep the raw body so GitHub webhook signatures can be verified.
+app.use(express.json({ limit: '10mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(bodyParser.json({ limit: '10mb' }));
 // Removed static uploads directory since we're using Appwrite for file storage
 // app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -341,6 +342,8 @@ app.use('/api/stock', stockRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/order-customers', orderCustomerRoutes);
 app.use('/api/sales-manager', salesManagerRoutes);
+app.use('/api/coo-dashboard/sales', require('./routes/cooSalesRoutes'));
+app.use('/api/department-reports', require('./routes/departmentReportRoutes'));
 app.use('/api/sales-targets', salesTargetRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/calendar', calendarRoutes);
@@ -349,6 +352,7 @@ app.use('/api/external-courses', require('./routes/externalCourseRoutes'));
 app.use('/api/internal-courses', require('./routes/internalCourseRoutes'));
 app.use('/api/product-followups', productFollowupRoutes);
 app.use('/api/it', itRoutes);
+app.use('/api/it-projects', require('./routes/itProjectRoutes'));
 app.use('/api/notices', require('./routes/noticeRoutes'));
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/finance', require('./routes/financeRoutes'));
@@ -366,6 +370,7 @@ app.use('/api/action-items', actionItemRoutes);
 app.use('/api/content-tracker', contentTrackerRoutes);
 app.use('/api/called-calls', calledCallRoutes);
 app.use('/api/ecommerce-tables', require('./routes/ecommerceTableRoutes'));
+app.use('/api/organization', require('./routes/organizationRoutes'));
 app.use('/api/candidate-pool', candidatePoolRoutes);
 app.use('/api/hr-kpi', hrKpiRoutes);
 app.use('/api/customer-department-kpi', require('./routes/customerDepartmentKpiRoutes'));
@@ -427,6 +432,10 @@ if (require.main === module) {
       try { require('./controllers/tessbinController').warmTessbinCache(); } catch (_) {}
       try { require('./controllers/user.controller').warmUserCaches(); } catch (_) {}
       try { require('./utils/salesActivityHistory').backfillSalesActivityHistory(); } catch (_) {}
+      // The COO's sales figures, then the department figures; the first read is slow.
+      require('./services/salesRecordStore').preload()
+        .then(() => require('./controllers/cooDashboardController').preloadKpis())
+        .catch((err) => console.error('Department figures preload failed:', err.message));
 
       // Sync approaching and overdue company document licenses for HR
       syncAllApproachingLicenses(app).catch((err) =>

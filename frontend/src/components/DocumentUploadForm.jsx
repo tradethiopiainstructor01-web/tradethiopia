@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import { useCallback, useState, useEffect } from 'react';
 import {
     Box,
@@ -83,7 +84,7 @@ const DocumentUploadForm = ({ fetchDocuments, categoryOptions }) => {
 
         setIsUploading(true);
         try {
-            const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/documents`, formData, {
+            const response = await axiosInstance.post(`/documents`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
 

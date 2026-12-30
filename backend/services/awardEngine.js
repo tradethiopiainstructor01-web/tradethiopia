@@ -2,6 +2,7 @@ const MonthlyPerformance = require('../models/MonthlyPerformance');
 const Award = require('../models/Award');
 const User = require('../models/user.model');
 const SalesCustomer = require('../models/SalesCustomer');
+const { WITHOUT_PHOTOS } = require('../utils/salesFields');
 const PackageSale = require('../models/PackageSale');
 const ITTask = require('../models/ITTask');
 const Task = require('../models/Task');
@@ -90,7 +91,7 @@ async function aggregateRealMetricsForUser(user, month, dateRange) {
       };
 
       const [salesList, packageSalesList] = await Promise.all([
-        SalesCustomer.find(salesQuery).lean(),
+        SalesCustomer.find(salesQuery).select(WITHOUT_PHOTOS).lean(),
         PackageSale.find({ agentId: user._id, createdAt: { $gte: start, $lte: end } }).lean(),
       ]);
 
@@ -162,7 +163,7 @@ async function aggregateRealMetricsForUser(user, month, dateRange) {
       const handled = await SalesCustomer.find({
         $or: [{ agentId: userIdStr }, { agentId: user._id }, { createdBy: user._id }],
         createdAt: { $gte: start, $lte: end },
-      }).lean();
+      }).select(WITHOUT_PHOTOS).lean();
 
       const completedCalls = handled.filter(
         (h) => h.callStatus === 'Called' || h.callStatus === '2x Called' || h.followupStatus === 'Completed'

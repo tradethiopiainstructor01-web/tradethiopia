@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import { useState } from 'react';
 import {
   Box,
@@ -47,7 +48,7 @@ const CustomerFollowForm = () => {
 
     try {
       const newFollowUp = { fullName, email, phoneNumber, followUpDate, status, notes };
-      const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/followup`, newFollowUp);
+      const response = await axiosInstance.post(`/followup`, newFollowUp);
       
       toast({
         render: () => (

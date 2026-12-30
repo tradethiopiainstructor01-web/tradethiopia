@@ -23,7 +23,8 @@ import {
   FaBoxOpen,
   FaSms,
 } from 'react-icons/fa';
-import { FiCheckCircle, FiMessageSquare, FiUploadCloud } from 'react-icons/fi';
+import { FiCheckCircle, FiFileText, FiMessageSquare, FiUploadCloud } from 'react-icons/fi';
+import { useNavigate } from 'react-router-dom';
 import { getNotifications } from '../../services/notificationService';
 
 const sidebarItems = [
@@ -39,9 +40,11 @@ const sidebarItems = [
   { label: 'Requests', icon: FaClipboardList },
   { label: 'Upload Documents', icon: FiUploadCloud },
   { label: 'My Warnings', icon: FaExclamationTriangle },
+  { label: 'Report to COO', icon: FiFileText, path: '/department-report' },
 ];
 
 const ENSRASidebar = ({ isCollapsed, toggleCollapse, activeItem, setActiveItem }) => {
+  const navigate = useNavigate();
   const sidebarBg = useColorModeValue('#ffffff', 'gray.900');
   const textColor = useColorModeValue('#1e293b', 'gray.100');
   const borderColor = useColorModeValue('#e2e8f0', 'whiteAlpha.200');
@@ -128,6 +131,10 @@ const ENSRASidebar = ({ isCollapsed, toggleCollapse, activeItem, setActiveItem }
             isCollapsed={isCollapsed}
             isActive={activeItem === item.label}
             onClick={() => {
+              if (item.path) {
+                navigate(item.path);
+                return;
+              }
               setActiveItem(item.label);
               if (item.label === 'Notice Board') {
                 fetchUnreadCount();

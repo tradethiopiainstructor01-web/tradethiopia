@@ -11,7 +11,7 @@ const {
   recordNoticeView,
   togglePinNotice,
 } = require('../controllers/noticeController');
-const { protect } = require('../middleware/auth');
+const { protect, isClosedAccount, CLOSED_MESSAGE } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -21,7 +21,9 @@ const optionalAuth = async (req, res, next) => {
   if (token) {
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      req.user = await User.findById(decoded.id);
+      const user = await User.findById(decoded.id);
+      // A resigned person counts as not logged in.
+      req.user = isClosedAccount(user) ? undefined : user;
     } catch (error) {
       console.warn('Notice optional auth note:', error.message);
     }
@@ -37,6 +39,7 @@ const protectNoticeAction = async (req, res, next) => {
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       req.user = await User.findById(decoded.id);
+      if (isClosedAccount(req.user)) return res.status(401).json({ success: false, message: CLOSED_MESSAGE });
       if (req.user) return next();
     } catch (error) {
       console.warn('Notice token verify error:', error.message);

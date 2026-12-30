@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert,
@@ -431,7 +432,7 @@ const DocumentList = () => {
         if (!silent) setLoading(true);
         setError('');
         try {
-            const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/documents`, { params: { section: 'companys' } });
+            const response = await axiosInstance.get(`/documents`, { params: { section: 'companys' } });
             setDocuments(Array.isArray(response.data) ? response.data : []);
         } catch (requestError) {
             const message = requestError.response?.data?.error || requestError.message || 'Unable to load company documents.';
@@ -593,7 +594,7 @@ const DocumentList = () => {
     const handleEditSave = async () => {
         try {
             const yr = Number(editDocYear);
-            await axios.patch(`${import.meta.env.VITE_API_URL}/api/documents/${editDocument._id}`, {
+            await axiosInstance.patch(`/documents/${editDocument._id}`, {
                 title: title.trim(),
                 category: categoryId,
                 department,
@@ -624,7 +625,7 @@ const DocumentList = () => {
         if (!deleteDocument) return;
         setIsDeleting(true);
         try {
-            await axios.delete(`${import.meta.env.VITE_API_URL}/api/documents/${deleteDocument._id}`);
+            await axiosInstance.delete(`/documents/${deleteDocument._id}`);
             setDocuments((current) => current.filter((doc) => doc._id !== deleteDocument._id));
             if (previewDocument?._id === deleteDocument._id) setPreviewDocument(null);
             toast({ title: 'Document deleted', description: `${deleteDocument.title} was permanently removed.`, status: 'success', duration: 3000, isClosable: true });
@@ -731,7 +732,7 @@ const DocumentList = () => {
 
         setIsSavingSchedule(true);
         try {
-            const response = await axios.patch(`${import.meta.env.VITE_API_URL}/api/documents/${scheduleDocument._id}`, {
+            const response = await axiosInstance.patch(`/documents/${scheduleDocument._id}`, {
                 licenseSchedule: {
                     startDateEthiopian: scheduleStartDate,
                     endDateEthiopian: scheduleEndDate,

@@ -13,7 +13,7 @@ const ComingSoonPage = () => {
 
   useEffect(() => {
     const role = normalizeRole(currentUser?.displayRole || currentUser?.role || localStorage.getItem('userRoleRaw') || localStorage.getItem('userRole'));
-    if (['it', 'itmanager', 'itteamleader', 'itstaff'].includes(role)) {
+    if (['it', 'itmanager', 'itteamleader', 'itstaff', 'itofficer'].includes(role)) {
       navigate('/it', { replace: true });
     }
   }, [currentUser, navigate]);

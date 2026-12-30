@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const SalesCustomer = require('../models/SalesCustomer');
+const { WITHOUT_PHOTOS } = require('../utils/salesFields');
 const User = require('../models/user.model');
 const Notification = require('../models/Notification');
 const StudentRegistration = require('../models/StudentRegistration');
@@ -7,6 +8,7 @@ const TrainingFollowup = require('../models/TrainingFollowup');
 const asyncHandler = require('express-async-handler');
 const { calculateCommission } = require('../utils/commission');
 const { resolveNameParts, getMissingFields, describeMissingFields } = require('../utils/customerIdentity');
+const { FOLLOWUP_FIELDS, snapshot, diffFields, recordActivity, readSaleDate } = require('../services/salesOversightService');
 const nodemailer = require('nodemailer');
 const { createListCache } = require('../utils/listCache');
 const { snapshotSale, logSalesActivity } = require('../utils/salesActivity');
@@ -49,7 +51,8 @@ const summaryStages = () => [
     ])),
     _ownSlip: isRealSlipExpression('$paymentScreenshot'),
   } },
-  { $project: Object.fromEntries(DOCUMENT_FIELDS.map((field) => [field, 0])) },
+  // The change history is read only by the COO pages, never by these lists.
+  { $project: { activities: 0, ...Object.fromEntries(DOCUMENT_FIELDS.map((field) => [field, 0])) } },
   // localField/foreignField uses the _id index; an $expr match scans (~40x slower).
   { $lookup: {
     from: StudentRegistration.collection.name,
@@ -575,7 +578,7 @@ const getCustomers = asyncHandler(async (req, res) => {
         ...(paginationRequested ? [{ $skip: skip }, { $limit: limit }] : []),
         ...summaryStages(),
       ])
-      : SalesCustomer.find(filter).sort(sortOrder).lean();
+      : SalesCustomer.find(filter).select('-activities').sort(sortOrder).lean();
     if (!summaryMode && paginationRequested) customerQuery.skip(skip).limit(limit);
 
     [customers, total] = await Promise.all([
@@ -786,6 +789,11 @@ const createCustomer = asyncHandler(async (req, res) => {
   const nameParts = resolveNameParts(req.body);
   const resolvedCallStatus = callStatus || 'Not Called';
   const resolvedFollowupStatus = followupStatus || 'Pending';
+  const sold = resolvedFollowupStatus === 'Completed' ? readSaleDate(req.body.saleDate) : null;
+  if (sold?.error) {
+    res.status(400);
+    throw new Error(sold.error);
+  }
 
   if (isCompletedStatus(resolvedFollowupStatus) && !isRealSlip(paymentScreenshot)) {
     res.status(400);
@@ -841,6 +849,14 @@ const createCustomer = asyncHandler(async (req, res) => {
     coursePrice: normalizedPrice,
     commission: calculateCommission(normalizedPrice)
   });
+
+  // Only an actual contact counts as the first follow-up.
+  const contacted = resolvedCallStatus !== 'Not Called';
+  recordActivity(customer, { type: 'created', user: req.user, isFollowup: contacted });
+  if (sold) {
+    customer.completedAt = new Date();
+    customer.saleDate = sold.date;
+  }
 
   const createdCustomer = await customer.save();
   logSalesActivity({
@@ -926,8 +942,16 @@ const updateCustomer = asyncHandler(async (req, res) => {
     customer.createdBy = req.user._id;
   }
   const before = snapshotSale(customer); // for the sales activity log
+  const history = snapshot(customer); // for the change history the COO pages read
   const wasCompleted = customer.followupStatus === 'Completed';
   const previouslyMissing = getMissingFields(customer);
+  // Checked before anything changes, so a refused date leaves the record as it was.
+  const nextStatus = followupStatus !== undefined ? followupStatus : customer.followupStatus;
+  const sold = !wasCompleted && nextStatus === 'Completed' ? readSaleDate(req.body.saleDate) : null;
+  if (sold?.error) {
+    res.status(400);
+    throw new Error(sold.error);
+  }
   if (customerName !== undefined) customer.customerName = customerName;
   if (firstName !== undefined) customer.firstName = firstName;
   if (lastName !== undefined) customer.lastName = lastName;
@@ -977,6 +1001,22 @@ const updateCustomer = asyncHandler(async (req, res) => {
   if (!wasCompleted && isCompletedStatus(customer.followupStatus) && !(await saleHasPaymentSlip(customer))) {
     res.status(400);
     throw new Error(PAYMENT_SLIP_REQUIRED_MESSAGE);
+  }
+
+  // The sale date is asked only when a sale is marked Completed. Later saves
+  // send the record back whole, so a date they carry is not a new answer.
+  if (customer.followupStatus !== 'Completed') {
+    customer.completedAt = undefined;
+    customer.saleDate = undefined;
+  } else if (sold) {
+    customer.completedAt = new Date();
+    customer.saleDate = sold.date;
+  }
+
+  const changes = diffFields(history, snapshot(customer));
+  if (changes.length) {
+    const isFollowup = changes.some((change) => FOLLOWUP_FIELDS.includes(change.field));
+    recordActivity(customer, { type: 'updated', user: req.user, changes, isFollowup });
   }
 
   const updatedCustomer = await customer.save();
@@ -1042,6 +1082,7 @@ const sendCustomerEmail = asyncHandler(async (req, res) => {
 
   const emailLog = `Email sent on ${sentAt.toISOString()} by ${senderName}: ${subject.trim()}`;
   customer.note = customer.note ? `${customer.note}\n\n${emailLog}` : emailLog;
+  recordActivity(customer, { type: 'email', user: req.user, note: subject.trim(), isFollowup: true });
   await customer.save();
 
   res.json({
@@ -1108,6 +1149,7 @@ const sendCustomerSms = asyncHandler(async (req, res) => {
 
   const smsLog = `SMS ${deliveryStatus} on ${sentAt.toISOString()} by ${senderName}: ${body.trim()}`;
   customer.note = customer.note ? `${customer.note}\n\n${smsLog}` : smsLog;
+  recordActivity(customer, { type: 'sms', user: req.user, note: body.trim(), isFollowup: true });
   await customer.save();
 
   res.json({
@@ -1127,7 +1169,7 @@ const sendCustomerSms = asyncHandler(async (req, res) => {
 // @access  Private (Sales Manager)
 const assignCustomer = asyncHandler(async (req, res) => {
   const normalizedRole = normalizeRoleValue(req.user.role);
-  const managerRoles = ['salesmanager', 'sales_manager', 'sales manager'];
+  const managerRoles = ['salesmanager', 'sales_manager', 'sales manager', 'coo', 'ceo', 'admin'];
   if (!managerRoles.includes(normalizedRole)) {
     res.status(403);
     throw new Error('Only sales managers can assign customers');
@@ -1164,11 +1206,12 @@ const assignCustomer = asyncHandler(async (req, res) => {
   customer.assignedBy = req.user._id;
   customer.assignedAt = new Date();
   customer.pipelineStatus = 'Assigned';
+  recordActivity(customer, { type: 'assigned', user: req.user, note: `Assigned to ${agentUser.fullName || agentUser.username}` });
   const updatedCustomer = await customer.save();
 
   await createNotifications({
     userIds: [assignedAgentId],
-    text: `🆕 You were assigned ${updatedCustomer.customerName} by Sales Manager ${req.user.username || req.user._id}`,
+    text: `🆕 You were assigned ${updatedCustomer.customerName} by ${req.user.username || req.user._id}`,
     type: 'task'
   });
 

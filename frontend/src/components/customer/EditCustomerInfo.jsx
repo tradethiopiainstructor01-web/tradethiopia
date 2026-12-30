@@ -1,3 +1,4 @@
+import axiosInstance from '../../services/axiosInstance';
 import { useState } from "react";
 import axios from "axios";
 import {
@@ -35,8 +36,8 @@ const EditCustomerInfo = ({ customer, onSuccess }) => {
     setIsLoading(true);
     
     try {
-      await axios.patch(
-        `${import.meta.env.VITE_API_URL}/api/followups/${customer._id}/edit`, // Note the /edit suffix
+      await axiosInstance.patch(
+        `/followups/${customer._id}/edit`, // Note the /edit suffix
         formData
       );
       

@@ -3,7 +3,68 @@ const ITTask = require('../models/ITTask');
 const ITReport = require('../models/ITReport');
 const Notification = require('../models/Notification');
 const User = require('../models/user.model');
+const { isItLeaderRole, isItLeadRole, managerAssigneeError, getManagerAliases, isHiddenFromLeader } = require('../services/itRoles');
 const { emitToUsers } = require('../services/chatSocketService');
+const { nextIssueKey } = require('../services/itIssueKeys');
+
+const ISSUE_TYPES = ['task', 'story', 'bug', 'epic', 'improvement'];
+
+// Send notifications after the response so edits feel instant; a failed
+// notification is logged instead of failing (or slowing) the user's change.
+const safeNotify = (fn, ...args) => Promise.resolve()
+  .then(() => fn(...args))
+  .catch((error) => console.error(`${fn.name} failed:`, error.message));
+
+// Normalise the Jira-style issue fields sent by the client so empty form
+// values don't end up as '' ObjectIds or NaN numbers.
+const normalizeIssueFields = (data = {}) => {
+  ['project', 'sprint', 'epic'].forEach((field) => {
+    if (data[field] === '' || data[field] === 'null' || data[field] === 'backlog') data[field] = null;
+  });
+  ['storyPoints', 'estimateHours'].forEach((field) => {
+    if (data[field] === undefined) return;
+    if (data[field] === '' || data[field] === null) {
+      data[field] = null;
+      return;
+    }
+    const num = Number(data[field]);
+    data[field] = Number.isFinite(num) && num >= 0 ? num : null;
+  });
+  if (data.issueType !== undefined && !ISSUE_TYPES.includes(data.issueType)) {
+    data.issueType = 'task';
+  }
+  if (data.workCategory !== undefined && !ITTask.schema.path('workCategory').enumValues.includes(data.workCategory)) {
+    data.workCategory = '';
+  }
+  if (data.labels !== undefined) {
+    const raw = Array.isArray(data.labels) ? data.labels : String(data.labels || '').split(',');
+    data.labels = [...new Set(raw.map((l) => String(l).trim().toLowerCase().replace(/\s+/g, '-')).filter(Boolean))].slice(0, 20);
+  }
+  if (data.subtasks !== undefined && Array.isArray(data.subtasks)) {
+    data.subtasks = data.subtasks
+      .filter((st) => st && String(st.title || '').trim())
+      .map((st) => ({ ...st, title: String(st.title).trim(), done: Boolean(st.done) }));
+  }
+  if (data.watchers !== undefined && !Array.isArray(data.watchers)) {
+    data.watchers = [data.watchers].filter(Boolean);
+  }
+  // Fields managed by dedicated endpoints / the server only.
+  delete data.issueKey;
+  delete data.issueNumber;
+  delete data.workLogs;
+  delete data.links;
+  delete data.resolvedAt;
+  delete data.startedAt;
+  delete data.reopenCount;
+  delete data.returnCount;
+  delete data.qualityReview;
+  delete data.kudos;
+  delete data.intakeStatus;
+  delete data.triagedAt;
+  delete data.triagedByName;
+  delete data.declineReason;
+  return data;
+};
 
 const getUserDisplayName = (user) => (
   user?.fullName
@@ -23,6 +84,9 @@ const getTaskTitle = (task) => (
   || task?.category
   || 'IT task'
 );
+
+// Assignee names as stored on tasks: trimmed, no blanks, no repeats.
+const cleanNames = (names = []) => [...new Set(names.map((n) => String(n || '').trim()).filter(Boolean))];
 
 const getUserAliases = (user) => (
   [
@@ -122,11 +186,12 @@ const getTaskLocation = (task) => `${task.projectType || 'IT'} / ${task.platform
 const buildTaskAccessFilter = (req, baseFilter = {}) => {
   if (!req.user) return baseFilter;
   const role = normalizeRole(req.user?.role);
-  if (isItManagerRole(role)) return baseFilter;
+  if (isItManagerRole(role) || isItLeaderRole(role)) return baseFilter;
 
   const aliases = getUserAliases(req.user);
   if (!aliases.length) return { ...baseFilter, _id: null };
-  const aliasPatterns = aliases.map((alias) => new RegExp(`^${escapeRegex(alias)}$`, 'i'));
+  // Names on older tasks may carry stray spaces ("Name "), so allow them around the match.
+  const aliasPatterns = aliases.map((alias) => new RegExp(`^\\s*${escapeRegex(alias)}\\s*$`, 'i'));
 
   const orConditions = [
     { taskLeader: { $in: aliasPatterns } },
@@ -154,7 +219,7 @@ const buildTaskAccessFilter = (req, baseFilter = {}) => {
 const canAccessTask = (task, req) => {
   if (!req.user) return true;
   const role = normalizeRole(req.user?.role);
-  if (isItManagerRole(role)) return true;
+  if (isItManagerRole(role) || isItLeaderRole(role)) return true;
   const aliases = getUserAliases(req.user);
   const participants = [
     ...collectTaskParticipantAliases(task),
@@ -187,6 +252,14 @@ const emitNotification = (notification) => {
     createdAt: notification.createdAt,
   });
 };
+
+// Suggested branch name for a project task, e.g. "TES-12-login-page".
+const branchNameFor = (task = {}) => {
+  if (!task.issueKey) return '';
+  const slug = String(getTaskTitle(task) || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return slug ? `${task.issueKey}-${slug}` : `${task.issueKey}-`;
+};
+const branchHint = (task = {}) => (task.issueKey ? ` Code branch: ${branchNameFor(task)} (keep ${task.issueKey} in the name).` : '');
 
 const notifyOnTaskCreation = async (task, req) => {
   try {
@@ -249,7 +322,7 @@ const notifyOnTaskCreation = async (task, req) => {
         if (matches && String(u._id) !== String(req.user?._id)) {
           recipients.push({
             user: u._id,
-            text: `You have been assigned to IT task: ${taskTitle}.`,
+            text: `You have been assigned to IT task: ${task.issueKey ? `${task.issueKey} ` : ''}${taskTitle}.${branchHint(task)}`,
             type: 'task',
             itTaskId: task._id,
             link: `/it?tab=projects&task=${task._id}`,
@@ -304,7 +377,7 @@ const notifyOnTaskAssignment = async (task, req, previous = {}) => {
           user: u._id,
           text: isTicket
             ? `You have been assigned to IT support ticket: ${taskTitle}. Please accept the ticket to begin work.`
-            : `You have been assigned to IT task: ${taskTitle}.`,
+            : `You have been assigned to IT task: ${task.issueKey ? `${task.issueKey} ` : ''}${taskTitle}.${branchHint(task)}`,
           type: 'task',
           itTaskId: task._id,
           link: isTicket ? `/it?tab=tickets&task=${task._id}` : `/it?tab=projects&task=${task._id}`,
@@ -707,6 +780,10 @@ const createTask = async (req, res) => {
     if (data.assignedTo && typeof data.assignedTo === 'string') {
       data.assignedTo = [data.assignedTo];
     }
+    if (Array.isArray(data.assignedTo)) data.assignedTo = cleanNames(data.assignedTo);
+    if (typeof data.taskLeader === 'string') data.taskLeader = data.taskLeader.trim();
+    const createBlock = await managerAssigneeError(req, [...(data.assignedTo || []), data.taskLeader]);
+    if (createBlock) return res.status(403).json({ success: false, message: createBlock });
 
     if (data.taskLeader !== undefined) {
       data.taskLeader = String(data.taskLeader || '').trim();
@@ -759,6 +836,14 @@ const createTask = async (req, res) => {
       data.progressPercent = Math.max(0, Math.min(100, Number(data.progressPercent) || 0));
     }
     
+    normalizeIssueFields(data);
+    if (data.taskKind !== 'quick' && data.project) {
+      const keyInfo = await nextIssueKey(data.project);
+      if (keyInfo) Object.assign(data, keyInfo);
+    }
+    if (data.rank === undefined) data.rank = Date.now();
+    if (data.issueType === 'epic') data.epic = null;
+
     const task = new ITTask({ ...data, createdBy: req.user && req.user.id });
     appendAudit(task, req, 'task_created', {
       to: {
@@ -769,7 +854,7 @@ const createTask = async (req, res) => {
       note: 'Task created',
     });
     await task.save();
-    await notifyOnTaskCreation(task, req);
+    void safeNotify(notifyOnTaskCreation, task, req);
     
     const taskObj = task.toObject ? task.toObject() : task;
     taskObj.comments = filterTaskCommentsForUser(taskObj, req.user);
@@ -785,10 +870,16 @@ const getTasks = async (req, res) => {
   try {
     const filter = {};
     if (req.query.projectType) filter.projectType = req.query.projectType;
-    const tasks = await ITTask.find(buildTaskAccessFilter(req, filter)).sort({ createdAt: -1 });
-    
-    const sanitized = tasks.map((task) => {
-      const taskObj = task.toObject ? task.toObject() : task;
+    // First IT dashboard load of the day runs the daily job (duties + reminders) in the background.
+    void safeNotify(require('../services/itSchedule').runDailyJobs);
+    let tasks = await ITTask.find(buildTaskAccessFilter(req, filter)).sort({ createdAt: -1 }).lean();
+    if (req.user && isItLeaderRole(req.user.role)) {
+      const managerAliases = await getManagerAliases();
+      const mine = getUserAliases(req.user);
+      tasks = tasks.filter((t) => !isHiddenFromLeader(t, managerAliases, mine));
+    }
+
+    const sanitized = tasks.map((taskObj) => {
       taskObj.comments = filterTaskCommentsForUser(taskObj, req.user);
       return taskObj;
     });
@@ -804,7 +895,8 @@ const getTaskById = async (req, res) => {
   try {
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
-    if (!canAccessTask(task, req)) {
+    if (!canAccessTask(task, req)
+      || (isItLeaderRole(req.user?.role) && isHiddenFromLeader(task, await getManagerAliases(), getUserAliases(req.user)))) {
       return res.status(403).json({ success: false, message: 'You do not have access to this IT task.' });
     }
     const taskObj = task.toObject ? task.toObject() : task;
@@ -819,16 +911,26 @@ const getTaskById = async (req, res) => {
 const updateTask = async (req, res) => {
   try {
     const updateData = { ...req.body };
+    if (Array.isArray(updateData.assignedTo)) updateData.assignedTo = cleanNames(updateData.assignedTo);
+    if (updateData.assignedTo !== undefined || updateData.taskLeader !== undefined) {
+      const updateBlock = await managerAssigneeError(req, [...[].concat(updateData.assignedTo || []), updateData.taskLeader]);
+      if (updateBlock) return res.status(403).json({ success: false, message: updateBlock });
+    }
     if (updateData.featureCount !== undefined) {
       updateData.featureCount = Number(updateData.featureCount);
+    }
+    // IT Officers can't sign off their own work here either: they submit it for review.
+    if (req.user && isItStaffRole(req.user.role) && !isItLeadRole(req.user.role)
+      && (['approved', 'completed', 'rejected'].includes(updateData.workflowStatus) || updateData.status === 'done')) {
+      return res.status(403).json({ success: false, message: 'Submit it for review: the Team Leader or IT Manager approves or returns it.' });
     }
 
     if (updateData.progressPercent !== undefined) {
       const role = normalizeRole(req.user?.role);
-      if (role !== 'it' && role !== 'itstaff' && !isItManagerRole(role)) {
+      if (!isItStaffRole(role) && !isItManagerRole(role)) {
         return res.status(403).json({
           success: false,
-          message: 'Only IT Staff or Managers can update task progress.'
+          message: 'Only the IT team can update task progress.'
         });
       }
 
@@ -872,6 +974,21 @@ const updateTask = async (req, res) => {
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
+    normalizeIssueFields(updateData);
+    if (updateData.epic && String(updateData.epic) === String(task._id)) {
+      updateData.epic = null;
+    }
+    if (updateData.project !== undefined && String(updateData.project || '') !== String(task.project || '')) {
+      if (updateData.project && task.taskKind !== 'quick') {
+        const keyInfo = await nextIssueKey(updateData.project);
+        if (keyInfo) Object.assign(updateData, keyInfo);
+      } else {
+        updateData.issueKey = '';
+        updateData.issueNumber = undefined;
+      }
+      if (updateData.sprint === undefined) updateData.sprint = null;
+    }
+
     const previousSnapshot = {
       status: task.status,
       workflowStatus: task.workflowStatus,
@@ -879,6 +996,11 @@ const updateTask = async (req, res) => {
       assignedTo: task.assignedTo,
       featureCount: task.featureCount,
       progressPercent: task.progressPercent,
+      issueType: task.issueType,
+      storyPoints: task.storyPoints,
+      priority: task.priority,
+      sprint: task.sprint,
+      endDate: task.endDate,
     };
 
     if (updateData.status === 'done' && !updateData.workflowStatus) {
@@ -910,16 +1032,21 @@ const updateTask = async (req, res) => {
         assignedTo: task.assignedTo,
         featureCount: task.featureCount,
         progressPercent: task.progressPercent,
+        issueType: task.issueType,
+        storyPoints: task.storyPoints,
+        priority: task.priority,
+        sprint: task.sprint,
+        endDate: task.endDate,
       },
       note: updateData.auditNote || updateData.note || '',
     });
     const updated = await task.save();
 
     if (assignmentChanged) {
-      await notifyOnTaskAssignment(updated, req, previousSnapshot);
+      void safeNotify(notifyOnTaskAssignment, updated, req, previousSnapshot);
     }
     if (upgradeChanged) {
-      await notifyOnTaskUpgrade(updated, req, {
+      void safeNotify(notifyOnTaskUpgrade, updated, req, {
         title: 'IT task updated',
         text: `IT task updated: ${getTaskTitle(updated)}.`,
       });
@@ -1027,7 +1154,7 @@ const addTaskComment = async (req, res) => {
     task.comments.push(comment);
     appendAudit(task, req, 'comment_added', { note: body, metadata: { audience } });
     await task.save();
-    await notifyTaskCommentParticipants(task, comment, req);
+    void safeNotify(notifyTaskCommentParticipants, task, comment, req);
     
     const taskObj = task.toObject ? task.toObject() : task;
     taskObj.comments = filterTaskCommentsForUser(taskObj, req.user);
@@ -1047,6 +1174,9 @@ const approveTask = async (req, res) => {
 
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+    if (task.templateKind === 'offboarding') {
+      return res.status(400).json({ success: false, message: 'Offboarding is closed by the IT Manager\'s clearance, in the checklist panel.' });
+    }
 
     task.approvalStatus = decision;
     task.approvalNote = req.body.approvalNote || req.body.note || '';
@@ -1079,7 +1209,7 @@ const approveTask = async (req, res) => {
     });
 
     await task.save();
-    await notifyOnTaskUpgrade(task, req, {
+    void safeNotify(notifyOnTaskUpgrade, task, req, {
       title: decision === 'approved' ? 'Task approved' : 'Task approval update',
       text: `${decision === 'approved' ? 'Task approved' : 'Task approval updated'}: ${getTaskTitle(task)}.`,
       metadata: {
@@ -1106,8 +1236,27 @@ const updateWorkflow = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid workflow status' });
     }
 
+    if (!req.user) return res.status(401).json({ success: false, message: 'Please sign in again.' });
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+
+    // Leads move work anywhere. Everyone else moves only their own work, and
+    // only as far as "submitted": a lead approves it or returns it.
+    const isLead = isItLeadRole(req.user.role);
+    if (!isLead) {
+      const mine = getUserAliases(req.user);
+      const people = collectTaskParticipantAliases(task);
+      if (!people.some((p) => mine.includes(p))) {
+        return res.status(403).json({ success: false, message: 'Only the people on this task can change its status.' });
+      }
+      if (!['pending', 'assigned', 'in_progress', 'submitted'].includes(workflowStatus)) {
+        return res.status(403).json({ success: false, message: 'Submit it for review: the Team Leader or IT Manager approves or returns it.' });
+      }
+    }
+    const note = String(req.body.note || req.body.progressNote || '').trim().slice(0, 1000);
+    if (workflowStatus === 'rejected' && !note) {
+      return res.status(400).json({ success: false, message: 'Say what needs to change when you return a task.' });
+    }
 
     const previousWorkflow = task.workflowStatus || deriveWorkflowStatus(task);
     const previousStatus = task.status;
@@ -1134,9 +1283,24 @@ const updateWorkflow = async (req, res) => {
       task.rejectedBy = req.user?._id;
       task.rejectedAt = new Date();
     }
+    if (workflowStatus === 'rejected') {
+      task.status = 'pending';
+      task.comments.push({
+        author: req.user._id,
+        authorName: getUserDisplayName(req.user),
+        authorRole: String(req.user.role || ''),
+        body: `Returned: ${note}`,
+      });
+    }
     if (workflowStatus === 'completed') {
       task.status = 'done';
-      task.approvalStatus = task.approvalStatus === 'rejected' ? 'pending_approval' : task.approvalStatus;
+      if (isLead && previousWorkflow === 'submitted') {
+        task.approvalStatus = 'approved';
+        task.approvedBy = req.user._id;
+        task.approvedAt = new Date();
+      } else {
+        task.approvalStatus = task.approvalStatus === 'rejected' ? 'pending_approval' : task.approvalStatus;
+      }
       if (req.body.featureCount !== undefined) {
         task.featureCount = Number(req.body.featureCount) || task.featureCount || 1;
       }
@@ -1171,6 +1335,8 @@ const reassignTask = async (req, res) => {
   try {
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+    const reassignBlock = await managerAssigneeError(req, [...[].concat(req.body.assignedTo || []), req.body.taskLeader]);
+    if (reassignBlock) return res.status(403).json({ success: false, message: reassignBlock });
 
     const previous = {
       taskLeader: task.taskLeader,
@@ -1182,9 +1348,7 @@ const reassignTask = async (req, res) => {
       task.taskLeader = String(req.body.taskLeader || '').trim();
     }
     if (req.body.assignedTo !== undefined) {
-      task.assignedTo = Array.isArray(req.body.assignedTo)
-        ? req.body.assignedTo
-        : [req.body.assignedTo].filter(Boolean);
+      task.assignedTo = cleanNames(Array.isArray(req.body.assignedTo) ? req.body.assignedTo : [req.body.assignedTo]);
     }
     if (task.workflowStatus === 'pending' && (task.taskLeader || task.assignedTo.length)) {
       task.workflowStatus = 'assigned';
@@ -1358,12 +1522,11 @@ const getReports = async (req, res) => {
     if (req.query.projectType) q.projectType = req.query.projectType;
     const reportDocs = await ITReport.find(q)
       .populate('taskRef') // include original task details (platform/category/client, etc.)
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     // Ensure external task categories (and internal platforms) are always available
-    const reports = reportDocs.map((doc) => {
-      const report = doc.toObject();
-
+    const reports = reportDocs.map((report) => {
       if (report.projectType === 'external') {
         if (!report.taskDetails || !report.taskDetails.trim()) {
           report.taskDetails =
@@ -1772,6 +1935,8 @@ const acceptSupportRequest = async (req, res) => {
     const { taskLeader, assignedTo, note } = req.body;
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+    const acceptBlock = await managerAssigneeError(req, [...[].concat(assignedTo || []), taskLeader]);
+    if (acceptBlock) return res.status(403).json({ success: false, message: acceptBlock });
 
     const previousSnapshot = {
       taskLeader: task.taskLeader,
@@ -2090,8 +2255,166 @@ const staffRejectSupport = async (req, res) => {
   }
 };
 
+const bulkUpdateTasks = async (req, res) => {
+  try {
+    const { ids, action, payload = {} } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'No tasks selected' });
+    }
+    if (!['delete', 'workflowStatus', 'reassign', 'move', 'category'].includes(action)) {
+      return res.status(400).json({ success: false, message: 'Invalid bulk action' });
+    }
+
+    if (action === 'reassign') {
+      const bulkBlock = await managerAssigneeError(req, [...[].concat(payload.assignedTo || []), payload.taskLeader]);
+      if (bulkBlock) return res.status(403).json({ success: false, message: bulkBlock });
+    }
+
+    const tasks = await ITTask.find({ _id: { $in: ids } });
+    const results = { succeeded: [], failed: [] };
+
+    for (const task of tasks) {
+      try {
+        if (!canAccessTask(task, req)) {
+          results.failed.push({ id: String(task._id), message: 'No access' });
+          continue;
+        }
+
+        if (action === 'delete') {
+          const userRole = normalizeRole(req.user?.role);
+          const isManager =
+            isItManagerRole(userRole) ||
+            isCsManagerRole(userRole) ||
+            ['admin', 'supervisor', 'leader', 'ceo', 'coo', 'manager', 'salesmanager'].includes(userRole) ||
+            userRole.includes('manager');
+          const isSender = isTaskOwnerOrRequester(task, req.user);
+          if (req.user && !isManager && !isSender) {
+            results.failed.push({ id: String(task._id), message: 'Permission denied' });
+            continue;
+          }
+          appendAudit(task, req, 'deleted', { taskName: task.taskName });
+          await ITTask.findByIdAndDelete(task._id);
+          results.succeeded.push(String(task._id));
+          continue;
+        }
+
+        if (action === 'workflowStatus') {
+          const workflowStatus = String(payload.workflowStatus || '').trim();
+          if (!WORKFLOW_STATUS.includes(workflowStatus)) {
+            results.failed.push({ id: String(task._id), message: 'Invalid workflow status' });
+            continue;
+          }
+          const previousWorkflow = task.workflowStatus;
+          const previousStatus = task.status;
+          task.workflowStatus = workflowStatus;
+          if (workflowStatus === 'in_progress') task.status = 'ongoing';
+          if (workflowStatus === 'submitted') {
+            task.status = 'ongoing';
+            task.approvalStatus = 'pending_approval';
+          }
+          if (workflowStatus === 'approved') task.approvalStatus = 'approved';
+          if (workflowStatus === 'rejected') task.approvalStatus = 'rejected';
+          if (workflowStatus === 'completed') {
+            task.status = 'done';
+            task.featureCount = task.featureCount || 1;
+          }
+          appendAudit(task, req, 'workflow_changed', {
+            from: { workflowStatus: previousWorkflow, status: previousStatus },
+            to: { workflowStatus: task.workflowStatus, status: task.status },
+            note: 'Bulk action',
+          });
+          await task.save();
+          results.succeeded.push(String(task._id));
+          continue;
+        }
+
+        if (action === 'reassign') {
+          const previous = { taskLeader: task.taskLeader, assignedTo: task.assignedTo };
+          if (payload.assignedTo !== undefined) {
+            task.assignedTo = cleanNames(Array.isArray(payload.assignedTo) ? payload.assignedTo : [payload.assignedTo]);
+          }
+          if (task.workflowStatus === 'pending' && task.assignedTo.length) {
+            task.workflowStatus = 'assigned';
+          }
+          appendAudit(task, req, 'task_reassigned', { from: previous, to: { assignedTo: task.assignedTo }, note: 'Bulk action' });
+          await task.save();
+          results.succeeded.push(String(task._id));
+          continue;
+        }
+
+        if (action === 'category') {
+          const next = ITTask.schema.path('workCategory').enumValues.includes(payload.workCategory) ? payload.workCategory : '';
+          appendAudit(task, req, 'category_changed', { from: task.workCategory || '', to: next, note: 'Bulk action' });
+          task.workCategory = next;
+          await task.save();
+          results.succeeded.push(String(task._id));
+          continue;
+        }
+
+        if (action === 'move') {
+          const previous = { project: task.project, sprint: task.sprint };
+          const nextProject = payload.project || null;
+          if (String(nextProject || '') !== String(task.project || '')) {
+            if (nextProject && task.taskKind !== 'quick') {
+              const keyInfo = await nextIssueKey(nextProject);
+              if (keyInfo) Object.assign(task, keyInfo);
+            } else {
+              task.issueKey = '';
+            }
+          }
+          task.project = nextProject;
+          task.sprint = payload.sprint || null;
+          appendAudit(task, req, 'task_moved', { from: previous, to: { project: task.project, sprint: task.sprint }, note: 'Bulk action' });
+          await task.save();
+          results.succeeded.push(String(task._id));
+        }
+      } catch (innerError) {
+        results.failed.push({ id: String(task._id), message: innerError.message });
+      }
+    }
+
+    res.json({ success: true, data: results });
+  } catch (error) {
+    console.error('bulkUpdateTasks error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// IT Manager or Team Leader sets a team member's specialty (Backend developer, DevOps…).
+const IT_SPECIALTY_IDS = [
+  'software_developer', 'frontend_developer', 'backend_developer', 'fullstack_developer', 'mobile_developer',
+  'devops_engineer', 'system_admin', 'network_admin', 'it_support', 'security_engineer', 'qa_engineer',
+  'ui_ux_designer', 'ai_engineer', 'data_scientist', 'data_analyst', 'database_admin', 'project_coordinator',
+];
+const setMemberSpecialty = async (req, res) => {
+  try {
+    const role = normalizeRole(req.user?.role);
+    if (!req.user) return res.status(401).json({ success: false, message: 'Login required' });
+    if (!isItManagerRole(role) && !['itteamleader', 'itleader'].includes(role)) {
+      return res.status(403).json({ success: false, message: 'Only the IT Manager or Team Leader can set specialties.' });
+    }
+    const specialty = String(req.body?.itSpecialty || '').trim();
+    if (specialty && !IT_SPECIALTY_IDS.includes(specialty)) {
+      return res.status(400).json({ success: false, message: 'Unknown specialty.' });
+    }
+    const note = String(req.body?.itSpecialtyNote || '').trim().slice(0, 140);
+    const target = await User.findById(req.params.userId);
+    if (!target) return res.status(404).json({ success: false, message: 'Team member not found' });
+    if (!/^it/.test(normalizeRole(target.role))) {
+      return res.status(400).json({ success: false, message: 'Specialties are only for IT department roles.' });
+    }
+    await User.updateOne({ _id: target._id }, { $set: { itSpecialty: specialty, itSpecialtyNote: note } });
+    res.json({ success: true, data: { _id: target._id, itSpecialty: specialty, itSpecialtyNote: note } });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
+  setMemberSpecialty,
+  _helpers: { emitNotification, notifyOnTaskAssignment, safeNotify, appendAudit, canAccessTask, filterTaskCommentsForUser, getUserDisplayName, isItManagerRole, normalizeRole },
   createTask,
+  bulkUpdateTasks,
   getTasks,
   getTaskById,
   updateTask,

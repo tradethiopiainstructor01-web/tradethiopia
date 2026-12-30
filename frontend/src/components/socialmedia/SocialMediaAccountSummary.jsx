@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import axiosInstance from '../../services/axiosInstance';
 import axios from "axios";
 import {
   Alert,
@@ -77,7 +78,7 @@ export default function SocialMediaAccountSummary() {
   const fetchAccounts = async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/social-account-credentials`);
+      const response = await axiosInstance.get(`/social-account-credentials`);
       setAccounts(Array.isArray(response.data) ? response.data : response.data?.data || []);
       setError("");
     } catch (fetchError) {

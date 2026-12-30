@@ -1,7 +1,12 @@
 const express = require('express');
 const AssetCategory = require('../models/AssetCategory.js');
 
+const { protect } = require('../middleware/auth');
+const { hrOnly } = require('../middleware/documentAccess');
+
 const router = express.Router();
+router.use(protect);
+router.use((req, res, next) => (req.method === 'GET' ? next() : hrOnly(req, res, next)));
 
 // Create Asset Category
 router.post('/', async (req, res) => {

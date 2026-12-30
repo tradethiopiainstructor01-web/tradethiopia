@@ -3,9 +3,11 @@ import { EditIcon, DeleteIcon, ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
 import { useUserStore } from '../store/user';
 import { useState, useEffect, memo } from 'react';
 import UserDetailDrawer from './UserDetailDrawer'; // Import the new drawer component
+import PositionFields, { placementFromUser, placementPayload, withoutPlacement } from './org/PositionFields';
 
 const UserCard = ({ user, isSelectionMode = false, isSelected = false, onSelectToggle }) => {
     const [updatedUser, setUpdatedUser] = useState(user);
+    const [placement, setPlacement] = useState(() => placementFromUser(user));
     const [showPassword, setShowPassword] = useState(false);
     const [passwordDraft, setPasswordDraft] = useState("");
     const [isDrawerOpen, setDrawerOpen] = useState(false); // State for the drawer
@@ -34,6 +36,7 @@ const UserCard = ({ user, isSelectionMode = false, isSelected = false, onSelectT
     useEffect(() => {
         if (isEditOpen) {
             setUpdatedUser(user);
+            setPlacement(placementFromUser(user));
             setPasswordDraft("");
             setHireDate(user.hireDate ? new Date(user.hireDate).toISOString().split("T")[0] : "");
         }
@@ -53,16 +56,16 @@ const UserCard = ({ user, isSelectionMode = false, isSelected = false, onSelectT
     };
 
     const handleUpdateUser = async () => {
-        const payload = { ...updatedUser, hireDate };
+        const payload = { ...withoutPlacement(updatedUser), hireDate, ...placementPayload(placement) };
         if (passwordDraft) {
             payload.password = passwordDraft;
         } else {
             delete payload.password;
         }
-        const { success } = await updateUser(user._id, payload);
+        const { success, message } = await updateUser(user._id, payload);
         toast({
             title: success ? 'Success' : 'Error',
-            description: success ? "User updated successfully" : "Failed to update user",
+            description: success ? "User updated successfully" : message || "Failed to update user",
             status: success ? 'success' : 'error',
             duration: 3000,
             isClosable: true,
@@ -77,10 +80,10 @@ const UserCard = ({ user, isSelectionMode = false, isSelected = false, onSelectT
     const toggleUserStatus = async (event) => {
         event?.stopPropagation();
         const newStatus = user.status === 'active' ? 'inactive' : 'active';
-        const { success } = await updateUser(user._id, { ...updatedUser, status: newStatus });
+        const { success, message } = await updateUser(user._id, { status: newStatus });
         toast({
             title: success ? 'Success' : 'Error',
-            description: success ? `User status updated to ${newStatus}` : "Failed to update user status",
+            description: success ? `User status updated to ${newStatus}` : message || "Failed to update user status",
             status: success ? 'success' : 'error',
             duration: 3000,
             isClosable: true,
@@ -287,25 +290,11 @@ const UserCard = ({ user, isSelectionMode = false, isSelected = false, onSelectT
                                     transform="translateY(-50%)"
                                 />
                             </Box>
-                            <Select
-                                placeholder="Select Role"
-                                value={updatedUser.role || ''}
-                                onChange={(e) => setUpdatedUser({ ...updatedUser, role: e.target.value })}
-                            >
-                                <option value="admin">Admin</option>
-                                <option value="customerservice">Customer Service</option>
-                                <option value="sales">Sales</option>
-                                <option value="salesmanager">Sales Manager</option>
-                            <option value="tradextv">tradextv</option>
-                            <option value="CustomerSuccessManager">Customer Success Manager</option>
-                            <option value="IT">IT</option>
-                            <option value="Enisra">Enisra</option>
-                            <option value="HR">HR</option>
-                            <option value="COO">COO</option>
-                            <option value="COO2">COO 2</option>
-                            <option value="reception">Reception</option>
-                            <option value="tessbinadmin">Tessbin Admin</option>
-                            </Select>
+                            <PositionFields
+                                columns={1}
+                                value={placement}
+                                onChange={(patch) => setPlacement((prev) => ({ ...prev, ...patch }))}
+                            />
                             <Input
                                 placeholder="Salary"
                                 name="salary"

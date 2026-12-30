@@ -4,6 +4,9 @@ import { ChakraProvider, Box, Flex, Text, CloseButton, extendTheme } from '@chak
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 
+// Page files that fail to load are retried once by utils/lazyPage.js.
+window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('te-reloaded-after-deploy'), 10000))
+
 const theme = extendTheme({
   fonts: {
     heading: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",

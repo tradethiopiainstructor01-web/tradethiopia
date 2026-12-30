@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import ITHelpCard from '../components/ITHelpCard';
 import {
   Alert,
   AlertIcon,
@@ -1398,6 +1399,8 @@ const EmployeeRequestsPage = ({ embedded = false }) => {
           </Button>
         </HStack>
       </Flex>
+
+      <ITHelpCard />
 
       {/* Tabs */}
       <Tabs index={tabIndex} onChange={handleTabChange} variant="soft-rounded" colorScheme="teal" isLazy>

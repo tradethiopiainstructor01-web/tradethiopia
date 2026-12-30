@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect } from 'react';
 import {
   Table, Thead, Tbody, Tr, Th, Td, TableContainer, Spinner,
@@ -47,7 +48,7 @@ const FollowUpTable = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/followups`);
+      const response = await axiosInstance.get(`/followups`);
       // The API returns array directly, not {success: true, data: [...]} structure
       // Map the backend fields to frontend expected fields
       const followUpsData = Array.isArray(response.data) 
@@ -77,7 +78,7 @@ const FollowUpTable = () => {
   const handleDelete = async (customerId) => {
     if (window.confirm("Are you sure you want to delete this follow-up?")) {
       try {
-        await axios.delete(`${import.meta.env.VITE_API_URL}/api/followups/${customerId}`);
+        await axiosInstance.delete(`/followups/${customerId}`);
         setFollowUps((prev) => prev.filter((c) => c?._id !== customerId));
         setFilteredFollowUps((prev) => prev.filter((c) => c?._id !== customerId));
         toast({
@@ -91,7 +92,7 @@ const FollowUpTable = () => {
         console.error("Error deleting follow-up:", error);
         toast({
           title: 'Error',
-          description: 'Failed to delete follow-up.',
+          description: error.response?.data?.message || 'Failed to delete follow-up.',
           status: 'error',
           duration: 5000,
           isClosable: true,

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const { attachListEvents } = require('../utils/listCache');
+const { canonicalRole, isKnownRole } = require('../constants/organization');
 
 const userSchema = new mongoose.Schema({
     points: {
@@ -29,9 +30,22 @@ const userSchema = new mongoose.Schema({
     },
     role: {
         type: String,
-        enum: ['admin', 'HR', 'hr', 'Enisra', 'enisra', 'ENSRA', 'sales', 'salesmanager', 'tradextv', 'customerservice', 'SocialmediaManager', 'socialmedia', 'Socialmedia', 'CustomerSuccessManager', 'TETV', 'IT', 'ITAdmin', 'ITManager', 'ITTeamLeader', 'ITLeader', 'ITStaff', 'ITOfficer', 'IT Team Leader', 'IT Staff', 'IT Manager', 'itadmin', 'itmanager', 'itteamleader', 'itleader', 'itstaff', 'itofficer', 'supervisor', 'Instructor', 'EventManager', 'COO', 'coo', 'COO2', 'coo2', 'COO 2', 'coo_2', '2coo', 'CEO', 'ceo', 'TradeXTV', 'finance', 'reception', 'TessbinAdmin', 'tessbinadmin', 'Tessbin', 'tessbin', 'Tessbin Admin', 'employee'],
+        // Official values are in constants/organization.js. Old spellings are still
+        // accepted and saved as the official one.
+        set: canonicalRole,
+        validate: {
+            validator: isKnownRole,
+            message: (props) => `"${props.value}" is not a known access role`,
+        },
         default: 'sales',
         index: true, // Add index for faster queries
+    },
+    // The HR-defined job this person holds; it sets role, department and jobTitle.
+    positionId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Position',
+        default: null,
+        index: true,
     },
     status: {
         type: String,
@@ -152,6 +166,9 @@ const userSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.Mixed, // Supports various types (e.g., URL, file path)
         required: false, // Optional
     },
+    // IT department specialty (e.g. backend_developer), set by the IT Manager or Team Leader.
+    itSpecialty: { type: String, default: '', trim: true, maxlength: 40 },
+    itSpecialtyNote: { type: String, default: '', trim: true, maxlength: 140 },
     infoStatus: {
         type: String,
         default: 'pending',
@@ -169,6 +186,23 @@ const userSchema = new mongoose.Schema({
     examBypass: {
         type: Boolean,
         default: false,
+    },
+    // Recorded by HR: the last working day. A resigned account is also inactive.
+    resignedAt: { type: Date, default: null },
+    resignationNote: { type: String, default: '', maxlength: 500 },
+    resignationRecordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    // Every time a resignation was recorded, undone or ended by reactivating, never removed.
+    resignationHistory: {
+        type: [{
+            _id: false,
+            action: { type: String, enum: ['resigned', 'undone', 'reactivated'], required: true },
+            date: Date,
+            note: { type: String, default: '' },
+            by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+            byName: { type: String, default: '' },
+            at: { type: Date, default: Date.now },
+        }],
+        default: undefined,
     },
     hireDate: {
         type: Date,

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import axiosInstance from '../services/axiosInstance';
 import {
   Drawer,
   DrawerBody,
@@ -42,7 +43,7 @@ const AssetDetailDrawer = ({ isOpen, onClose, selectedAsset, setSelectedAsset, h
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/users`);
+        const response = await axiosInstance.get(`/users`);
         console.log("API Response:", response.data); // Log the response
 
         // Ensure the response is an array

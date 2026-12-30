@@ -19,5 +19,11 @@
       "src": "/(.*)",
       "dest": "/api/index.js"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/it-projects/cron/daily",
+      "schedule": "0 4 * * *"
+    }
   ]
 }

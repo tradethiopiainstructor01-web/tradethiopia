@@ -1,5 +1,6 @@
 // middleware to authorize based on user roles
-const normalizeRole = (role) => (role || '').toString().trim().toLowerCase();
+// "IT Officer", "ITOfficer" and "it_officer" are the same role.
+const normalizeRole = (role) => (role || '').toString().toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Authorize if the user's normalized role matches any allowed role (case/space insensitive)
 const authorizeRoles = (...allowedRoles) => (req, res, next) => {

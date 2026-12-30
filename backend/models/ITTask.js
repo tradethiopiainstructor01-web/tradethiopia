@@ -14,6 +14,66 @@ const ITTaskSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   attachments: [{ type: String }], // Array of file URLs
   status: { type: String, enum: ['pending', 'ongoing', 'done'], default: 'pending' },
+  taskKind: { type: String, enum: ['project', 'quick'], default: 'project' },
+  // Business area for reporting; '' = inherit from the project.
+  workCategory: { type: String, enum: ['', 'ecommerce', 'tesbinn', 'enisra', 'tradex', 'internal_systems', 'external_systems', 'it_support'], default: '' },
+  project: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
+  sprint: { type: mongoose.Schema.Types.ObjectId, ref: 'Sprint', default: null },
+  // Jira-style issue tracking fields (project tasks)
+  issueType: { type: String, enum: ['task', 'story', 'bug', 'epic', 'improvement'], default: 'task' },
+  issueKey: { type: String, default: '' },
+  issueNumber: { type: Number },
+  storyPoints: { type: Number, min: 0, default: null },
+  labels: [{ type: String, trim: true }],
+  epic: { type: mongoose.Schema.Types.ObjectId, ref: 'ITTask', default: null },
+  rank: { type: Number, default: 0 },
+  estimateHours: { type: Number, min: 0, default: null },
+  subtasks: [{
+    title: { type: String, required: true, trim: true },
+    done: { type: Boolean, default: false },
+    assignee: { type: String, default: '' },
+    createdAt: { type: Date, default: Date.now }
+  }],
+  workLogs: [{
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: false },
+    userName: { type: String, default: '' },
+    hours: { type: Number, required: true, min: 0 },
+    note: { type: String, default: '' },
+    loggedAt: { type: Date, default: Date.now },
+    createdAt: { type: Date, default: Date.now }
+  }],
+  links: [{
+    linkType: { type: String, enum: ['blocks', 'blocked_by', 'relates_to', 'duplicates', 'duplicated_by'], required: true },
+    task: { type: mongoose.Schema.Types.ObjectId, ref: 'ITTask', required: true },
+    createdAt: { type: Date, default: Date.now }
+  }],
+  watchers: [{ type: String }],
+  delegations: [{
+    from: { type: String, default: '' },
+    to: { type: String, required: true },
+    note: { type: String, default: '' },
+    byUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date, default: Date.now }
+  }],
+  startedAt: { type: Date },
+  reopenCount: { type: Number, default: 0 },
+  returnCount: { type: Number, default: 0 },
+  // Manager's review of finished work (quality 1-5, creative solution flag).
+  qualityReview: {
+    rating: { type: Number, min: 1, max: 5 },
+    creative: { type: Boolean, default: false },
+    note: { type: String, default: '' },
+    byName: { type: String, default: '' },
+    at: { type: Date },
+  },
+  // Recognition from teammates or the manager.
+  kudos: [{
+    fromName: { type: String, default: '' },
+    kind: { type: String, enum: ['fast', 'creative', 'quality', 'helpful', 'teamwork'], default: 'quality' },
+    note: { type: String, default: '' },
+    at: { type: Date, default: Date.now },
+  }],
+  resolvedAt: { type: Date },
   workflowStatus: {
     type: String,
     enum: ['pending', 'assigned', 'in_progress', 'submitted', 'approved', 'rejected', 'completed'],
@@ -38,6 +98,42 @@ const ITTaskSchema = new mongoose.Schema({
   requestedBy: { type: String, default: '' },
   requestedDepartment: { type: String, default: '' },
   requestSource: { type: String, default: '' },
+  // Requests inbox: 'new' waits for triage, then 'accepted' or 'declined'.
+  // Recurring duties: which duty created this task, and for which due date.
+  recurringDuty: { type: mongoose.Schema.Types.ObjectId, ref: 'ITRecurringDuty', default: null },
+  recurrenceDate: { type: String, default: '' },
+  lastReminderAt: { type: Date },
+  // Checklist templates: which template created this task and who it is about.
+  template: { type: mongoose.Schema.Types.ObjectId, ref: 'ITTemplate', default: null },
+  templateKind: { type: String, default: '' },
+  checklistFor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  offboardingFor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  // Code linked to this task through its issue key (commits and pull requests on GitHub).
+  devLinks: [{
+    kind: { type: String, enum: ['commit', 'pr'], required: true },
+    ref: { type: String, required: true }, // commit sha or PR number
+    title: { type: String, default: '' },
+    url: { type: String, default: '' },
+    actor: { type: String, default: '' },
+    state: { type: String, enum: ['committed', 'open', 'merged', 'merged_other'], default: 'committed' },
+    branch: { type: String, default: '' },
+    at: { type: Date },
+    _id: false,
+  }],
+  // Offboarding ends with the IT Manager's clearance; nobody else can close it.
+  clearance: {
+    status: { type: String, enum: ['', 'requested', 'granted', 'returned'], default: '' },
+    requestedAt: { type: Date },
+    requestedByName: { type: String, default: '' },
+    decidedAt: { type: Date },
+    decidedByName: { type: String, default: '' },
+    note: { type: String, default: '', maxlength: 1000 },
+  },
+  intakeStatus: { type: String, enum: ['', 'new', 'accepted', 'declined'], default: '' },
+  requestType: { type: String, default: '' },
+  declineReason: { type: String, default: '' },
+  triagedAt: { type: Date },
+  triagedByName: { type: String, default: '' },
   ticketCategory: { type: String, default: '' },
   priority: { type: String, default: 'normal' },
   supportRequestNote: { type: String, default: '' },
@@ -93,5 +189,60 @@ const ITTaskSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
   }]
 }, { timestamps: true, strict: false });
+
+ITTaskSchema.index({ project: 1, sprint: 1 });
+
+// Keep resolvedAt in step with completion so burndown / created-vs-resolved
+// reports have a real resolution timestamp regardless of which endpoint
+// changed the status.
+// Lifecycle timestamps used for performance metrics:
+// startedAt (first time work began), resolvedAt (finished), reopenCount
+// (finished work that had to be reopened), returnCount (sent back from review).
+ITTaskSchema.post('init', function rememberWorkflow() {
+  this.$locals.prevWorkflow = this.workflowStatus;
+});
+
+ITTaskSchema.pre('save', function trackLifecycle(next) {
+  // An offboarding checklist cannot be closed (board drag, bulk, approve…) without the
+  // IT Manager's clearance: trying to finish it asks for clearance instead.
+  if (this.templateKind === 'offboarding' && this.clearance?.status !== 'granted'
+    && (this.status === 'done' || ['completed', 'approved'].includes(this.workflowStatus))) {
+    this.status = 'ongoing';
+    this.workflowStatus = 'submitted';
+    this.approvalStatus = 'pending_approval';
+    if (this.clearance?.status !== 'requested') {
+      this.set('clearance', { status: 'requested', requestedAt: new Date(), requestedByName: this.$locals.actorName || '' });
+    }
+  }
+  const isDone = this.status === 'done' || ['completed', 'approved'].includes(this.workflowStatus);
+  // The clock starts when work really begins, not when it is merely assigned.
+  const isActive = !isDone && (['in_progress', 'submitted'].includes(this.workflowStatus)
+    || (this.status === 'ongoing' && !['pending', 'assigned'].includes(this.workflowStatus)));
+  if (isActive && !this.startedAt) this.startedAt = new Date();
+  if (isDone && !this.resolvedAt) this.resolvedAt = new Date();
+  if (!isDone && this.resolvedAt) {
+    this.resolvedAt = undefined;
+    this.reopenCount = (this.reopenCount || 0) + 1;
+  }
+  const prev = this.$locals.prevWorkflow;
+  if (this.isModified('workflowStatus') && prev === 'submitted'
+    && ['rejected', 'in_progress', 'assigned', 'pending'].includes(this.workflowStatus)) {
+    this.returnCount = (this.returnCount || 0) + 1;
+  }
+  this.$locals.prevWorkflow = this.workflowStatus;
+  next();
+});
+
+// One task per duty occurrence, even if two servers run the scheduler at once.
+ITTaskSchema.index(
+  { recurringDuty: 1, recurrenceDate: 1 },
+  { unique: true, partialFilterExpression: { recurringDuty: { $type: 'objectId' } } },
+);
+
+// One offboarding checklist per person who leaves.
+ITTaskSchema.index(
+  { offboardingFor: 1 },
+  { unique: true, partialFilterExpression: { offboardingFor: { $type: 'objectId' } } },
+);
 
 module.exports = mongoose.model('ITTask', ITTaskSchema);

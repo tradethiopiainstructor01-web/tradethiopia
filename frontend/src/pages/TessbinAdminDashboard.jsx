@@ -74,6 +74,7 @@ import axiosInstance from '../services/axiosInstance';
 import TessbinKpiReportsView from '../components/tessbin/TessbinKpiReportsView';
 import { fetchExternalCourses } from '../services/api';
 import { useUserStore } from '../store/user';
+import { isReportLeader } from '../utils/departmentReports';
 import TessbinDataAnalyticsView from '../components/tessbin/TessbinDataAnalyticsView';
 import TessbinCSRegisteredUsersView from '../components/tessbin/TessbinCSRegisteredUsersView';
 import TessbinCOCStudentsListView from '../components/tessbin/TessbinCOCStudentsListView';
@@ -512,6 +513,13 @@ const TessbinAdminDashboard = () => {
               </HStack>
             );
           })}
+          {isReportLeader(currentUser) && (
+            <HStack as="button" w="full" py={3.5} px={4} borderRadius="xl" spacing={3.5} fontWeight="600" transition="all 0.2s"
+              _hover={{ bg: 'rgba(255,255,255,0.1)', transform: 'translateX(3px)' }} onClick={() => navigate('/department-report')}>
+              <Icon as={FiFileText} boxSize="19px" color="#94A3B8" />
+              <Text fontSize="13px" color="white">Report to COO</Text>
+            </HStack>
+          )}
         </VStack>
       </Box>
 

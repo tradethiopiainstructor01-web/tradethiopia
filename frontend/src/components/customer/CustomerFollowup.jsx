@@ -1,3 +1,4 @@
+import axiosInstance from '../../services/axiosInstance';
 import { readTrainingImportRows, prepareTrainingImport, isSpreadsheetFile } from "../../utils/tesbinnCsv";
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import axios from "axios";
@@ -552,7 +553,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       setLoading(true);
     }
     try {
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/followups`);
+      const response = await axiosInstance.get(`/followups`);
       if (Array.isArray(response.data)) {
         const normalized = response.data.map((item) => ({
           ...item,
@@ -766,7 +767,6 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     setIsSavingPending(true);
     const isBuyer = pendingForm.type === "buyer";
     const endpoint = `${import.meta.env.VITE_API_URL}/api/${isBuyer ? "buyers" : "sellers"}`;
-    const followupEndpoint = `${import.meta.env.VITE_API_URL}/api/followups`;
     const defaultDeadline = new Date();
     defaultDeadline.setDate(defaultDeadline.getDate() + 7);
     const payload = {
@@ -801,7 +801,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     };
 
     try {
-      const followupResponse = await axios.post(followupEndpoint, followupPayload);
+      const followupResponse = await axiosInstance.post("/followups", followupPayload);
       prependFollowupToLists(followupResponse.data);
       toast({
         title: "Follow-up added",
@@ -1951,12 +1951,12 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       const serviceProvided = providedServices.join(", ");
       const serviceNotProvided = notProvidedServices.join(", ");
 
-      const response = await axios.patch(`${import.meta.env.VITE_API_URL}/api/followups/${id}/services`, {
+      const response = await axiosInstance.patch(`/followups/${id}/services`, {
         serviceProvided,
         serviceNotProvided,
       });
 
-      const dataResponse = await axios.get(`${import.meta.env.VITE_API_URL}/api/followups`);
+      const dataResponse = await axiosInstance.get(`/followups`);
       setData(dataResponse.data);
 
       setUpdatedServiceProvided("");
@@ -2045,7 +2045,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const handleIncrementAttempt = async (type) => {
     if (!activityTarget) return;
     try {
-      const res = await axios.patch(`${import.meta.env.VITE_API_URL}/api/followups/${activityTarget._id}/attempts`, { type });
+      const res = await axiosInstance.patch(`/followups/${activityTarget._id}/attempts`, { type });
       const updated = res.data;
       updateLocalFollowup(activityTarget._id, () => updated);
       setActivityTarget(updated);
@@ -2067,7 +2067,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const handleSavePriority = async () => {
     if (!activityTarget) return;
     try {
-      const res = await axios.patch(`${import.meta.env.VITE_API_URL}/api/followups/${activityTarget._id}/priority`, {
+      const res = await axiosInstance.patch(`/followups/${activityTarget._id}/priority`, {
         priority: activityPriority,
       });
       const updated = res.data;
@@ -2091,7 +2091,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const handleAddCommunication = async () => {
     if (!activityTarget || !activityChannel) return;
     try {
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/followups/${activityTarget._id}/communications`, {
+      const res = await axiosInstance.post(`/followups/${activityTarget._id}/communications`, {
         channel: activityChannel,
         note: activityNote,
       });
@@ -2202,7 +2202,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     }
     setIsBulkSending(true);
     try {
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/followups/bulk-email`, {
+      await axiosInstance.post(`/followups/bulk-email`, {
         ids: selectedFollowupIds,
         subject: bulkSubject,
         body: bulkBody,
@@ -2238,7 +2238,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     setConversationOpen(true);
     setConversationLoading(true);
     try {
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/followups/${client._id}/messages`);
+      const res = await axiosInstance.get(`/followups/${client._id}/messages`);
       setConversationMessages(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       toast({
@@ -2255,7 +2255,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const sendConversationMessage = async () => {
     if (!conversationTarget || !conversationText.trim()) return;
     try {
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/followups/${conversationTarget._id}/messages`, {
+      const res = await axiosInstance.post(`/followups/${conversationTarget._id}/messages`, {
         body: conversationText,
         sender: currentUserId || "Agent",
       });
@@ -2287,7 +2287,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     }
 
     try {
-      const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/followups/${selectedClient._id}/notes`, { text: note });
+      const response = await axiosInstance.post(`/followups/${selectedClient._id}/notes`, { text: note });
       if (response.status === 200 || response.status === 201) {
         toast({
           title: "Note added",
@@ -2322,7 +2322,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
 
   const handleUpdateLastCalled = async () => {
     try {
-      const response = await axios.patch(`${import.meta.env.VITE_API_URL}/api/followups/${selectedClient._id}/lastCalled`);
+      const response = await axiosInstance.patch(`/followups/${selectedClient._id}/lastCalled`);
       const updatedTime = response.data.lastCalled;
       alert("Last called time updated successfully.");
       setSelectedClient((prev) => ({ ...prev, lastCalled: updatedTime }));
@@ -2353,11 +2353,11 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const handleDeleteCustomer = async (id) => {
     if (!window.confirm("Are you sure you want to delete this customer?")) return;
     try {
-      await axios.delete(`${import.meta.env.VITE_API_URL}/api/followups/${id}`);
+      await axiosInstance.delete(`/followups/${id}`);
       alert("Customer deleted successfully.");
       fetchData();
     } catch (err) {
-      alert("Failed to delete customer.");
+      alert(err.response?.data?.message || "Failed to delete customer.");
     }
   };
 

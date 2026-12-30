@@ -29,6 +29,12 @@ export const getItPersona = (user = {}) => {
       label: 'IT Manager',
       description: 'Full platform visibility, project controls, and user administration.',
       canViewAllTasks: true,
+      isManager: true,
+      canAssignManagers: true,
+      canManageProjects: true,
+      canCreateProjects: true,
+      canManageProjectTeam: true,
+      canRunSprints: true,
       canManageUsers: true,
       canDeleteTasks: true,
       canCreateTasks: true,
@@ -48,9 +54,16 @@ export const getItPersona = (user = {}) => {
     return {
       key: IT_ROLE_KEYS.TEAM_LEADER,
       label: 'IT Team Leader',
-      description: 'Views and manages only tasks where they are the task leader or personally assigned.',
-      canViewAllTasks: false,
-      canViewLedTasks: true,
+      description: 'Runs project delivery: sprints, boards, requests, and assigning work to the team.',
+      canViewAllTasks: true,
+      isManager: false,
+      canAssignManagers: false,
+      canManageProjects: false,
+      // Creates projects and manages their teams; delete still goes through the Manager.
+      canCreateProjects: true,
+      canManageProjectTeam: true,
+      canRunSprints: true,
+      canRequestProjectDelete: true,
       canManageUsers: false,
       canDeleteTasks: false,
       canCreateTasks: true,
@@ -64,7 +77,7 @@ export const getItPersona = (user = {}) => {
 
   return {
     key: IT_ROLE_KEYS.STAFF,
-    label: 'IT Staff',
+    label: 'IT Officer',
     description: 'Views assigned work, receives task reminders, keeps notes, and tracks personal KPIs.',
     canViewAllTasks: false,
     canManageUsers: false,
@@ -98,6 +111,19 @@ export const isTaskAssignedToUser = (task = {}, user = {}) => {
     (leader && aliases.includes(leader))
     || (task.assignedTo || []).some((assignee) => aliases.includes(String(assignee).trim().toLowerCase()))
   );
+};
+
+/** Is this person one of the task's assignees? Matches name, username, email or id, ignoring case and spaces. */
+export const isAssigneeOf = (task = {}, user = {}) => {
+  const aliases = getUserTaskAliases(user);
+  return (task.assignedTo || []).some((a) => aliases.includes(String(a).trim().toLowerCase()));
+};
+
+/** My work: tasks assigned to me, or led by me when nobody is assigned. */
+export const isMyTask = (task = {}, user = {}) => {
+  if ((task.assignedTo || []).length) return isAssigneeOf(task, user);
+  const leader = String(task.taskLeader || '').trim().toLowerCase();
+  return Boolean(leader) && getUserTaskAliases(user).includes(leader);
 };
 
 export const filterTasksForPersona = (tasks = [], persona, user) => {

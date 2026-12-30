@@ -11,7 +11,12 @@ const { File } = require('node-fetch-native-with-agent'); // Import File class
 const { ethiopianToGregorianDate, validateEthiopianDate } = require('../utils/ethiopianCalendar.js');
 const { syncDocumentLicenseNotification } = require('../services/documentLicenseReminderService.js');
 
+const { protect } = require('../middleware/auth');
+const { hrOnly, scopeList, scopeUpload, ownerOrHr } = require('../middleware/documentAccess');
+
 const router = express.Router();
+router.use(protect);
+const ownDocument = ownerOrHr(async (id) => (await Document.findById(id).select('userId'))?.userId);
 const leaveSubcategories = new Set([
     'Annual Leave',
     'Sick Leave',
@@ -53,7 +58,7 @@ const uploadEmployeeDocument = (req, res, next) => {
 };
 
 // Upload a document to Appwrite Storage
-router.post('/', uploadEmployeeDocument, async (req, res) => {
+router.post('/', uploadEmployeeDocument, scopeUpload, async (req, res) => {
     try {
         const {
             title,
@@ -152,7 +157,7 @@ router.post('/', uploadEmployeeDocument, async (req, res) => {
 });
 
 // Get all documents
-router.get('/', async (req, res) => {
+router.get('/', scopeList, async (req, res) => {
     try {
         // Filter by section, userId, or employeeName if provided
         const filter = {};
@@ -178,7 +183,7 @@ router.get('/', async (req, res) => {
 });
 
 // Get a document by ID
-router.get('/:id', async (req, res) => {
+router.get('/:id', ownDocument, async (req, res) => {
     try {
         const document = await Document.findById(req.params.id).populate('category');
         if (!document) {
@@ -198,7 +203,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // Update a document (without changing the file)
-router.put('/:id', async (req, res) => {
+router.put('/:id', hrOnly, async (req, res) => {
     try {
         const { title, categoryId, category, subcategory, department, section } = req.body;
 
@@ -246,7 +251,7 @@ router.put('/:id', async (req, res) => {
 
 
 // Partially update a document (without changing the file)
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', hrOnly, async (req, res) => {
     try {
         const { title, categoryId, category, subcategory, department, section, documentDate, documentYear, licenseSchedule } = req.body;
         const nextCategoryId = categoryId || category;
@@ -339,7 +344,7 @@ router.patch('/:id', async (req, res) => {
 });
 
 // Delete a document and its file from Appwrite Storage
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', ownDocument, async (req, res) => {
     try {
         const document = await Document.findById(req.params.id);
         if (!document) {

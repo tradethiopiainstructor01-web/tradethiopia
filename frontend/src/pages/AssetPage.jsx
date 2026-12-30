@@ -1,4 +1,5 @@
 // src/pages/AssetPage.js
+import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect } from 'react';
 import { Box, Heading, IconButton, useDisclosure } from '@chakra-ui/react';
 import { AddIcon } from '@chakra-ui/icons';
@@ -13,7 +14,7 @@ const AssetPage = () => {
 
   useEffect(() => {
     const fetchAssets = async () => {
-      const response = await axios.get('/api/assets');
+      const response = await axiosInstance.get('/assets');
       setAssets(response.data);
     };
     fetchAssets();
@@ -21,7 +22,7 @@ const AssetPage = () => {
 
   const handleAssetAdded = () => {
     // Fetch updated assets after an asset is added or updated
-    axios.get('/api/assets').then((response) => {
+    axiosInstance.get('/assets').then((response) => {
       setAssets(response.data);
     });
   };

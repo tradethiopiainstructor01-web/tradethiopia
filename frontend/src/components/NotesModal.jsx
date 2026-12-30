@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect } from 'react';
 import {
   Modal,
@@ -27,7 +28,7 @@ const NotesModal = ({ isOpen, onClose, customer, onSave }) => {
   const handleNoteAction = async () => {
     if (customer) {
       try {
-        const response = await axios.put(`${import.meta.env.VITE_API_URL}/api/followup/${customer._id}`, {
+        const response = await axiosInstance.put(`/followup/${customer._id}`, {
           action,
           note: action === 'edit' ? { oldNote: customer.notes[0], newNote: note } : note, // Adjust based on action
         });

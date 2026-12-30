@@ -1,3 +1,4 @@
+import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect } from 'react';
 import { Formik, Form, Field } from 'formik';
 import * as Yup from 'yup';
@@ -29,7 +30,7 @@ const AssetCategoryForm = () => {
       try {
         setLoading(true);
         setError(null);
-        const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/assetcategories`);
+        const response = await axiosInstance.get(`/assetcategories`);
         // The API returns {success: true, data: [...]} structure
         // We need to extract the actual categories array from response.data.data
         const categoriesData = response.data && response.data.data ? response.data.data : [];
@@ -83,7 +84,7 @@ const AssetCategoryForm = () => {
         name: values.name,
         parent: values.subsubcategory || values.subcategory || values.parent || null,
       };
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/assetcategories`, dataToSend);
+      await axiosInstance.post(`/assetcategories`, dataToSend);
       toast({
         title: "Category created.",
         description: "Your new category has been successfully created.",
@@ -96,7 +97,7 @@ const AssetCategoryForm = () => {
       setSubSubcategories([]);
       
       // Refresh categories
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/assetcategories`);
+      const response = await axiosInstance.get(`/assetcategories`);
       const categoriesData = response.data && response.data.data ? response.data.data : [];
       setCategories(categoriesData);
     } catch (error) {

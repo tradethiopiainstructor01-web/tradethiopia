@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Center, Spinner } from '@chakra-ui/react';
+import PageLoader from '../components/PageLoader';
 import { Navigate } from 'react-router-dom';
 import axiosInstance from '../services/axiosInstance';
 import ProtectedRoute from './ProtectedRoute';
@@ -20,7 +20,7 @@ const ApprovalCheck = ({ children }) => {
   }, []);
 
   if (state === 'checking') {
-    return <Center minH="100vh"><Spinner color="teal.500" size="xl" /></Center>;
+    return <PageLoader />;
   }
   if (state !== 'approved') return <Navigate to="/employee-info" replace />;
   return children;

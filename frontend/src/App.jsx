@@ -1,133 +1,137 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
+import lazyPage from './utils/lazyPage';
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useUserStore } from "./store/user";
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const CreatePage = lazy(() => import("./pages/CreatePage"));
-const CreateQuiz = lazy(() => import("./pages/CreateQuiz"));
-const Addresource = lazy(() => import("./pages/Addresource"));
-const HomePage = lazy(() => import("./pages/HomePage"));
+const Dashboard = lazyPage(() => import("./pages/Dashboard"));
+const CreatePage = lazyPage(() => import("./pages/CreatePage"));
+const DepartmentsPage = lazyPage(() => import("./pages/DepartmentsPage"));
+const CreateQuiz = lazyPage(() => import("./pages/CreateQuiz"));
+const Addresource = lazyPage(() => import("./pages/Addresource"));
+const HomePage = lazyPage(() => import("./pages/HomePage"));
 import WelcomePage from "./pages/WelcomePage";
 import LoginPage from "./pages/LoginPage";
-const CustomerFollowUpForm = lazy(() => import("./components/CustomerFollowForm.jsx"));
-const FollowUpList = lazy(() => import("./components/FollowUpList"));
-const SecondPage = lazy(() => import("./pages/SecondPage"));
-const ThirdPage = lazy(() => import("./pages/ThirdPage"));
-const FourthPage = lazy(() => import("./pages/FourthPage"));
-const FifthPage = lazy(() => import("./pages/FifthPage.jsx"));
-const QuizPage = lazy(() => import("./pages/quizPage.jsx"));
-const Sdashboard = lazy(() => import("./pages/sales/Sdashboard.jsx"));
-const Srequest = lazy(() => import("./pages/sales/Srequest.jsx"));
-const FinanceLayout = lazy(() => import("./pages/sales/FinanceLayout.jsx"));
-const PDFList = lazy(() => import('./components/PDFList'));
-const InfoForm = lazy(() => import('./pages/InfoForm'));
-const EmployeeInfoPage = lazy(() => import('./pages/EmployeeInfoPage'));
-const DocumentUploadForm = lazy(() => import('./components/DocumentUploadForm'));
-const DocumentList = lazy(() => import('./components/DocumentList'));
-const Category = lazy(() => import('./components/category'));
-const AssetCategoryPage = lazy(() => import("./pages/AssetCategoryPage.jsx"));
-const AssetManagementPage = lazy(() => import("./pages/AssetManagementPage.jsx"));
-const EmployeeFileUploadForm = lazy(() => import("./pages/EmployeeFileUploadForm"));
-const TTV = lazy(() => import("./pages/ttv.jsx"));
-const EmployeeDocumentList = lazy(() => import('./components/EmployeeDocument'));
-const CustomerFollowup = lazy(() => import("./components/customer/CustomerFollowup.jsx"));
-const AddCustomer = lazy(() => import("./components/customer/AddCustomer"));
-const CDashboard = lazy(() => import("./components/customer/Cdashboard"));
-const CustomerReport = lazy(() => import("./components/customer/CustomerReport"));
-const CustomerFollowupReport = lazy(() => import("./components/customer/CustomerFollowupReport"));
-const VideoList = lazy(() => import('./components/customer/VideoList'));
-const UploadResource = lazy(() => import('./components/customer/UploadPage'));
-const TrainingPage = lazy(() => import("./components/customer/TrainingPage"));
-const WaitingForApproval = lazy(() => import("./pages/WaitingForApproval"));
-const ComingSoonPage = lazy(() => import("./pages/ComingSoonPage"));
-const AdminTrainingUpload = lazy(() => import("./pages/AdminTrainingUpload"));
-const AdminCustomerReport = lazy(() => import('./components/AdminCSReport.jsx'));
-const CustomerSettings = lazy(() => import("./components/customer/CustomerSettings"));
-const CustomerUserManagement = lazy(() => import("./components/customer/CustomerUserManagement"));
-const StudentVerificationPage = lazy(() => import("./pages/StudentVerificationPage"));
-const ReceptionDashboard = lazy(() => import('./pages/ReceptionDashboard'));
-const CooTwoDashboard = lazy(() => import("./pages/coo2/CooTwoDashboard"));
-const HRTrainingPage = lazy(() => import('./pages/HRTrainingPage.jsx'));
-const ENISRALayout = lazy(() => import("./components/ENSRA/ENSRALayout"));
-const ENISRAEnhancedDashboard = lazy(() => import("./components/ENSRA/ENISRAEnhancedDashboard"));
-const ENISRANoticeBoard = lazy(() => import("./components/ENSRA/ENSRANoticeBoard"));
-const ENISRARequestEmbedded = lazy(() => import("./components/ENSRA/ENISRARequestEmbedded"));
-const ENISRAFollowUp = lazy(() => import("./components/ENSRA/ENISRAFollowUp"));
+const CustomerFollowUpForm = lazyPage(() => import("./components/CustomerFollowForm.jsx"));
+const FollowUpList = lazyPage(() => import("./components/FollowUpList"));
+const SecondPage = lazyPage(() => import("./pages/SecondPage"));
+const ThirdPage = lazyPage(() => import("./pages/ThirdPage"));
+const FourthPage = lazyPage(() => import("./pages/FourthPage"));
+const FifthPage = lazyPage(() => import("./pages/FifthPage.jsx"));
+const QuizPage = lazyPage(() => import("./pages/quizPage.jsx"));
+const Sdashboard = lazyPage(() => import("./pages/sales/Sdashboard.jsx"));
+const Srequest = lazyPage(() => import("./pages/sales/Srequest.jsx"));
+const FinanceLayout = lazyPage(() => import("./pages/sales/FinanceLayout.jsx"));
+const PDFList = lazyPage(() => import('./components/PDFList'));
+const InfoForm = lazyPage(() => import('./pages/InfoForm'));
+const EmployeeInfoPage = lazyPage(() => import('./pages/EmployeeInfoPage'));
+const DocumentUploadForm = lazyPage(() => import('./components/DocumentUploadForm'));
+const DocumentList = lazyPage(() => import('./components/DocumentList'));
+const Category = lazyPage(() => import('./components/category'));
+const AssetCategoryPage = lazyPage(() => import("./pages/AssetCategoryPage.jsx"));
+const AssetManagementPage = lazyPage(() => import("./pages/AssetManagementPage.jsx"));
+const EmployeeFileUploadForm = lazyPage(() => import("./pages/EmployeeFileUploadForm"));
+const TTV = lazyPage(() => import("./pages/ttv.jsx"));
+const EmployeeDocumentList = lazyPage(() => import('./components/EmployeeDocument'));
+const CustomerFollowup = lazyPage(() => import("./components/customer/CustomerFollowup.jsx"));
+const AddCustomer = lazyPage(() => import("./components/customer/AddCustomer"));
+const CDashboard = lazyPage(() => import("./components/customer/Cdashboard"));
+const CustomerReport = lazyPage(() => import("./components/customer/CustomerReport"));
+const CustomerFollowupReport = lazyPage(() => import("./components/customer/CustomerFollowupReport"));
+const VideoList = lazyPage(() => import('./components/customer/VideoList'));
+const UploadResource = lazyPage(() => import('./components/customer/UploadPage'));
+const TrainingPage = lazyPage(() => import("./components/customer/TrainingPage"));
+const WaitingForApproval = lazyPage(() => import("./pages/WaitingForApproval"));
+const ComingSoonPage = lazyPage(() => import("./pages/ComingSoonPage"));
+const AdminTrainingUpload = lazyPage(() => import("./pages/AdminTrainingUpload"));
+const AdminCustomerReport = lazyPage(() => import('./components/AdminCSReport.jsx'));
+const CustomerSettings = lazyPage(() => import("./components/customer/CustomerSettings"));
+const CustomerUserManagement = lazyPage(() => import("./components/customer/CustomerUserManagement"));
+const StudentVerificationPage = lazyPage(() => import("./pages/StudentVerificationPage"));
+const ReceptionDashboard = lazyPage(() => import('./pages/ReceptionDashboard'));
+const CooTwoDashboard = lazyPage(() => import("./pages/coo2/CooTwoDashboard"));
+const HRTrainingPage = lazyPage(() => import('./pages/HRTrainingPage.jsx'));
+const ENISRALayout = lazyPage(() => import("./components/ENSRA/ENSRALayout"));
+const ENISRAEnhancedDashboard = lazyPage(() => import("./components/ENSRA/ENISRAEnhancedDashboard"));
+const ENISRANoticeBoard = lazyPage(() => import("./components/ENSRA/ENSRANoticeBoard"));
+const ENISRARequestEmbedded = lazyPage(() => import("./components/ENSRA/ENISRARequestEmbedded"));
+const ENISRAFollowUp = lazyPage(() => import("./components/ENSRA/ENISRAFollowUp"));
 import ProtectedRoute from "./routes/ProtectedRoute";
 import ApprovedOnboardingRoute from "./routes/ApprovedOnboardingRoute";
 import DashboardPermitRoute from "./routes/DashboardPermitRoute";
 import RoleProtectedRoute from "./components/RoleProtectedRoute";
-const InstructorLayout = lazy(() => import("./components/instructor/InstructorLayout"));
-const InstructorDashboard = lazy(() => import("./pages/instructor/Dashboard"));
-const InstructorRequest = lazy(() => import("./pages/instructor/Request"));
-const InstructorNoticeBoard = lazy(() => import("./pages/instructor/NoticeBoard"));
-const SalesManagerLayout = lazy(() => import("./components/salesmanager/Layout"));
-const SalesManagerDashboard = lazy(() => import("./components/salesmanager/SalesManagerDashboard"));
+const InstructorLayout = lazyPage(() => import("./components/instructor/InstructorLayout"));
+const InstructorDashboard = lazyPage(() => import("./pages/instructor/Dashboard"));
+const InstructorRequest = lazyPage(() => import("./pages/instructor/Request"));
+const InstructorNoticeBoard = lazyPage(() => import("./pages/instructor/NoticeBoard"));
+const SalesManagerLayout = lazyPage(() => import("./components/salesmanager/Layout"));
+const SalesManagerDashboard = lazyPage(() => import("./components/salesmanager/SalesManagerDashboard"));
 import SalesManagerProtectedRoute from "./components/salesmanager/SalesManagerProtectedRoute";
-const CustomerMessagesPage = lazy(() => import("./pages/CustomerMessagesPage.jsx"));
-const EmployeePayrollView = lazy(() => import("./components/Payroll/EmployeePayrollView"));
-const KPIScorecardPage = lazy(() => import("./pages/sales/KPIScorecardPage"));
-const SalesCooKpiPage = lazy(() => import("./pages/sales/SalesCooKpiPage"));
-const CustomerKPIPage = lazy(() => import("./pages/customer/CustomerKPIPage"));
-const HrKpiPage = lazy(() => import("./pages/HrKpiPage"));
-const FinanceCooKpiPage = lazy(() => import("./pages/finance/FinanceCooKpiPage"));
+const CustomerMessagesPage = lazyPage(() => import("./pages/CustomerMessagesPage.jsx"));
+const EmployeePayrollView = lazyPage(() => import("./components/Payroll/EmployeePayrollView"));
+const KPIScorecardPage = lazyPage(() => import("./pages/sales/KPIScorecardPage"));
+const SalesCooKpiPage = lazyPage(() => import("./pages/sales/SalesCooKpiPage"));
+const CustomerKPIPage = lazyPage(() => import("./pages/customer/CustomerKPIPage"));
+const HrKpiPage = lazyPage(() => import("./pages/HrKpiPage"));
+const FinanceCooKpiPage = lazyPage(() => import("./pages/finance/FinanceCooKpiPage"));
 
-const MessagesPage = lazy(() => import("./pages/MessagesPage"));
-const SalesMessagesPage = lazy(() => import("./pages/SalesMessagesPage"));
-const FinanceMessagesPage = lazy(() => import("./pages/FinanceMessagesPage"));
-const RedirectMessagesPage = lazy(() => import("./pages/RedirectMessagesPage"));
-const RequestPage = lazy(() => import("./pages/RequestPage"));
-const TeamRequestsPage = lazy(() => import("./pages/sales/TeamRequestsPage.jsx"));
-const EmployeeRequestsPage = lazy(() => import("./pages/EmployeeRequestsPage.jsx"));
-const EmployeeWarningsPage = lazy(() => import("./pages/EmployeeWarningsPage.jsx"));
-const AttendancePage = lazy(() => import("./pages/AttendancePage.jsx"));
-const LeaveManagementPage = lazy(() => import("./pages/LeaveManagementPage.jsx"));
-const AppLayout = lazy(() => import("./components/AppLayout"));
+const MessagesPage = lazyPage(() => import("./pages/MessagesPage"));
+const SalesMessagesPage = lazyPage(() => import("./pages/SalesMessagesPage"));
+const FinanceMessagesPage = lazyPage(() => import("./pages/FinanceMessagesPage"));
+const RedirectMessagesPage = lazyPage(() => import("./pages/RedirectMessagesPage"));
+const RequestPage = lazyPage(() => import("./pages/RequestPage"));
+const TeamRequestsPage = lazyPage(() => import("./pages/sales/TeamRequestsPage.jsx"));
+const EmployeeRequestsPage = lazyPage(() => import("./pages/EmployeeRequestsPage.jsx"));
+const EmployeeWarningsPage = lazyPage(() => import("./pages/EmployeeWarningsPage.jsx"));
+const AttendancePage = lazyPage(() => import("./pages/AttendancePage.jsx"));
+const LeaveManagementPage = lazyPage(() => import("./pages/LeaveManagementPage.jsx"));
+const AppLayout = lazyPage(() => import("./components/AppLayout"));
 import ErrorBoundary from "./components/ErrorBoundary";
-const SupervisorLayout = lazy(() => import("./pages/supervisor/SupervisorLayout.jsx"));
-const SupervisorDashboardPage = lazy(() => import("./pages/supervisor/SupervisorDashboardPage.jsx"));
-const SupervisorAccountPage = lazy(() => import("./pages/supervisor/SupervisorAccountPage.jsx"));
+import PageLoader from "./components/PageLoader";
+const SupervisorLayout = lazyPage(() => import("./pages/supervisor/SupervisorLayout.jsx"));
+const SupervisorDashboardPage = lazyPage(() => import("./pages/supervisor/SupervisorDashboardPage.jsx"));
+const SupervisorAccountPage = lazyPage(() => import("./pages/supervisor/SupervisorAccountPage.jsx"));
 
-const CandidatePoolPage = lazy(() => import('./pages/CandidatePoolPage.jsx'));
-const AwardsPage = lazy(() => import('./pages/AwardsPage.jsx'));
-const StudentRegistrationPage = lazy(() => import('./components/customer/StudentRegistrationPage.jsx'));
-const CSManagerTaskMonitor = lazy(() => import("./components/customer/CSManagerTaskMonitor"));
-const FinanceERPPage = lazy(() => import("./pages/sales/FinanceERPPage.jsx"));
-const FinanceDashboardPage = lazy(() => import("./pages/sales/FinanceDashboardPage.jsx"));
-const FinanceReportsPage = lazy(() => import("./pages/sales/FinanceReportsPage.jsx"));
-const FinanceSalesFollowupPage = lazy(() => import("./pages/finance/FinanceSalesFollowupPage.jsx"));
-const InventoryPage = lazy(() => import("./pages/sales/InventoryPage.jsx"));
-const OrdersPage = lazy(() => import("./pages/sales/OrdersPage.jsx"));
-const FinanceDemandsPage = lazy(() => import("./components/finance/DemandsPage.jsx"));
-const FinancePaymentsPage = lazy(() => import("./components/finance/PaymentsPage.jsx"));
-const PricingPage = lazy(() => import("./pages/sales/PricingPage.jsx"));
-const RevenuePage = lazy(() => import("./pages/sales/RevenuePage.jsx"));
-const PurchasePage = lazy(() => import("./pages/sales/PurchasePage.jsx"));
-const CostManagementPage = lazy(() => import("./pages/sales/CostManagementPage.jsx"));
-const FinancePayrollPage = lazy(() => import("./pages/sales/FinancePayrollPage.jsx"));
-const CommissionApprovalPage = lazy(() => import("./pages/sales/CommissionApprovalPage.jsx"));
-const FinanceFormsPage = lazy(() => import("./pages/sales/FinanceFormsPage.jsx"));
-const B2BDashboard = lazy(() => import("./pages/B2BDashboard"));
-const COODashboard = lazy(() => import("./pages/COODashboard"));
-const TradexTVDashboard = lazy(() => import("./pages/TradexTVDashboard"));
-const ITDashboard = lazy(() => import("./pages/it/ITDashboard"));
-const SocialMediaDashboardPage = lazy(() => import("./pages/socialmedia/SocialMediaDashboardPage"));
-const TessbinAdminDashboard = lazy(() => import("./pages/TessbinAdminDashboard"));
-const ChatPage = lazy(() => import("./pages/ChatPage.jsx"));
-const PayrollPage = lazy(() => import("./components/Payroll/PayrollPage"));
-const AllSalesPage = lazy(() => import("./components/salesmanager/AllSalesPage"));
-const EcommerceSalesDataPage = lazy(() => import("./components/salesmanager/EcommerceSalesDataPage"));
-const EcommerceImportsPage = lazy(() => import("./components/salesmanager/EcommerceImportsPage"));
-const SalesActivityLogPage = lazy(() => import("./components/salesmanager/SalesActivityLogPage"));
-const SalesRemovalsPage = lazy(() => import("./components/salesmanager/SalesRemovalsPage"));
-const PerformancePage = lazy(() => import("./components/salesmanager/PerformancePage"));
-const TeamManagementPage = lazy(() => import("./components/salesmanager/TeamManagementPage"));
-const TaskManagementPage = lazy(() => import("./components/salesmanager/TaskManagementPage"));
-const ReportsPage = lazy(() => import("./components/salesmanager/ReportsPage"));
-const CalendarPage = lazy(() => import("./components/salesmanager/CalendarPage"));
-const SettingsPage = lazy(() => import("./components/salesmanager/SettingsPage"));
-const ContentTrackerReport = lazy(() => import("./components/salesmanager/ContentTrackerReport"));
-const CourseManagerPage = lazy(() => import("./components/salesmanager/CourseManagerPage"));
-const HRProfilePage = lazy(() => import("./pages/HRProfilePage.jsx"));
+const CandidatePoolPage = lazyPage(() => import('./pages/CandidatePoolPage.jsx'));
+const AwardsPage = lazyPage(() => import('./pages/AwardsPage.jsx'));
+const StudentRegistrationPage = lazyPage(() => import('./components/customer/StudentRegistrationPage.jsx'));
+const CSManagerTaskMonitor = lazyPage(() => import("./components/customer/CSManagerTaskMonitor"));
+const FinanceERPPage = lazyPage(() => import("./pages/sales/FinanceERPPage.jsx"));
+const FinanceDashboardPage = lazyPage(() => import("./pages/sales/FinanceDashboardPage.jsx"));
+const FinanceReportsPage = lazyPage(() => import("./pages/sales/FinanceReportsPage.jsx"));
+const FinanceSalesFollowupPage = lazyPage(() => import("./pages/finance/FinanceSalesFollowupPage.jsx"));
+const InventoryPage = lazyPage(() => import("./pages/sales/InventoryPage.jsx"));
+const OrdersPage = lazyPage(() => import("./pages/sales/OrdersPage.jsx"));
+const FinanceDemandsPage = lazyPage(() => import("./components/finance/DemandsPage.jsx"));
+const FinancePaymentsPage = lazyPage(() => import("./components/finance/PaymentsPage.jsx"));
+const PricingPage = lazyPage(() => import("./pages/sales/PricingPage.jsx"));
+const RevenuePage = lazyPage(() => import("./pages/sales/RevenuePage.jsx"));
+const PurchasePage = lazyPage(() => import("./pages/sales/PurchasePage.jsx"));
+const CostManagementPage = lazyPage(() => import("./pages/sales/CostManagementPage.jsx"));
+const FinancePayrollPage = lazyPage(() => import("./pages/sales/FinancePayrollPage.jsx"));
+const CommissionApprovalPage = lazyPage(() => import("./pages/sales/CommissionApprovalPage.jsx"));
+const FinanceFormsPage = lazyPage(() => import("./pages/sales/FinanceFormsPage.jsx"));
+const B2BDashboard = lazyPage(() => import("./pages/B2BDashboard"));
+const DepartmentReportPage = lazyPage(() => import("./pages/DepartmentReportPage"));
+const COODashboard = lazyPage(() => import("./pages/COODashboard"));
+const TradexTVDashboard = lazyPage(() => import("./pages/TradexTVDashboard"));
+const ITDashboard = lazyPage(() => import("./pages/it/ITDashboard"));
+const SocialMediaDashboardPage = lazyPage(() => import("./pages/socialmedia/SocialMediaDashboardPage"));
+const TessbinAdminDashboard = lazyPage(() => import("./pages/TessbinAdminDashboard"));
+const ChatPage = lazyPage(() => import("./pages/ChatPage.jsx"));
+const PayrollPage = lazyPage(() => import("./components/Payroll/PayrollPage"));
+const AllSalesPage = lazyPage(() => import("./components/salesmanager/AllSalesPage"));
+const EcommerceSalesDataPage = lazyPage(() => import("./components/salesmanager/EcommerceSalesDataPage"));
+const EcommerceImportsPage = lazyPage(() => import("./components/salesmanager/EcommerceImportsPage"));
+const SalesActivityLogPage = lazyPage(() => import("./components/salesmanager/SalesActivityLogPage"));
+const SalesRemovalsPage = lazyPage(() => import("./components/salesmanager/SalesRemovalsPage"));
+const PerformancePage = lazyPage(() => import("./components/salesmanager/PerformancePage"));
+const TeamManagementPage = lazyPage(() => import("./components/salesmanager/TeamManagementPage"));
+const TaskManagementPage = lazyPage(() => import("./components/salesmanager/TaskManagementPage"));
+const ReportsPage = lazyPage(() => import("./components/salesmanager/ReportsPage"));
+const CalendarPage = lazyPage(() => import("./components/salesmanager/CalendarPage"));
+const SettingsPage = lazyPage(() => import("./components/salesmanager/SettingsPage"));
+const ContentTrackerReport = lazyPage(() => import("./components/salesmanager/ContentTrackerReport"));
+const CourseManagerPage = lazyPage(() => import("./components/salesmanager/CourseManagerPage"));
+const HRProfilePage = lazyPage(() => import("./pages/HRProfilePage.jsx"));
 
 const IT_ALLOWED_ROLES = [
   "admin",
@@ -184,7 +188,7 @@ function LayoutWrapper({ children }) {
 function App() {
 
   return (
-    <Suspense fallback={<div style={{ padding: "24px" }}>Loading...</div>}>
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       <Route path="/" element={<WelcomePage />} />
       <Route path="/login" element={<LoginPage />} />
@@ -240,6 +244,14 @@ function App() {
       <Route path="/resource" element={<Navigate to="/resources" replace />} />
       <Route path="/employee-info" element={<ProtectedRoute><EmployeeInfoPage /></ProtectedRoute>} />
       <Route path="/employee-file-upload" element={<ProtectedRoute><LayoutWrapper><EmployeeFileUploadForm /></LayoutWrapper></ProtectedRoute>} />
+      <Route
+        path="/departments"
+        element={
+          <RoleProtectedRoute allowedRoles={["hr", "admin", "coo", "ceo"]}>
+            <LayoutWrapper><DepartmentsPage /></LayoutWrapper>
+          </RoleProtectedRoute>
+        }
+      />
       <Route
         path="/users"
         element={
@@ -493,15 +505,22 @@ function App() {
         }
       />
       <Route path="/b2b-dashboard" element={<DashboardPermitRoute><B2BDashboard /></DashboardPermitRoute>} />
-      {['/coo-dashboard', '/coo', '/coo/dashboard', '/2-coo', '/coo-2', '/coo2', '/2coo', '/coo-v2', '/coo2-dashboard', '/coo2/dashboard'].map((path) => (
+      <Route path="/department-report" element={<ProtectedRoute><DepartmentReportPage /></ProtectedRoute>} />
+      {/* COO, CEO and admin open the full COO dashboard; the 2 COO Hub keeps its own addresses. */}
+      {['/coo-dashboard', '/ceo-dashboard', '/coo-legacy'].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={<RoleProtectedRoute allowedRoles={['coo', 'ceo', 'admin']}><COODashboard /></RoleProtectedRoute>}
+        />
+      ))}
+      {['/coo', '/coo/dashboard', '/2-coo', '/coo-2', '/coo2', '/2coo', '/coo-v2', '/coo2-dashboard', '/coo2/dashboard'].map((path) => (
         <Route
           key={path}
           path={path}
           element={<DashboardPermitRoute><CooTwoDashboard /></DashboardPermitRoute>}
         />
       ))}
-      <Route path="/coo-legacy" element={<COODashboard />} />
-      <Route path="/ceo-dashboard" element={<COODashboard />} />
       <Route path="/tradextv-dashboard" element={<DashboardPermitRoute><TradexTVDashboard /></DashboardPermitRoute>} />
       <Route path="/reception-dashboard" element={<DashboardPermitRoute><LayoutWrapper><ReceptionDashboard /></LayoutWrapper></DashboardPermitRoute>} />
       <Route
@@ -621,7 +640,9 @@ function App() {
         element={
           <RoleProtectedRoute allowedRoles={IT_ALLOWED_ROLES}>
             <DashboardPermitRoute>
-              <ITDashboard />
+              <ErrorBoundary>
+                <ITDashboard />
+              </ErrorBoundary>
             </DashboardPermitRoute>
           </RoleProtectedRoute>
         }
