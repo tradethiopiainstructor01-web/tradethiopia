@@ -4,6 +4,7 @@ const SalesActivityLog = require('../models/SalesActivityLog');
 // Fields shown in the sales activity log, with their display labels.
 const VALUE_FIELDS = [
   ['customerName', 'Customer name'],
+  ['gender', 'Gender'],
   ['phone', 'Phone'],
   ['email', 'Email'],
   ['contactTitle', 'Training'],

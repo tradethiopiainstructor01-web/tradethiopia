@@ -64,6 +64,7 @@ import {
 } from 'react-icons/fi';
 import { getAllCustomers, getInitialCustomers, createCustomer, updateCustomer, deleteCustomer, sendCustomerEmail, sendCustomerSms } from '../../services/customerService';
 import { fetchExternalCourses } from '../../services/api';
+import { applyCustomerChange, getMissingSalesFields, splitPersonName } from '../../utils/personName';
 import ETHIOPIAN_BANKS from '../../utils/ethiopianBanks';
 import {
   fetchPackageSales,
@@ -125,6 +126,10 @@ const defaultCourses = sortCoursesAlphabetically([
 
 const emptyTrainingForm = {
   customerName: '',
+  firstName: '',
+  lastName: '',
+  grandfatherName: '',
+  gender: '',
   contactTitle: '',
   phone: '',
   email: '',
@@ -159,6 +164,8 @@ const emptySmsForm = {
 
 const buildCustomerDetailForm = (customer = {}) => ({
   customerName: customer.customerName || '',
+  ...splitPersonName(customer, customer.customerName),
+  gender: customer.gender || '',
   contactTitle: customer.contactTitle || customer.courseName || '',
   phone: customer.phone || '',
   email: customer.email || '',
@@ -658,7 +665,7 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
 
   const handleTrainingChange = (event) => {
     const { name, value } = event.target;
-    setTrainingForm((prev) => ({ ...prev, [name]: value }));
+    setTrainingForm((prev) => applyCustomerChange(prev, name, value));
   };
 
   const handlePackageChange = (event) => {
@@ -668,7 +675,7 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
 
   const handleDetailChange = (event) => {
     const { name, value } = event.target;
-    setDetailForm((prev) => ({ ...prev, [name]: value }));
+    setDetailForm((prev) => applyCustomerChange(prev, name, value));
   };
 
   const handleOpenDetail = (customer, { edit = false } = {}) => {
@@ -855,6 +862,11 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
       pipelineStatus: 'Assigned'
     };
 
+    const missingFields = getMissingSalesFields(payload);
+    if (missingFields.length) {
+      throw new Error(`Please provide: ${missingFields.join(', ')}.`);
+    }
+
     const created = await createCustomer(payload);
     const mapped = {
       ...created,
@@ -923,6 +935,11 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
     if (!selectedCustomer?._id && !selectedCustomer?.id) return;
     if (!detailEditMode) return;
 
+    const missingFields = getMissingSalesFields(detailForm);
+    if (missingFields.length) {
+      toast({ title: `Please provide: ${missingFields.join(', ')}`, status: 'warning', duration: 3000 });
+      return;
+    }
     if (needsCompletionSlip && !completionSlip.paymentBank.trim()) {
       toast({ title: 'Payment Bank Required', description: 'Please select a bank for completed followups.', status: 'warning', duration: 3500 });
       return;
@@ -1615,10 +1632,25 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
 
               <VStack spacing={3} align="stretch">
                 <FormControl isRequired>
-                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">Customer name</FormLabel>
-                  <Input name="customerName" value={detailForm.customerName} onChange={handleDetailChange} isReadOnly={!detailEditMode} bg={theme.page} h="46px" borderRadius="12px" />
+                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">First name</FormLabel>
+                  <Input name="firstName" value={detailForm.firstName} onChange={handleDetailChange} isReadOnly={!detailEditMode} bg={theme.page} h="46px" borderRadius="12px" />
                 </FormControl>
-                <FormControl>
+                <FormControl isRequired>
+                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">Last name</FormLabel>
+                  <Input name="lastName" value={detailForm.lastName} onChange={handleDetailChange} isReadOnly={!detailEditMode} bg={theme.page} h="46px" borderRadius="12px" />
+                </FormControl>
+                <FormControl isRequired>
+                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">Grandfather name</FormLabel>
+                  <Input name="grandfatherName" value={detailForm.grandfatherName} onChange={handleDetailChange} isReadOnly={!detailEditMode} bg={theme.page} h="46px" borderRadius="12px" />
+                </FormControl>
+                <FormControl isRequired>
+                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">Gender</FormLabel>
+                  <Select name="gender" value={detailForm.gender} onChange={handleDetailChange} isDisabled={!detailEditMode} bg={theme.page} h="46px" borderRadius="12px" placeholder="Select gender">
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                  </Select>
+                </FormControl>
+                <FormControl isRequired>
                   <FormLabel fontSize="12px" color="#334155" fontWeight="800">Training</FormLabel>
                   <Select name="contactTitle" value={detailForm.contactTitle} onChange={handleDetailChange} isDisabled={!detailEditMode} bg={theme.page} h="46px" borderRadius="12px" placeholder="Select training">
                     {detailCourseOptions.map((course) => (
@@ -1629,7 +1661,7 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
                   </Select>
                 </FormControl>
                 <SimpleGrid columns={2} spacing={3}>
-                  <FormControl>
+                  <FormControl isRequired>
                     <FormLabel fontSize="12px" color="#334155" fontWeight="800">Phone</FormLabel>
                     <Input name="phone" value={detailForm.phone} onChange={handleDetailChange} isReadOnly={!detailEditMode} bg={theme.page} h="44px" borderRadius="12px" />
                   </FormControl>
@@ -2423,10 +2455,25 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
             ) : (
               <VStack spacing={3} align="stretch">
                 <FormControl isRequired>
-                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">Customer name</FormLabel>
-                  <Input name="customerName" value={trainingForm.customerName} onChange={handleTrainingChange} bg="white" h="46px" borderRadius="12px" />
+                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">First name</FormLabel>
+                  <Input name="firstName" value={trainingForm.firstName} onChange={handleTrainingChange} bg="white" h="46px" borderRadius="12px" />
                 </FormControl>
-                <FormControl>
+                <FormControl isRequired>
+                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">Last name</FormLabel>
+                  <Input name="lastName" value={trainingForm.lastName} onChange={handleTrainingChange} bg="white" h="46px" borderRadius="12px" />
+                </FormControl>
+                <FormControl isRequired>
+                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">Grandfather name</FormLabel>
+                  <Input name="grandfatherName" value={trainingForm.grandfatherName} onChange={handleTrainingChange} bg="white" h="46px" borderRadius="12px" />
+                </FormControl>
+                <FormControl isRequired>
+                  <FormLabel fontSize="12px" color="#334155" fontWeight="800">Gender</FormLabel>
+                  <Select name="gender" value={trainingForm.gender} onChange={handleTrainingChange} bg="white" h="46px" borderRadius="12px" placeholder="Select gender">
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                  </Select>
+                </FormControl>
+                <FormControl isRequired>
                   <FormLabel fontSize="12px" color="#334155" fontWeight="800">Training</FormLabel>
                   <Select name="contactTitle" value={trainingForm.contactTitle} onChange={handleTrainingChange} bg="white" h="46px" borderRadius="12px" placeholder="Select training">
                     {trainingCourseOptions.map((course) => (
@@ -2437,7 +2484,7 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
                   </Select>
                 </FormControl>
                 <SimpleGrid columns={2} spacing={3}>
-                  <FormControl>
+                  <FormControl isRequired>
                     <FormLabel fontSize="12px" color="#334155" fontWeight="800">Phone</FormLabel>
                     <Input name="phone" value={trainingForm.phone} onChange={handleTrainingChange} bg="white" h="44px" borderRadius="12px" />
                   </FormControl>

@@ -6,6 +6,7 @@ const StudentRegistration = require('../models/StudentRegistration');
 const TrainingFollowup = require('../models/TrainingFollowup');
 const asyncHandler = require('express-async-handler');
 const { calculateCommission } = require('../utils/commission');
+const { resolveNameParts, getMissingFields, describeMissingFields } = require('../utils/customerIdentity');
 const nodemailer = require('nodemailer');
 const { createListCache } = require('../utils/listCache');
 const { snapshotSale, logSalesActivity } = require('../utils/salesActivity');
@@ -218,6 +219,7 @@ const syncSalesCustomerToStudentRegistration = async (salesCustomer, authUser) =
 
     const payload = {
       fullName: customerName,
+      gender: salesCustomer.gender || '',
       email: email || undefined,
       phone: phone || '',
       learningDepartment: courseDept,
@@ -254,6 +256,7 @@ const syncSalesCustomerToStudentRegistration = async (salesCustomer, authUser) =
     let targetStudent = null;
     if (existingStudent) {
       if (customerName) existingStudent.fullName = customerName;
+      if (salesCustomer.gender) existingStudent.gender = salesCustomer.gender;
       if (phone) existingStudent.phone = phone;
       if (email) existingStudent.email = email;
       if (payload.passportPhoto) existingStudent.passportPhoto = payload.passportPhoto;
@@ -754,6 +757,7 @@ const getCustomerPaymentSlip = asyncHandler(async (req, res) => {
 const createCustomer = asyncHandler(async (req, res) => {
   const {
     customerName,
+    gender,
     contactTitle,
     phone,
     callStatus,
@@ -779,6 +783,7 @@ const createCustomer = asyncHandler(async (req, res) => {
     fsNumber,
     sms
   } = req.body;
+  const nameParts = resolveNameParts(req.body);
   const resolvedCallStatus = callStatus || 'Not Called';
   const resolvedFollowupStatus = followupStatus || 'Pending';
 
@@ -789,6 +794,12 @@ const createCustomer = asyncHandler(async (req, res) => {
 
   const normalizedRole = normalizeRoleValue(req.user.role);
   const isReception = normalizedRole === 'reception';
+  // Reception leads are completed later by the assigned sales agent.
+  const missingFields = isReception ? [] : getMissingFields(req.body);
+  if (missingFields.length) {
+    res.status(400);
+    throw new Error(describeMissingFields(missingFields));
+  }
   const assignedAgentId = isReception ? null : req.user.id;
   const assignedBy = isReception ? undefined : req.user._id;
   const assignedAt = isReception ? undefined : new Date();
@@ -805,7 +816,9 @@ const createCustomer = asyncHandler(async (req, res) => {
     pipelineStatus: resolvedPipelineStatus,
     assignedBy,
     assignedAt,
-    customerName,
+    customerName: customerName || Object.values(nameParts).join(' ').trim(),
+    ...nameParts,
+    gender,
     contactTitle,
     phone,
     callStatus: resolvedCallStatus,
@@ -863,6 +876,10 @@ const createCustomer = asyncHandler(async (req, res) => {
 const updateCustomer = asyncHandler(async (req, res) => {
   const {
     customerName,
+    firstName,
+    lastName,
+    grandfatherName,
+    gender,
     contactTitle,
     phone,
     callStatus,
@@ -910,7 +927,12 @@ const updateCustomer = asyncHandler(async (req, res) => {
   }
   const before = snapshotSale(customer); // for the sales activity log
   const wasCompleted = customer.followupStatus === 'Completed';
+  const previouslyMissing = getMissingFields(customer);
   if (customerName !== undefined) customer.customerName = customerName;
+  if (firstName !== undefined) customer.firstName = firstName;
+  if (lastName !== undefined) customer.lastName = lastName;
+  if (grandfatherName !== undefined) customer.grandfatherName = grandfatherName;
+  if (gender !== undefined) customer.gender = gender;
   if (contactTitle !== undefined) customer.contactTitle = contactTitle;
   if (phone !== undefined) customer.phone = phone;
   if (callStatus !== undefined) customer.callStatus = callStatus;
@@ -939,6 +961,17 @@ const updateCustomer = asyncHandler(async (req, res) => {
   if (packageScope !== undefined) customer.packageScope = packageScope;
   if (sms !== undefined) customer.sms = sms;
   if (productInterest !== undefined) customer.productInterest = productInterest;
+
+  // Older follow-ups may lack required details: they stay editable, but nothing
+  // already saved can be removed, and completing one needs every detail.
+  const completing = !wasCompleted && isCompletedStatus(customer.followupStatus);
+  const missingFields = getMissingFields(customer)
+    .filter((field) => completing || !previouslyMissing.includes(field));
+  if (missingFields.length) {
+    res.status(400);
+    throw new Error(describeMissingFields(missingFields));
+  }
+  Object.assign(customer, resolveNameParts(customer));
 
   // Completing a follow-up requires the payment slip.
   if (!wasCompleted && isCompletedStatus(customer.followupStatus) && !(await saleHasPaymentSlip(customer))) {
