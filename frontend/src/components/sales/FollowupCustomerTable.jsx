@@ -79,7 +79,9 @@ import {
   FiChevronDown,
   FiCheck
 } from 'react-icons/fi';
+import CustomerIdentityFields from './CustomerIdentityFields';
 import ETHIOPIAN_BANKS from '../../utils/ethiopianBanks';
+import { applyCustomerChange, getMissingSalesFields, splitPersonName } from '../../utils/personName';
 import { withDocuments } from '../../utils/salesDocuments';
 import { sendCustomerSms } from '../../services/customerService';
 
@@ -287,7 +289,7 @@ const ImageUploadCard = ({
 };
 
 const TABLE_PREF_KEY = 'salesFollowupCustomerTablePrefs';
-const TABLE_PREF_VERSION = 6;
+const TABLE_PREF_VERSION = 7;
 const SMS_CATEGORIES = [
   {
     key: 'Training',
@@ -335,8 +337,9 @@ const CALL_STATUS_OPTIONS = [
 
 const DEFAULT_COLUMNS = [
   { key: 'customerName', label: 'Customer', fullLabel: 'Customer Name', width: 140, required: true },
+  { key: 'gender', label: 'Gender', fullLabel: 'Gender', width: 85, required: true },
   { key: 'contactTitle', label: 'Training', fullLabel: 'Training Title', width: 135 },
-  { key: 'phone', label: 'Phone', fullLabel: 'Phone', width: 105 },
+  { key: 'phone', label: 'Phone', fullLabel: 'Phone', width: 105, required: true },
   { key: 'callStatus', label: 'Call', fullLabel: 'Call Status', width: 90 },
   { key: 'followupStatus', label: 'Status', fullLabel: 'Follow-up Status', width: 95 },
   { key: 'schedulePreference', label: 'Schedule', fullLabel: 'Schedule', width: 85 },
@@ -356,6 +359,10 @@ const getDefaultColumnPrefs = () => ({
 
 const createEmptyCustomer = () => ({
   customerName: '',
+  firstName: '',
+  lastName: '',
+  grandfatherName: '',
+  gender: '',
   contactTitle: '',
   phone: '',
   sms: '',
@@ -590,6 +597,8 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
     setEditModalCustomer({
       ...customer,
       customerName: customer.customerName || '',
+      ...splitPersonName(customer, customer.customerName),
+      gender: customer.gender || '',
       contactTitle: customer.contactTitle || customer.courseName || '',
       phone: customer.phone || '',
       sms: customer.sms || '',
@@ -620,6 +629,11 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
   const handleEditModalInputChange = (e) => {
     const { name, value } = e.target;
     if (name === 'followupStatus' && value === 'Completed' && editModalCustomer?.followupStatus !== 'Completed') {
+      const missingFields = getMissingSalesFields(editModalCustomer);
+      if (missingFields.length) {
+        toast({ title: 'Required information missing', description: `Please provide: ${missingFields.join(', ')}.`, status: 'warning', duration: 3500, isClosable: true });
+        return;
+      }
       const completedCustomer = { ...editModalCustomer, followupStatus: 'Completed' };
       setEditModalCustomer(completedCustomer);
       setCompletionProofData({
@@ -640,7 +654,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
     }
     setEditModalCustomer(prev => {
       if (!prev) return prev;
-      const next = { ...prev, [name]: value };
+      const next = applyCustomerChange(prev, name, value);
       if (name === 'contactTitle') {
         const courseDetails = getCourseDetails(value);
         if (courseDetails) {
@@ -656,6 +670,12 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
     if (!editModalCustomer) return;
     const targetId = editModalCustomer._id || editModalCustomer.id;
     if (!targetId) return;
+
+    const missingFields = getMissingSalesFields(editModalCustomer);
+    if (missingFields.length) {
+      toast({ title: 'Required information missing', description: `Please provide: ${missingFields.join(', ')}.`, status: 'warning', duration: 3500, isClosable: true });
+      return;
+    }
 
     if (editModalCustomer.followupStatus === 'Completed') {
       if (!editModalCustomer.paymentBank || !editModalCustomer.paymentBank.trim()) {
@@ -937,7 +957,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
 
       if (editingCell.field === 'followupStatus' && value === 'Completed' && forcedValue === null) {
         loadDocuments(customer).then((full) => {
-          if (!full) return;
+          if (!full || !requireCustomerDetails(full)) return;
           setCompletionProofData({
             customer: full,
             passportPhoto: full.passportPhoto || '',
@@ -1153,6 +1173,17 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
 
   const handleInputChange = (e) => setEditValue(e.target.value);
 
+  // A sale can't be completed until every required detail is filled in.
+  const requireCustomerDetails = (customer) => {
+    const missingFields = getMissingSalesFields({ ...customer, contactTitle: customer.contactTitle || customer.courseName, ...splitPersonName(customer, customer.customerName) });
+    if (!missingFields.length) return true;
+    toast({ title: 'Required information missing', description: `Please provide: ${missingFields.join(', ')}.`, status: 'warning', duration: 5000, isClosable: true });
+    setEditingCell(null);
+    setEditValue('');
+    handleOpenEditModal(customer);
+    return false;
+  };
+
   const handleStatusChange = async (customer, newStatus) => {
     if (!customer) return;
     const currentStatus = customer.followupStatus || 'Pending';
@@ -1160,7 +1191,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
 
     if (newStatus === 'Completed') {
       const full = await loadDocuments(customer);
-      if (!full) return;
+      if (!full || !requireCustomerDetails(full)) return;
       setCompletionProofData({
         isEditModal: false,
         customer: full,
@@ -1262,7 +1293,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
   const handleNewCustomerChange = (e) => {
     const { name, value } = e.target;
     setNewCustomerData(prev => {
-      const next = { ...prev, [name]: value };
+      const next = applyCustomerChange(prev, name, value);
       if (name === 'contactTitle') {
         const courseDetails = getCourseDetails(value);
         if (courseDetails) {
@@ -1307,15 +1338,10 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
   };
 
   const handleAddNewCustomer = async () => {
-    if (!newCustomerData.customerName || !newCustomerData.customerName.trim()) {
-      toast({
-        title: 'Customer Name Required',
-        description: 'Please enter a name for the customer.',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true
-      });
-      nameInputRef.current?.focus();
+    const missingFields = getMissingSalesFields(newCustomerData);
+    if (missingFields.length) {
+      toast({ title: 'Required information missing', description: `Please provide: ${missingFields.join(', ')}.`, status: 'warning', duration: 3500, isClosable: true });
+      if (!newCustomerData.firstName.trim()) nameInputRef.current?.focus();
       return;
     }
 
@@ -1413,6 +1439,12 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
                   <option value="Weekend">Weekend</option>
                   <option value="Night">Night</option>
                   <option value="Online">Online</option>
+                </>
+              ) : field === 'gender' ? (
+                <>
+                  <option value="" disabled>Select</option>
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
                 </>
               ) : field === 'packageScope' ? (
                 <>
@@ -1541,19 +1573,50 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
       case 'customerName':
         return (
           <Td key={key} {...baseCellProps}>
-            <Input
-              ref={nameInputRef}
-              name="customerName"
-              value={newCustomerData.customerName || ''}
+            <VStack spacing={1} align="stretch">
+              {[
+                ['firstName', 'First name *'],
+                ['lastName', 'Last name *'],
+                ['grandfatherName', 'Grandfather name *'],
+              ].map(([field, placeholder]) => (
+                <Input
+                  key={field}
+                  ref={field === 'firstName' ? nameInputRef : undefined}
+                  name={field}
+                  aria-label={placeholder.replace(' *', '')}
+                  value={newCustomerData[field] || ''}
+                  onChange={handleNewCustomerChange}
+                  onKeyDown={handleNewCustomerKeyDown}
+                  placeholder={placeholder}
+                  size="xs"
+                  borderRadius="md"
+                  focusBorderColor="teal.500"
+                  bg="white"
+                  _dark={{ bg: 'gray.800', borderColor: 'gray.600' }}
+                />
+              ))}
+            </VStack>
+          </Td>
+        );
+      case 'gender':
+        return (
+          <Td key={key} {...baseCellProps}>
+            <Select
+              name="gender"
+              aria-label="Gender"
+              value={newCustomerData.gender || ''}
               onChange={handleNewCustomerChange}
               onKeyDown={handleNewCustomerKeyDown}
-              placeholder="Name *"
               size="xs"
               borderRadius="md"
               focusBorderColor="teal.500"
               bg="white"
               _dark={{ bg: 'gray.800', borderColor: 'gray.600' }}
-            />
+            >
+              <option value="">Gender *</option>
+              <option value="Female">Female</option>
+              <option value="Male">Male</option>
+            </Select>
           </Td>
         );
       case 'contactTitle':
@@ -1570,7 +1633,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
               bg="white"
               _dark={{ bg: 'gray.800', borderColor: 'gray.600' }}
             >
-              <option value="">{isEnisra ? 'Package / Course' : 'Select Course'}</option>
+              <option value="">{isEnisra ? 'Package / Course *' : 'Select Course *'}</option>
               {(Array.isArray(courses) ? courses : []).map(course => (
                 <option key={course._id} value={course.name}>
                   {course.name}
@@ -1587,7 +1650,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
               value={newCustomerData.phone || ''}
               onChange={handleNewCustomerChange}
               onKeyDown={handleNewCustomerKeyDown}
-              placeholder="Phone"
+              placeholder="Phone *"
               size="xs"
               borderRadius="md"
               focusBorderColor="teal.500"
@@ -1761,7 +1824,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
     const { key } = column;
 
     if (editingCell && editingCell.id === customer._id && editingCell.field === key) {
-      if (key === 'contactTitle' || key === 'schedulePreference' || key === 'packageScope') {
+      if (key === 'gender' || key === 'contactTitle' || key === 'schedulePreference' || key === 'packageScope') {
         return renderEditableCell(customer, key, customer[key], 'select');
       }
       if (key === 'note') {
@@ -1773,6 +1836,8 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
     switch (key) {
       case 'customerName':
         return renderDisplayCell(customer, 'customerName', customer.customerName);
+      case 'gender':
+        return renderDisplayCell(customer, 'gender', customer.gender);
       case 'contactTitle': {
         const cDetails = getCourseDetails(customer.contactTitle, customer.courseId);
         const hasEtb = customer.contactTitle && customer.contactTitle.includes('ETB');
@@ -2049,6 +2114,8 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
     switch (column.key) {
       case 'customerName':
         return customer.customerName || 'N/A';
+      case 'gender':
+        return customer.gender || 'N/A';
       case 'contactTitle': {
         const cDetails = getCourseDetails(customer.contactTitle, customer.courseId);
         const hasEtb = customer.contactTitle && customer.contactTitle.includes('ETB');
@@ -2837,18 +2904,9 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
             {editModalCustomer && (
               <VStack spacing={4} align="stretch">
                 <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                  <FormControl isRequired>
-                    <FormLabel fontSize="xs" fontWeight="bold">Customer Name</FormLabel>
-                    <Input
-                      name="customerName"
-                      size="sm"
-                      value={editModalCustomer.customerName || ''}
-                      onChange={handleEditModalInputChange}
-                      placeholder="Customer Name"
-                    />
-                  </FormControl>
+                  <CustomerIdentityFields customer={editModalCustomer} onChange={handleEditModalInputChange} />
 
-                  <FormControl>
+                  <FormControl isRequired>
                     <FormLabel fontSize="xs" fontWeight="bold">
                       {isEnisra ? 'Enisra Package / Training Course' : 'Training Title'}
                     </FormLabel>
@@ -2867,7 +2925,7 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
                     </Select>
                   </FormControl>
 
-                  <FormControl>
+                  <FormControl isRequired>
                     <FormLabel fontSize="xs" fontWeight="bold">Phone</FormLabel>
                     <Input
                       name="phone"
@@ -3173,6 +3231,10 @@ const FollowupCustomerTable = ({ customers, courses, onDelete, onUpdate, onAdd, 
                     <Box>
                       <Text fontSize="sm" fontWeight="bold" color="gray.600" mb={1}>Customer Name</Text>
                       <Text fontSize="md">{drawerCustomer.customerName || 'N/A'}</Text>
+                    </Box>
+                    <Box>
+                      <Text fontSize="sm" fontWeight="bold" color="gray.600" mb={1}>Gender</Text>
+                      <Text fontSize="md">{drawerCustomer.gender || 'N/A'}</Text>
                     </Box>
                     <Box>
                       <Text fontSize="sm" fontWeight="bold" color="gray.600" mb={1}>Training Title</Text>

@@ -68,7 +68,9 @@ test('five or more sales entered within 30 minutes are one batch', () => {
 test('the sale date is saved when a sale is completed, and checked', async (t) => {
   const agent = { _id: '2'.repeat(24), id: '2'.repeat(24), role: 'sales', username: 'hana' };
   t.mock.method(User, 'findById', () => ({ select: async () => agent, then: (ok) => ok(agent) }));
-  const record = new SalesCustomer({ customerName: 'Abebe', createdBy: agent._id, agentId: agent._id, followupStatus: 'Pending' });
+  // Every sales customer needs a full name, gender, phone and training.
+  const details = { gender: 'Male', phone: '0911000000', contactTitle: 'Import Export' };
+  const record = new SalesCustomer({ ...details, customerName: 'Abebe Kebede Alemu', createdBy: agent._id, agentId: agent._id, followupStatus: 'Pending' });
   t.mock.method(SalesCustomer, 'findById', async () => record);
   // The student registration copy is not part of this test; skip its database lookups.
   t.mock.method(require('../services/salesRegistrationMatch'), 'findSalesRegistration', async () => { throw new Error('not in this test'); });
@@ -107,9 +109,9 @@ test('the sale date is saved when a sale is completed, and checked', async (t) =
     assert.equal(await call('PUT', `/${'3'.repeat(24)}`, { followupStatus: 'Completed', note: 'Paid', saleDate: daysAgo(1) }), 200);
     assert.equal(record.saleDate, first);
 
-    assert.equal(await call('POST', '', { customerName: 'Sara', followupStatus: 'Completed', saleDate: daysAgo(1), paymentScreenshot: 'data:image/png;base64,AAAA' }), 201);
+    assert.equal(await call('POST', '', { ...details, customerName: 'Sara Bekele Alemu', followupStatus: 'Completed', saleDate: daysAgo(1), paymentScreenshot: 'data:image/png;base64,AAAA' }), 201);
     assert.equal(oversight.localDay(saved.at(-1).saleDate), daysAgo(1));
-    assert.equal(await call('POST', '', { customerName: 'Kebede', followupStatus: 'Pending', saleDate: daysAgo(1) }), 201);
+    assert.equal(await call('POST', '', { ...details, customerName: 'Kebede Alemu Bekele', followupStatus: 'Pending', saleDate: daysAgo(1) }), 201);
     assert.equal(saved.at(-1).saleDate, undefined, 'only completed sales have a sale date');
   } finally {
     server.close();

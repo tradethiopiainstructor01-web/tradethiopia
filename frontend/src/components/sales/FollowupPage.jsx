@@ -60,6 +60,7 @@ import FollowupCustomerTable from './FollowupCustomerTable';
 import FollowupCompletedTable from './FollowupCompletedTable';
 import PackageSalesTable from './PackageSalesTable';
 import PackageSalesTab from './PackageSalesTab';
+import { getMissingSalesFields, joinPersonName, splitPersonName } from '../../utils/personName';
 import { getAllCustomers, getInitialCustomers, createCustomer, updateCustomer, deleteCustomer } from '../../services/customerService';
 import { fetchExternalCourses as fetchCoursesApi } from '../../services/api';
 import { fetchPackages } from '../../services/packageService';
@@ -110,6 +111,7 @@ const FollowupPage = ({ documentsOnly = false, packageComponent = null, packageT
   const [scheduleFilter, setScheduleFilter] = useState('');
   const [exportColumns, setExportColumns] = useState({
     'Customer Name': true,
+    'Gender': true,
     'Contact Title': true,
     'Phone': true,
     'Call Status': true,
@@ -656,14 +658,20 @@ const FollowupPage = ({ documentsOnly = false, packageComponent = null, packageT
     const coursePriceRaw = getImportValue(row, ['Course Price', 'coursePrice', 'Price', 'Amount', 'Fee']);
     const productInterestRaw = getImportValue(row, ['Product Interest', 'productInterest', 'Interest']);
 
-    const fallbackName = customerNameRaw || contactTitleRaw || courseNameRaw || emailRaw || phoneRaw;
-    if (!fallbackName) return null;
-
-    const customerName = fallbackName.toString().trim();
-    if (!customerName) return null;
+    const genderRaw = getImportValue(row, ['Gender', 'gender', 'Sex']);
+    const importedParts = {
+      firstName: getImportValue(row, ['First Name', 'firstName']),
+      lastName: getImportValue(row, ['Last Name', "Father's Name", 'Father Name', 'lastName']),
+      grandfatherName: getImportValue(row, ['Grandfather Name', "Grandfather's Name", 'grandfatherName']),
+    };
+    // Separate name columns win; otherwise the full name is split into its parts.
+    const customerName = joinPersonName(importedParts) || customerNameRaw.toString().trim();
+    if (!customerName && !contactTitleRaw && !courseNameRaw && !emailRaw && !phoneRaw) return null;
 
     const payload = {
       customerName,
+      ...splitPersonName(importedParts, customerName),
+      gender: { f: 'Female', female: 'Female', m: 'Male', male: 'Male' }[genderRaw.toString().trim().toLowerCase()],
       contactTitle: contactTitleRaw ? contactTitleRaw.toString().trim() : undefined,
       email: emailRaw ? emailRaw.toString().trim().toLowerCase() : undefined,
       phone: phoneRaw ? phoneRaw.toString().trim() : undefined,
@@ -719,11 +727,15 @@ const FollowupPage = ({ documentsOnly = false, packageComponent = null, packageT
         return;
       }
 
-      const payloads = rows.map(buildImportedCustomer).filter(Boolean);
+      const namedPayloads = rows.map(buildImportedCustomer).filter(Boolean);
+      const payloads = namedPayloads.filter((payload) => !getMissingSalesFields({ ...payload, contactTitle: payload.contactTitle || payload.courseName }).length);
+      const incompleteCount = namedPayloads.length - payloads.length;
       if (!payloads.length) {
         toast({
           title: 'Nothing to import',
-          description: 'No valid customer rows were found. Please check your column headers.',
+          description: incompleteCount
+            ? 'Every row needs a first, last and grandfather name, gender (Female/Male), phone number and training.'
+            : 'No valid customer rows were found. Please check your column headers.',
           status: 'warning',
           duration: 3500,
           isClosable: true
@@ -740,9 +752,9 @@ const FollowupPage = ({ documentsOnly = false, packageComponent = null, packageT
 
       toast({
         title: 'Import complete',
-        description: `Imported ${successCount} row(s). ${skippedCount ? `Skipped ${skippedCount}. ` : ''}${failureCount ? `Failed ${failureCount}.` : ''}`.trim(),
-        status: failureCount ? 'warning' : 'success',
-        duration: 4000,
+        description: `Imported ${successCount} row(s). ${skippedCount ? `Skipped ${skippedCount}${incompleteCount ? ` (${incompleteCount} missing required information)` : ''}. ` : ''}${failureCount ? `Failed ${failureCount}.` : ''}`.trim(),
+        status: failureCount || incompleteCount ? 'warning' : 'success',
+        duration: incompleteCount ? 7000 : 4000,
         isClosable: true
       });
     } catch (err) {
@@ -764,6 +776,7 @@ const FollowupPage = ({ documentsOnly = false, packageComponent = null, packageT
   const exportVisible = async () => {
     const allRows = sortedCustomers.map(c => ({
       'Customer Name': c.customerName || '',
+      Gender: c.gender || '',
       'Contact Title': c.contactTitle || '',
       Phone: c.phone || '',
       'Call Status': c.callStatus || '',

@@ -89,6 +89,8 @@ import {
   FiSend,
   FiExternalLink
 } from 'react-icons/fi';
+import CustomerIdentityFields from './CustomerIdentityFields';
+import { applyCustomerChange, getMissingSalesFields, splitPersonName } from '../../utils/personName';
 import ETHIOPIAN_BANKS from '../../utils/ethiopianBanks';
 import { hasBankSlip, isMissingDocuments, withDocuments } from '../../utils/salesDocuments';
 import { sendCustomerSms } from '../../services/customerService';
@@ -674,6 +676,8 @@ const FollowupCompletedTable = ({
     setEditCustomer({
       ...customer,
       customerName: customer.customerName || '',
+      ...splitPersonName(customer, customer.customerName),
+      gender: customer.gender || '',
       contactTitle: customer.contactTitle || customer.courseName || '',
       phone: customer.phone || '',
       sms: customer.sms || '',
@@ -702,7 +706,7 @@ const FollowupCompletedTable = ({
     if (!targetId) return;
 
     // Strict validation for completed sale verification
-    const missing = [];
+    const missing = getMissingSalesFields(editCustomer);
     if (!editCustomer.paymentBank) missing.push('Payment Bank');
     if (!editCustomer.paymentScreenshot) missing.push('Payment Screenshot');
 
@@ -1716,15 +1720,15 @@ const FollowupCompletedTable = ({
           <ModalBody>
             {editCustomer && (
               <VStack spacing={4}>
-                <FormControl isRequired>
-                  <FormLabel fontSize="sm">Customer Name</FormLabel>
-                  <Input
-                    value={editCustomer.customerName}
-                    onChange={(e) => setEditCustomer((prev) => ({ ...prev, customerName: e.target.value }))}
+                <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4} w="100%">
+                  <CustomerIdentityFields
+                    size="md"
+                    customer={editCustomer}
+                    onChange={({ target: { name, value } }) => setEditCustomer((prev) => applyCustomerChange(prev, name, value))}
                   />
-                </FormControl>
+                </SimpleGrid>
 
-                <FormControl>
+                <FormControl isRequired>
                   <FormLabel fontSize="sm">{isEnisra ? 'Package / Training Course' : 'Training Course'}</FormLabel>
                   <Select
                     value={getCourseDetails(editCustomer.contactTitle, editCustomer.courseId)?.name || editCustomer.contactTitle}
@@ -1740,7 +1744,7 @@ const FollowupCompletedTable = ({
                 </FormControl>
 
                 <SimpleGrid columns={2} spacing={4} w="100%">
-                  <FormControl>
+                  <FormControl isRequired>
                     <FormLabel fontSize="sm">Phone</FormLabel>
                     <Input
                       value={editCustomer.phone}

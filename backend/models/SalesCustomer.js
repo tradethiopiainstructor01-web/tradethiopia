@@ -74,6 +74,11 @@ const salesCustomerSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  // Parts of customerName. Required by the API for new customers; older records lack them.
+  firstName: { type: String, default: '', trim: true },
+  lastName: { type: String, default: '', trim: true },
+  grandfatherName: { type: String, default: '', trim: true },
+  gender: { type: String, enum: ['', 'Female', 'Male'], default: '' },
   contactTitle: {
     type: String
   },
