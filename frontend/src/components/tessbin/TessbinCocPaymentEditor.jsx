@@ -4,18 +4,20 @@ import { FiEdit } from 'react-icons/fi';
 import { getStudentRegistrationById, updateStudentCocPayment } from '../../services/studentRegistrationService';
 import ETHIOPIAN_BANKS from '../../utils/ethiopianBanks';
 
-export default function TessbinCocPaymentEditor({ student, onSaved }) {
+// `compact` is the small in-row button; it opens an unpaid student with Paid already selected.
+export default function TessbinCocPaymentEditor({ student, onSaved, compact = false }) {
   const [form, setForm] = useState(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
   const toast = useToast();
+  const isPaid = (student.cocPaymentStatus || '').toLowerCase() === 'paid';
   const showError = (error) => toast({ title: 'COC payment update failed', description: error.response?.data?.message || error.message, status: 'error', duration: 4000, isClosable: true });
   const open = async () => {
     setLoading(true);
     try {
       const detail = await getStudentRegistrationById(student._id || student.id);
-      setForm({ cocPaymentStatus: detail.cocPaymentStatus || 'Unpaid', cocPaymentBank: detail.cocPaymentBank || '', cocPaymentScreenshot: detail.cocPaymentScreenshot || '' });
+      setForm({ cocPaymentStatus: compact ? 'Paid' : detail.cocPaymentStatus || 'Unpaid', cocPaymentBank: detail.cocPaymentBank || '', cocPaymentScreenshot: detail.cocPaymentScreenshot || '' });
     } catch (error) { showError(error); }
     finally { setLoading(false); }
   };
@@ -52,7 +54,9 @@ export default function TessbinCocPaymentEditor({ student, onSaved }) {
   };
   return (
     <>
-      <Button size="sm" colorScheme="teal" leftIcon={<FiEdit />} isLoading={loading} onClick={open} mb={4}>Add / Edit COC payment</Button>
+      {compact
+        ? <Button size="xs" colorScheme="teal" variant={isPaid ? 'outline' : 'solid'} isLoading={loading} onClick={open} aria-label={`${isPaid ? 'Edit' : 'Submit'} COC payment for ${student.fullName || 'student'}`}>{isPaid ? 'Edit payment' : 'Submit payment'}</Button>
+        : <Button size="sm" colorScheme="teal" leftIcon={<FiEdit />} isLoading={loading} onClick={open} mb={4}>Add / Edit COC payment</Button>}
       <Modal isOpen={Boolean(form)} onClose={close} size="lg" scrollBehavior="inside" closeOnOverlayClick={!saving && !reading}>
         <ModalOverlay />
         <ModalContent>
