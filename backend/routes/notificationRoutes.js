@@ -9,7 +9,28 @@ const {
 const { protect } = require("../middleware/auth");
 const { authorize } = require("../middleware/roleAuth");
 
+const webPush = require("../services/webPush");
+
 const router = express.Router();
+
+// Device notifications (work while the website is closed).
+const pushRoute = (action) => async (req, res) => {
+  try {
+    res.json({ success: true, ...(await action(req)) });
+  } catch (error) {
+    if (!error.status) console.error("push route", error);
+    res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "Could not change notifications." });
+  }
+};
+router.get("/push/key", protect, pushRoute(async () => ({ publicKey: (await webPush.getKeys()).publicKey })));
+router.post("/push/subscribe", protect, pushRoute(async (req) => {
+  await webPush.subscribe(req.user._id, req.body?.subscription);
+  if (req.body?.welcome) {
+    void webPush.sendToUser(req.user._id, { title: "Notifications are on", body: "You will see new tasks here, even when the website is closed.", url: "/it?tab=mywork", tag: "welcome" }).catch((e) => console.error("web push failed", e.message));
+  }
+  return {};
+}));
+router.post("/push/unsubscribe", protect, pushRoute(async (req) => { await webPush.unsubscribe(req.user._id, req.body?.endpoint); return {}; }));
 
 router.get("/", protect, getNotifications);
 router.put("/mark-all-read", protect, markAllAsRead);

@@ -39,6 +39,8 @@ import ITProfilePanel from './components/ITProfilePanel';
 import NewTaskModal from './components/NewTaskModal';
 import ProjectFormModal from './components/ProjectFormModal';
 import MyDayView from './components/MyDayView';
+import PushNotifications from './components/PushNotifications';
+import { silencePushOnLogout } from './utils/pushNotifications';
 import SideTasksBoard from './components/SideTasksBoard';
 import RequestsInbox from './components/RequestsInbox';
 import { isHiddenFromBoards, isRequest, intakeState } from './utils/itRequests';
@@ -230,6 +232,7 @@ export default function ITDashboard() {
   };
 
   const handleLogout = () => {
+    void silencePushOnLogout();
     clearUser();
     localStorage.removeItem('userToken');
     localStorage.removeItem('userRole');
@@ -701,6 +704,7 @@ export default function ITDashboard() {
         </Box>
 
         <Box p={{ base: 3, md: 4, lg: 5 }}>
+          {activeSection !== 'profile' && <PushNotifications banner />}
           {renderContent()}
         </Box>
       </Box>

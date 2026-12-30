@@ -172,7 +172,7 @@ const runTemplate = async ({ template, subject = '', assignee = '', dueDate, pro
     ? await User.findOne(require('./itRoles').usersNamedQuery([owner]).query).select('_id').lean()
     : null;
   const recipients = ownerUser ? [ownerUser._id] : await leadIds();
-  await notify(recipients, `${template.emoji} ${title}${owner ? '' : ' (needs an owner)'}`, { itTaskId: task._id }).catch(() => {});
+  await notify(recipients, `${template.emoji} ${title}${owner ? '' : ' (needs an owner)'}`, { itTaskId: task._id, metadata: { taskGiven: Boolean(ownerUser) } }).catch(() => {});
   // Offboarding: the IT Manager always hears about it, since they give the final clearance.
   if (template.kind === 'offboarding') {
     const managers = (await managerIds()).filter((id) => !recipients.some((r) => String(r) === String(id)));

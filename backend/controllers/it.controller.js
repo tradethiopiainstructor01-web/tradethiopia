@@ -330,6 +330,7 @@ const notifyOnTaskCreation = async (task, req) => {
             link: `/it?tab=projects&task=${task._id}`,
             metadata: {
               title: 'New IT task assigned',
+              taskGiven: true,
               taskTitle,
               taskLocation: getTaskLocation(task),
               actionLabel: 'View task',
@@ -371,6 +372,7 @@ const notifyOnTaskAssignment = async (task, req, previous = {}) => {
     const isTicket = isSupportTicketTask(task);
 
     // 1. Notify newly assigned staff / leader
+    const alreadyOn = [previous.taskLeader, ...(previous.assignedTo || [])].map((n) => String(n || '').trim().toLowerCase()).filter(Boolean);
     const participantAliases = collectTaskParticipantAliases(task);
     allUsers.forEach((u) => {
       const matches = getUserAliases(u).some((alias) => participantAliases.includes(alias));
@@ -386,6 +388,7 @@ const notifyOnTaskAssignment = async (task, req, previous = {}) => {
           metadata: {
             isTicket,
             title: isTicket ? 'Support Ticket Assigned' : 'Task assignment',
+            taskGiven: !getUserAliases(u).some((alias) => alreadyOn.includes(alias)),
             taskTitle,
             taskLocation: isTicket ? 'IT Support Department' : getTaskLocation(task),
             actionLabel: isTicket ? 'Accept Ticket' : 'View task',
