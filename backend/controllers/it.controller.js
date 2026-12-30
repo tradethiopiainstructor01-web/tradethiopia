@@ -773,9 +773,42 @@ const createCompletionReportForTask = async (task) => {
 };
 
 // Create new IT task
+// One separate task per assignee: own status, comments and review, and only
+// that person's name on it. All of them are created, or none.
+const createTaskPerAssignee = async (data, req) => {
+  const tasks = data.assignedTo.map((name, i) => {
+    const task = new ITTask({ ...data, assignedTo: [name], rank: data.rank + i, createdBy: req.user && req.user.id });
+    appendAudit(task, req, 'task_created', {
+      to: { workflowStatus: task.workflowStatus, taskLeader: task.taskLeader, assignedTo: task.assignedTo },
+      note: 'Task created (one per person)',
+    });
+    return task;
+  });
+  await Promise.all(tasks.map((task) => task.validate()));
+
+  try {
+    for (const task of tasks) {
+      if (task.taskKind !== 'quick' && task.project) {
+        // eslint-disable-next-line no-await-in-loop
+        const keyInfo = await nextIssueKey(task.project);
+        if (keyInfo) task.set(keyInfo);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await task.save();
+    }
+  } catch (error) {
+    await ITTask.deleteMany({ _id: { $in: tasks.map((task) => task._id) } });
+    throw error;
+  }
+  // Notify only once every copy exists.
+  tasks.forEach((task) => { void safeNotify(notifyOnTaskCreation, task, req); });
+  return tasks.map((task) => task.toObject());
+};
+
 const createTask = async (req, res) => {
   try {
-    const data = req.body;
+    // onePerAssignee: individual work, so every assignee gets their own copy.
+    const { onePerAssignee, ...data } = req.body;
     // Handle multiple assignees
     if (data.assignedTo && typeof data.assignedTo === 'string') {
       data.assignedTo = [data.assignedTo];
@@ -837,12 +870,18 @@ const createTask = async (req, res) => {
     }
     
     normalizeIssueFields(data);
+    if (data.rank === undefined) data.rank = Date.now();
+    if (data.issueType === 'epic') data.epic = null;
+
+    if (onePerAssignee === true && data.assignedTo?.length > 1) {
+      const tasks = await createTaskPerAssignee(data, req);
+      return res.status(201).json({ success: true, data: tasks });
+    }
+
     if (data.taskKind !== 'quick' && data.project) {
       const keyInfo = await nextIssueKey(data.project);
       if (keyInfo) Object.assign(data, keyInfo);
     }
-    if (data.rank === undefined) data.rank = Date.now();
-    if (data.issueType === 'epic') data.epic = null;
 
     const task = new ITTask({ ...data, createdBy: req.user && req.user.id });
     appendAudit(task, req, 'task_created', {
