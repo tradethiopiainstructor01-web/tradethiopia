@@ -17,12 +17,14 @@ import {
   useColorModeValue,
   useToast,
 } from '@chakra-ui/react';
-import { FiAlertTriangle, FiCheck, FiCoffee, FiEdit2, FiPlay, FiSkipForward } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheck, FiCoffee, FiEdit2, FiPlay, FiRepeat, FiSkipForward, FiUsers } from 'react-icons/fi';
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
 import { useITWorkspace } from '../ITWorkspaceContext';
 import IssueTypeIcon from './IssueTypeIcon';
 import TaskQuickActions from './TaskQuickActions';
+import FoldCard, { OPEN_STANDUP_KEY } from './FoldCard';
+import { useItApi } from './ProjectCodePanel';
 import {
   PRIORITY_META,
   displayNameForUser,
@@ -79,9 +81,55 @@ function Column({ title, icon, color, items, empty, onOpen, renderRight }) {
         <Text fontWeight="800" fontSize="sm">{title}</Text>
         <Badge borderRadius="full">{items.length}</Badge>
       </HStack>
-      <VStack align="stretch" spacing={0} maxH="320px" overflowY="auto">
+      <VStack align="stretch" spacing={0} maxH="460px" overflowY="auto">
         {items.map((t) => <TaskLine key={t._id} task={t} onOpen={onOpen} right={renderRight?.(t)} />)}
         {!items.length && <Text fontSize="12px" color={muted} px={2} py={3}>{empty}</Text>}
+      </VStack>
+    </Card>
+  );
+}
+
+// The viewer's recurring duties, nearest first. An occurrence that is already a task opens it.
+function DutiesColumn({ duties, tasks, onOpen }) {
+  const muted = useColorModeValue('gray.500', 'gray.400');
+  const hover = useColorModeValue('gray.50', 'whiteAlpha.100');
+  const rows = (duties || []).map((d) => {
+    const task = tasks
+      .filter((t) => idOf(t.recurringDuty) === idOf(d._id) && !isCompletedTask(t))
+      .sort((a, b) => new Date(a.endDate || 0) - new Date(b.endDate || 0))[0];
+    const due = task?.endDate ? new Date(task.endDate).toISOString().slice(0, 10) : d.nextDueDate;
+    const days = due ? Math.round((new Date(`${due}T00:00:00`).getTime() - startOfDay()) / DAY) : null;
+    return { d, task, days };
+  }).sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999));
+  const dueText = (days) => {
+    if (days === null) return '';
+    if (days < 0) return 'overdue';
+    if (days === 0) return 'today';
+    return days === 1 ? 'tomorrow' : `in ${days} days`;
+  };
+  const dueColor = (days) => {
+    if (days < 0) return 'red';
+    return days === 0 ? 'orange' : 'gray';
+  };
+
+  return (
+    <Card p={3}>
+      <HStack mb={2} px={1}>
+        <Icon as={FiRepeat} color="green.500" />
+        <Text fontWeight="800" fontSize="sm">My duties</Text>
+        <Badge borderRadius="full">{rows.length}</Badge>
+      </HStack>
+      <VStack align="stretch" spacing={0} maxH="460px" overflowY="auto">
+        {rows.map(({ d, task, days }) => (
+          <Flex key={d._id} align="center" gap={2} px={2} py={1.5} borderRadius="md" {...(task ? { cursor: 'pointer', _hover: { bg: hover }, onClick: () => onOpen(task._id) } : {})}>
+            <Box flex="1" minW={0}>
+              <Text fontSize="13px" fontWeight="600" noOfLines={1}>{d.title}</Text>
+              <Text fontSize="11px" color={muted} noOfLines={1}>{d.schedule}</Text>
+            </Box>
+            {days !== null && <Badge colorScheme={dueColor(days)} fontSize="9px">{dueText(days)}</Badge>}
+          </Flex>
+        ))}
+        {!rows.length && <Text fontSize="12px" color={muted} px={2} py={3}>{duties === null ? 'Loading…' : 'No recurring duties assigned to you.'}</Text>}
       </VStack>
     </Card>
   );
@@ -151,6 +199,7 @@ function TeamStandup({ token, members, tasksById, onOpen }) {
   const blockerBg = useColorModeValue('red.50', 'red.900');
   const [day, setDay] = useState('today');
   const [data, setData] = useState(null);
+  const [unfolded, setUnfolded] = useState(false);
 
   useEffect(() => {
     const d = new Date(day === 'today' ? Date.now() : Date.now() - DAY);
@@ -166,12 +215,20 @@ function TeamStandup({ token, members, tasksById, onOpen }) {
   const missing = members.filter((m) => !byName.has(m));
 
   return (
-    <Card>
+    <FoldCard
+      title="Team stand-up"
+      icon={FiUsers}
+      isOpen={unfolded}
+      onToggle={() => setUnfolded((v) => !v)}
+      summary={(
+        <>
+          <Text fontSize="12px" color={muted}>{byName.size} of {members.length} checked in{day === 'yesterday' ? ' yesterday' : ''}</Text>
+          {blockers.length > 0 && <Badge colorScheme="red" fontSize="9px">{blockers.length} blocked</Badge>}
+        </>
+      )}
+    >
       <Flex justify="space-between" align="center" mb={3} flexWrap="wrap" gap={2}>
-        <Box>
-          <Text fontWeight="800" fontSize="sm">Team stand-up</Text>
-          <Text fontSize="12px" color={muted}>{byName.size} of {members.length} checked in{missing.length ? ` · waiting for ${missing.join(', ')}` : ''}</Text>
-        </Box>
+        <Text fontSize="12px" color={muted}>{missing.length ? `Waiting for ${missing.join(', ')}` : 'Everyone checked in.'}</Text>
         <ButtonGroup size="xs" isAttached variant="outline">
           <Button onClick={() => setDay('today')} bg={day === 'today' ? BRAND : undefined} color={day === 'today' ? 'white' : undefined}>Today</Button>
           <Button onClick={() => setDay('yesterday')} bg={day === 'yesterday' ? BRAND : undefined} color={day === 'yesterday' ? 'white' : undefined}>Yesterday</Button>
@@ -213,7 +270,7 @@ function TeamStandup({ token, members, tasksById, onOpen }) {
           );
         })}
       </SimpleGrid>
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -226,6 +283,16 @@ export default function MyDayView({ permissions = {} }) {
   const isLead = Boolean(permissions.canViewAllTasks || permissions.canApproveTasks || permissions.canManageUsers);
   const [standup, setStandup] = useState(undefined); // undefined = loading, null = none yet
   const [editing, setEditing] = useState(false);
+  const [standupOpen, setStandupOpen] = useState(() => window.sessionStorage.getItem(OPEN_STANDUP_KEY) === '1');
+  useEffect(() => { window.sessionStorage.removeItem(OPEN_STANDUP_KEY); }, []);
+
+  const api = useItApi();
+  const [duties, setDuties] = useState(null);
+  useEffect(() => {
+    api('get', '/duties')
+      .then((r) => setDuties((r.data || []).filter((d) => d.active && d.owner === me)))
+      .catch(() => setDuties([]));
+  }, [api, me]);
 
   const tasks = ws.tasks || [];
   const tasksById = useMemo(() => new Map(tasks.map((t) => [idOf(t._id), t])), [tasks]);
@@ -282,7 +349,7 @@ export default function MyDayView({ permissions = {} }) {
         )}
       </Flex>
 
-      <SimpleGrid columns={{ base: 1, lg: 3 }} spacing={3}>
+      <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={3}>
         <Column title="In progress" icon={FiPlay} color="blue.400" items={inProgress} onOpen={open$}
           empty="Nothing in progress. Pick something from Up next."
           renderRight={(t) => (getColumnForTask(t) === 'review'
@@ -301,6 +368,7 @@ export default function MyDayView({ permissions = {} }) {
         <Column title="Needs attention" icon={FiAlertTriangle} color="red.400" items={attention} onOpen={open$}
           empty="Nothing overdue or blocked. 🎉"
           renderRight={(t) => (isBlocked(t, tasksById) ? <Badge colorScheme="red" fontSize="9px">blocked</Badge> : <Badge colorScheme="orange" fontSize="9px">overdue</Badge>)} />
+        <DutiesColumn duties={duties} tasks={mine} onOpen={open$} />
       </SimpleGrid>
 
       {isLead && toReview.length > 0 && (
@@ -313,18 +381,24 @@ export default function MyDayView({ permissions = {} }) {
           )} />
       )}
 
-      <Card>
-        <Flex justify="space-between" align="center" mb={3}>
-          <HStack>
-            <Icon as={FiCoffee} color={BRAND} />
-            <Text fontWeight="800" fontSize="sm">My stand-up</Text>
+      <FoldCard
+        title="My stand-up"
+        icon={FiCoffee}
+        isOpen={standupOpen}
+        onToggle={() => setStandupOpen((v) => !v)}
+        summary={(
+          <>
             {standup && <Badge colorScheme="green" fontSize="9px"><Icon as={FiCheck} mr={0.5} />checked in</Badge>}
-          </HStack>
-          {standup && !editing && <Button size="xs" variant="ghost" leftIcon={<FiEdit2 />} onClick={() => setEditing(true)}>Edit</Button>}
-        </Flex>
+            {standup === null && <Text fontSize="12px" color={muted}>Not written yet today</Text>}
+          </>
+        )}
+      >
+        {standup && !editing && (
+          <Flex justify="flex-end"><Button size="xs" variant="ghost" leftIcon={<FiEdit2 />} onClick={() => setEditing(true)}>Edit</Button></Flex>
+        )}
         {standup === undefined ? null : (!standup || editing) ? (
           <StandupForm initial={standup} doneItems={doneSinceYesterday} todayCandidates={[...inProgress, ...nextUp]}
-            onSaved={(s) => { setStandup(s); setEditing(false); }} />
+            onSaved={(s) => { setStandup(s); setEditing(false); setStandupOpen(false); }} />
         ) : (
           <VStack align="stretch" spacing={1} fontSize="13px">
             {(standup.todayTaskIds || []).map((id) => {
@@ -335,7 +409,7 @@ export default function MyDayView({ permissions = {} }) {
             {standup.blockers ? <Text color="red.400">⚠ {standup.blockers}</Text> : <Text color={muted}>No blockers.</Text>}
           </VStack>
         )}
-      </Card>
+      </FoldCard>
 
       {isLead && <TeamStandup token={token} members={members} tasksById={tasksById} onOpen={open$} />}
     </VStack>

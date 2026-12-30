@@ -898,7 +898,7 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
               <Box bg={surface} border="1px solid" borderColor={borderColor} borderRadius="lg" px={4} py={2} mb={4}>
                 <Text fontSize="12px" fontWeight="700" py={2} borderBottom="1px solid" borderColor={borderColor} mb={1}>Details</Text>
 
-                <FieldRow label="Assignees">
+                <FieldRow label={(task.assignedTo || []).length > 1 ? 'Assignees' : 'Assignee'}>
                   {canManage ? (
                     <Menu closeOnSelect={false} isLazy onClose={() => setPeopleQuery('')} placement="bottom-start">
                       <MenuButton as={Box} cursor="pointer" py={1}>

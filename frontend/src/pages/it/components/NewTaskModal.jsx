@@ -16,6 +16,8 @@ import {
   HStack,
   Icon,
   Input,
+  Radio,
+  RadioGroup,
   Select,
   SimpleGrid,
   Stack,
@@ -73,6 +75,7 @@ export default function NewTaskModal({
   const [dueDate, setDueDate] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState(projectId || '');
   const [assignedTo, setAssignedTo] = useState([]);
+  const [onePerPerson, setOnePerPerson] = useState(false);
   const [issueType, setIssueType] = useState('story');
   const [storyPoints, setStoryPoints] = useState('');
   const [labels, setLabels] = useState('');
@@ -116,6 +119,7 @@ export default function NewTaskModal({
     setDueDate('');
     setSelectedProjectId(projectId || '');
     setAssignedTo([]);
+    setOnePerPerson(false);
     setIssueType('story');
     setStoryPoints('');
     setLabels('');
@@ -134,6 +138,11 @@ export default function NewTaskModal({
       prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]
     ));
   };
+
+  // Individual work or shared work only matters with several people; an epic is always shared.
+  const canSplit = assignedTo.length > 1 && (isQuick || issueType !== 'epic');
+  const split = canSplit && onePerPerson;
+  const allSelected = teamOptions.length > 0 && teamOptions.every((n) => assignedTo.includes(n));
 
   const submit = async () => {
     if (!title.trim()) {
@@ -160,6 +169,7 @@ export default function NewTaskModal({
         project: effectiveProject,
         sprint: sprintId || null,
         workCategory,
+        ...(split ? { onePerAssignee: true } : {}),
         ...(isQuick ? {} : {
           issueType,
           storyPoints: storyPoints === '' ? null : Number(storyPoints),
@@ -168,10 +178,17 @@ export default function NewTaskModal({
           estimateHours: estimate === '' ? null : Number(estimate),
         }),
       };
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/it`, payload, {
+      const { data } = await axios.post(`${import.meta.env.VITE_API_URL}/api/it`, payload, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      toast({ title: isQuick ? 'Side task added' : 'Task created', status: 'success', duration: 2500 });
+      if (split && !Array.isArray(data?.data)) {
+        // The server is still on the previous version and made one shared task.
+        toast({ title: 'One shared task was created', description: 'The server is still updating. Delete that task and try again in a few minutes.', status: 'warning', duration: 9000, isClosable: true });
+      } else if (split) {
+        toast({ title: `${data.data.length} tasks created, one for each person`, status: 'success', duration: 3000 });
+      } else {
+        toast({ title: isQuick ? 'Side task added' : 'Task created', status: 'success', duration: 2500 });
+      }
       onCreated?.();
       handleClose();
     } catch (err) {
@@ -382,9 +399,16 @@ export default function NewTaskModal({
                     Assignees
                   </Text>
                 </HStack>
-                <Text fontSize="11px" fontWeight="700" color="#2d6a4f" _dark={{ color: 'green.300' }}>
-                  {assignedTo.length} selected
-                </Text>
+                <HStack spacing={2.5}>
+                  {teamOptions.length > 1 && (
+                    <Button size="xs" variant="link" fontSize="11px" onClick={() => setAssignedTo(allSelected ? [] : teamOptions)}>
+                      {allSelected ? 'Clear all' : 'Select all'}
+                    </Button>
+                  )}
+                  <Text fontSize="11px" fontWeight="700" color="#2d6a4f" _dark={{ color: 'green.300' }}>
+                    {assignedTo.length} selected
+                  </Text>
+                </HStack>
               </HStack>
 
               {teamOptions.length === 0 ? (
@@ -426,6 +450,24 @@ export default function NewTaskModal({
                   })}
                 </Wrap>
               )}
+
+              {canSplit && (
+                <FormControl as="fieldset" mt={3.5}>
+                  <FormLabel as="legend" fontSize="xs" fontWeight="600" mb={1.5}>How should they get it?</FormLabel>
+                  <RadioGroup value={onePerPerson ? 'each' : 'shared'} onChange={(v) => setOnePerPerson(v === 'each')}>
+                    <Stack spacing={2}>
+                      <Radio value="shared" size="sm" colorScheme="green" alignItems="flex-start">
+                        <Text fontSize="13px" fontWeight="600" lineHeight="1.2">One shared task</Text>
+                        <Text fontSize="11px" color={mutedColor}>They work on it together. When it is done, it is done for everyone.</Text>
+                      </Radio>
+                      <Radio value="each" size="sm" colorScheme="green" alignItems="flex-start">
+                        <Text fontSize="13px" fontWeight="600" lineHeight="1.2">One task for each person</Text>
+                        <Text fontSize="11px" color={mutedColor}>Everyone gets their own copy with only their name on it, and finishes it separately.</Text>
+                      </Radio>
+                    </Stack>
+                  </RadioGroup>
+                </FormControl>
+              )}
             </Box>
           </Stack>
         </DrawerBody>
@@ -444,7 +486,7 @@ export default function NewTaskModal({
             borderRadius="lg"
             fontWeight="700"
           >
-            {isQuick ? 'Add side task' : 'Create issue'}
+            {split ? `Create ${assignedTo.length} tasks` : (isQuick ? 'Add side task' : 'Create issue')}
           </Button>
         </DrawerFooter>
       </DrawerContent>

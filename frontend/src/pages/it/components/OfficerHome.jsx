@@ -48,6 +48,7 @@ import { getUserAliases } from '../utils/itTeamMetrics';
 import { getSpecialty, itRoleLabel } from '../utils/itSpecialties';
 import { intakeState } from '../utils/itRequests';
 import TaskQuickActions from './TaskQuickActions';
+import { OPEN_STANDUP_KEY } from './FoldCard';
 
 const BRAND = '#2d6a4f';
 const DAY = 86400000;
@@ -220,7 +221,7 @@ export default function OfficerHome({ requests = [], onNavigate }) {
               </HStack>
             )}
             {standupDone === false && (
-              <Button size="sm" mt={1} bg="white" color={BRAND} leftIcon={<FiEdit3 />} _hover={{ bg: 'gray.100' }} onClick={() => onNavigate?.('mywork')}>
+              <Button size="sm" mt={1} bg="white" color={BRAND} leftIcon={<FiEdit3 />} _hover={{ bg: 'gray.100' }} onClick={() => { window.sessionStorage.setItem(OPEN_STANDUP_KEY, '1'); onNavigate?.('mywork'); }}>
                 Write today&apos;s stand-up
               </Button>
             )}
