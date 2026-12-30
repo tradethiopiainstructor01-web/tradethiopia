@@ -1,6 +1,8 @@
 const CalledCall = require('../models/CalledCall');
 const BulkSmsRecipient = require('../models/BulkSmsRecipient');
 
+const MAX_SAVED_RECIPIENTS = 5000;
+
 const PRIVILEGED_ROLES = new Set([
   'admin',
   'salesmanager',
@@ -596,8 +598,9 @@ exports.sendBulkSms = async (req, res) => {
       return res.status(400).json({ success: false, message: 'No valid phone numbers provided' });
     }
 
+    // Per request: numbers are sent one by one, so larger campaigns arrive in batches.
     if (phones.length > 1000) {
-      return res.status(400).json({ success: false, message: 'A maximum of 1000 phone numbers can be sent at once' });
+      return res.status(400).json({ success: false, message: 'A maximum of 1000 phone numbers can be sent per request' });
     }
 
     const providerConfigured = Boolean(process.env.SMS_API_URL);
@@ -678,8 +681,8 @@ exports.saveBulkSmsRecipients = async (req, res) => {
     if (!phones.length) {
       return res.status(400).json({ success: false, message: 'No valid phone numbers provided' });
     }
-    if (phones.length > 1000) {
-      return res.status(400).json({ success: false, message: 'A maximum of 1000 phone numbers can be saved at once' });
+    if (phones.length > MAX_SAVED_RECIPIENTS) {
+      return res.status(400).json({ success: false, message: `A maximum of ${MAX_SAVED_RECIPIENTS} phone numbers can be saved at once` });
     }
 
     await BulkSmsRecipient.bulkWrite(

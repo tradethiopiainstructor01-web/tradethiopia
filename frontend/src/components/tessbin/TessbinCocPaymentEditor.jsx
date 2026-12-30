@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, FormControl, FormLabel, Image, Input, Modal, ModalBody, ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalOverlay, Select, Text, VStack, useToast } from '@chakra-ui/react';
-import { FiEdit } from 'react-icons/fi';
+import { FiClipboard, FiEdit } from 'react-icons/fi';
 import { getStudentRegistrationById, updateStudentCocPayment } from '../../services/studentRegistrationService';
 import ETHIOPIAN_BANKS from '../../utils/ethiopianBanks';
 
@@ -21,10 +21,8 @@ export default function TessbinCocPaymentEditor({ student, onSaved, compact = fa
     } catch (error) { showError(error); }
     finally { setLoading(false); }
   };
-  const upload = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  const loadReceipt = async (file) => {
+    if (!file || saving || reading) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
       showError(new Error('Choose a JPEG, PNG or WEBP receipt up to 5 MB.'));
       return;
@@ -40,6 +38,32 @@ export default function TessbinCocPaymentEditor({ student, onSaved, compact = fa
       setForm((previous) => ({ ...previous, cocPaymentScreenshot: data }));
     } catch (error) { showError(error); }
     finally { setReading(false); }
+  };
+  const upload = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    loadReceipt(file);
+  };
+  // Ctrl+V anywhere in the window; pasted text is left alone.
+  const pasteReceipt = (event) => {
+    const image = [...(event.clipboardData?.files || [])].find((file) => file.type.startsWith('image/'));
+    if (!image) return;
+    event.preventDefault();
+    loadReceipt(image);
+  };
+  const pasteFromClipboard = async () => {
+    let image;
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((value) => value.startsWith('image/'));
+        if (type) { image = await item.getType(type); break; }
+      }
+    } catch {
+      toast({ title: 'Press Ctrl+V to paste', description: 'The browser blocked the button. Press Ctrl+V in this window instead.', status: 'info', duration: 4000, isClosable: true });
+      return;
+    }
+    if (image) loadReceipt(image);
+    else toast({ title: 'No image to paste', description: 'Copy the receipt image first, then paste it here.', status: 'warning', duration: 4000, isClosable: true });
   };
   const close = () => { if (!saving && !reading) setForm(null); };
   const save = async () => {
@@ -59,14 +83,14 @@ export default function TessbinCocPaymentEditor({ student, onSaved, compact = fa
         : <Button size="sm" colorScheme="teal" leftIcon={<FiEdit />} isLoading={loading} onClick={open} mb={4}>Add / Edit COC payment</Button>}
       <Modal isOpen={Boolean(form)} onClose={close} size="lg" scrollBehavior="inside" closeOnOverlayClick={!saving && !reading}>
         <ModalOverlay />
-        <ModalContent>
+        <ModalContent onPaste={pasteReceipt}>
           <ModalHeader>COC payment — {student.fullName}</ModalHeader>
           <ModalCloseButton isDisabled={saving || reading} />
           <ModalBody>
             {form && <VStack spacing={4} align="stretch">
               <FormControl><FormLabel>COC payment status</FormLabel><Select value={form.cocPaymentStatus} isDisabled={saving} onChange={(event) => setForm({ ...form, cocPaymentStatus: event.target.value })}><option value="Unpaid">Unpaid</option><option value="Paid">Paid</option></Select></FormControl>
               <FormControl><FormLabel>COC payment bank</FormLabel><Select value={form.cocPaymentBank} isDisabled={saving} onChange={(event) => setForm({ ...form, cocPaymentBank: event.target.value })}><option value="">Select bank</option>{ETHIOPIAN_BANKS.map((bank) => <option key={bank} value={bank}>{bank}</option>)}{form.cocPaymentBank && !ETHIOPIAN_BANKS.includes(form.cocPaymentBank) && <option value={form.cocPaymentBank}>{form.cocPaymentBank}</option>}</Select></FormControl>
-              <FormControl><FormLabel>COC payment receipt</FormLabel><Input type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} isDisabled={saving || reading} p={1} /><Text fontSize="xs" mt={1}>One JPEG, PNG or WEBP image, up to 5 MB.</Text></FormControl>
+              <FormControl><FormLabel>COC payment receipt</FormLabel><Input type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} isDisabled={saving || reading} p={1} /><Button mt={2} size="sm" variant="outline" leftIcon={<FiClipboard />} onClick={pasteFromClipboard} isDisabled={saving || reading}>Paste image</Button><Text fontSize="xs" mt={1}>Choose a file, or copy the image and press Ctrl+V. One JPEG, PNG or WEBP image, up to 5 MB.</Text></FormControl>
               {reading && <Text>Reading receipt...</Text>}
               {form.cocPaymentScreenshot && <><Image src={form.cocPaymentScreenshot} alt="COC payment receipt" maxH="240px" objectFit="contain" /><Button variant="outline" colorScheme="red" size="sm" isDisabled={saving || reading} onClick={() => setForm({ ...form, cocPaymentScreenshot: '' })}>Remove receipt</Button></>}
             </VStack>}
