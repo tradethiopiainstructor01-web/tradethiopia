@@ -24,4 +24,6 @@ itTemplateSchema.index(
   { unique: true, partialFilterExpression: { builtInKey: { $type: 'string', $gt: '' } } },
 );
 
+itTemplateSchema.plugin(require('../services/itLive').liveUpdates, 'templates');
+
 module.exports = mongoose.models.ITTemplate || mongoose.model('ITTemplate', itTemplateSchema);

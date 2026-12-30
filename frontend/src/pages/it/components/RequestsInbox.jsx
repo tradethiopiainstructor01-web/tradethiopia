@@ -103,7 +103,7 @@ function TriageDrawer({ task, onClose, onDone, members, specialtyByName = {}, lo
   const [dueDate, setDueDate] = useState(toDateInput(task.sla?.resolutionDueAt));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setAssignee((task.assignedTo || [])[0] || leastLoaded); }, [task._id, leastLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setAssignee((task.assignedTo || [])[0] || leastLoaded); }, [task._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const type = REQUEST_TYPE_BY_ID[task.requestType];
   const submit = async () => {

@@ -20,9 +20,9 @@ import { useITWorkspace } from '../ITWorkspaceContext';
 import { timeAgo } from '../utils/itIssue';
 
 const RULES = [
-  ['Commit mentions the issue key', 'To do → In progress'],
+  ['Task branch pushed, or a commit with the key', 'To do → In progress'],
   ['Pull request opened', '→ In review'],
-  ['Pull request merged into main', '→ Done'],
+  ['Pull request or branch merged into main', '→ Done'],
 ];
 
 // GitHub → task automation for one project: status, on/off, sync, recent moves.
@@ -40,7 +40,7 @@ export default function AutomationCard({ project }) {
   const load = useCallback(() => {
     api('get', `/${project._id}/repo/automation`).then((r) => setData(r.data)).catch(() => setData(null));
   }, [api, project._id]);
-  useEffect(load, [load]);
+  useEffect(load, [load, ws.live?.projects]);
 
   const toggle = async (enabled) => {
     setBusy('toggle');
@@ -75,17 +75,17 @@ export default function AutomationCard({ project }) {
     <Box border="1px solid" borderColor={border} borderRadius="xl" p={3}>
       <HStack justify="space-between" mb={2}>
         <HStack>
-          <Icon as={FiZap} color={data.enabled ? 'green.400' : muted} />
+          <Icon as={FiZap} color={data.off ? muted : 'green.400'} />
           <Text fontWeight="800" fontSize="sm">Automation</Text>
-          <Badge colorScheme={data.enabled ? 'green' : 'gray'} fontSize="9px">{data.enabled ? 'instant' : 'manual sync'}</Badge>
+          <Badge colorScheme={data.off ? 'gray' : 'green'} fontSize="9px">{data.off ? 'off' : (data.enabled ? 'instant' : 'checks every minute')}</Badge>
         </HStack>
         <HStack spacing={2}>
           <Tooltip label="Read recent commits and pull requests now and update tasks">
             <Button size="xs" variant="outline" leftIcon={<FiRefreshCw />} isLoading={busy === 'sync'} onClick={sync}>Sync now</Button>
           </Tooltip>
           {data.canManage && (
-            <Tooltip label={data.enabled ? 'Stop GitHub from sending updates' : 'Let GitHub send updates the moment they happen'}>
-              <span><Switch size="sm" colorScheme="green" isChecked={data.enabled} isDisabled={busy === 'toggle'} onChange={(e) => toggle(e.target.checked)} /></span>
+            <Tooltip label={data.off ? 'Let GitHub update tasks' : 'Stop GitHub from updating tasks'}>
+              <span><Switch size="sm" colorScheme="green" isChecked={!data.off} isDisabled={busy === 'toggle'} onChange={(e) => toggle(e.target.checked)} /></span>
             </Tooltip>
           )}
         </HStack>
@@ -96,6 +96,9 @@ export default function AutomationCard({ project }) {
           <HStack key={when} justify="space-between"><Text>{when}</Text><Text fontWeight="700">{then}</Text></HStack>
         ))}
         <Text fontSize="11px" color={muted} pt={1}>Tasks only move forward, never back. Put the key (e.g. {project.key || 'KEY'}-12) in the branch name, commit message or PR title.</Text>
+        {data.hookError && !data.enabled && !data.off && (
+          <Text fontSize="11px" color="orange.500">GitHub did not allow instant updates ({data.hookError}). Tasks still update, about a minute later. For instant updates, give the GitHub token the Webhooks permission.</Text>
+        )}
       </VStack>
 
       <HStack justify="space-between" mt={2} fontSize="11px" color={muted}>

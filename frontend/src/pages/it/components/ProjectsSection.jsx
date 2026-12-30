@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
+import { useITWorkspace } from '../ITWorkspaceContext';
+import { keepUnchanged } from '../utils/itLive';
 import ProjectsListView from './ProjectsListView';
 import ProjectBoardView from './ProjectBoardView';
 
@@ -16,6 +18,7 @@ export default function ProjectsSection({
 }) {
   const { currentUser } = useUserStore();
   const token = currentUser?.token;
+  const { live = {} } = useITWorkspace();
 
   const [projects, setProjects] = useState([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -40,7 +43,7 @@ export default function ProjectsSection({
       const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/it-projects`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setProjects(response.data.data || response.data || []);
+      setProjects((prev) => keepUnchanged(prev, response.data.data || response.data || []));
       hasLoadedProjectsRef.current = true;
     } catch (err) {
       console.error('Failed to fetch projects', err);
@@ -56,7 +59,7 @@ export default function ProjectsSection({
       const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/it-projects/${projectId}/sprints`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setSprints(response.data.data || response.data || []);
+      setSprints((prev) => keepUnchanged(prev, response.data.data || response.data || []));
     } catch (err) {
       console.error('Failed to fetch sprints', err);
     } finally {
@@ -66,7 +69,7 @@ export default function ProjectsSection({
 
   useEffect(() => {
     fetchProjects();
-  }, [fetchProjects]);
+  }, [fetchProjects, live.projects, live.sprints]);
 
   useEffect(() => {
     if (selectedProjectId) {
@@ -74,7 +77,7 @@ export default function ProjectsSection({
     } else {
       setSprints([]);
     }
-  }, [selectedProjectId, fetchSprints]);
+  }, [selectedProjectId, fetchSprints, live.sprints]);
 
   const handleProjectsRefresh = () => {
     fetchProjects();

@@ -232,11 +232,25 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [projectId, token]);
+  }, [projectId, token, ws.live?.sprints]);
 
   const allTasks = ws.tasks || [];
   const tasksById = useMemo(() => new Map(allTasks.map((t) => [idOf(t._id), t])), [allTasks]);
   const project = (ws.projects || []).find((p) => idOf(p._id) === projectId);
+
+  // The open task follows changes made by others. Text being typed is kept apart, so it stays.
+  const listed = tasksById.get(idOf(initialTask?._id));
+  const wasListed = useRef(false);
+  useEffect(() => {
+    if (listed) {
+      wasListed.current = true;
+      setTask(listed);
+    } else if (wasListed.current) {
+      wasListed.current = false;
+      toast({ title: 'This task is no longer in your list', description: 'It was deleted, declined or given to someone else.', status: 'info', duration: 5000 });
+      onClose?.();
+    }
+  }, [listed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canAssign = useCanAssign();
   const teamOptions = useMemo(() => (
@@ -776,7 +790,7 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
               />
 
               {/* Development (GitHub) */}
-              <IssueDevelopment project={project} issueKey={key} title={task.title} devLinks={task.devLinks} />
+              <IssueDevelopment project={project} issueKey={key} title={getTaskTitle(task)} devLinks={task.devLinks} />
 
               {/* Activity */}
               <Box>

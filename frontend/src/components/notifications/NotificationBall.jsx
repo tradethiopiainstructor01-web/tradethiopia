@@ -370,7 +370,11 @@ export default function NotificationBall({ extraNotifications = [], iconColor })
   useEffect(() => {
     loadNotifications();
     const interval = setInterval(loadNotifications, 25000);
-    return () => clearInterval(interval);
+    window.addEventListener('notifications:refresh', loadNotifications);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('notifications:refresh', loadNotifications);
+    };
   }, [currentUser?.token]);
 
   useEffect(() => {

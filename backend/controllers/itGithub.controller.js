@@ -588,18 +588,9 @@ const cancelInvitation = async (req, res) => {
 // ── Automation (webhook + sync) ─────────────────────────────
 
 const crypto = require('crypto');
-const { eventsFromWebhook, syncProject, applyEvents, findProjectByRepo } = require('../services/itAutomation');
+const { eventsFromWebhook, syncProject, applyToProject, findProjectsByRepo } = require('../services/itAutomation');
+const { ensureWebhook, getWebhookSecret, webhookToken } = require('../services/itAutopilot');
 const { runDailyJobs } = require('../services/itSchedule');
-
-const getWebhookSecret = async () => {
-  const doc = await ITIntegration.findOne({ provider: 'github' });
-  if (!doc) return null;
-  if (!doc.webhookSecretEnc) {
-    doc.webhookSecretEnc = encrypt(crypto.randomBytes(24).toString('hex'));
-    await doc.save();
-  }
-  return decrypt(doc.webhookSecretEnc);
-};
 
 const publicBaseUrl = (req) => {
   const host = req.headers['x-forwarded-host'] || req.headers.host || '';
@@ -622,19 +613,9 @@ const setAutomation = async (req, res) => {
       if (/localhost|127\.0\.0\.1|192\.168\.|10\.\d/.test(base)) {
         return res.status(400).json({ success: false, message: 'GitHub can only reach a public server. Turn this on from the live site; locally, use "Sync now".' });
       }
-      const secret = await getWebhookSecret();
-      const token = crypto.createHash('sha256').update(`url:${secret}`).digest('hex').slice(0, 32);
-      const url = `${base}/api/it-projects/github/webhook?token=${token}`;
-      if (project.repo.webhookId) {
-        await gh(conn.token, 'DELETE', `/repos/${full}/hooks/${project.repo.webhookId}`).catch(() => {});
-      }
-      const hook = await gh(conn.token, 'POST', `/repos/${full}/hooks`, {
-        name: 'web',
-        active: true,
-        events: ['push', 'pull_request'],
-        config: { url, content_type: 'json', secret, insecure_ssl: '0' },
-      });
-      project.repo.webhookId = hook.id;
+      project.repo.webhookId = await ensureWebhook(conn.token, full, base);
+      auto.off = false;
+      auto.hookError = '';
       auto.enabled = true;
     } else {
       if (project.repo.webhookId) {
@@ -642,6 +623,7 @@ const setAutomation = async (req, res) => {
       }
       project.repo.webhookId = undefined;
       auto.enabled = false;
+      auto.off = true; // the autopilot leaves it off
     }
     project.repo.automation = auto;
     project.markModified('repo');
@@ -663,6 +645,8 @@ const getAutomation = async (req, res) => {
       success: true,
       data: {
         enabled: Boolean(auto.enabled && project.repo?.webhookId),
+        off: Boolean(auto.off),
+        hookError: isItManagerRole(req.user.role) ? (auto.hookError || '') : '',
         lastEventAt: auto.lastEventAt,
         lastSyncAt: auto.lastSyncAt,
         log: (auto.log || []).slice().reverse(),
@@ -696,7 +680,7 @@ const receiveWebhook = async (req, res) => {
   try {
     const secret = await getWebhookSecret();
     if (!secret) return res.status(404).json({ success: false });
-    const expected = crypto.createHash('sha256').update(`url:${secret}`).digest('hex').slice(0, 32);
+    const expected = webhookToken(secret);
     const given = String(req.query.token || '');
     const safeEqual = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
     if (!safeEqual(given, expected)) return res.status(401).json({ success: false, message: 'Bad token' });
@@ -709,11 +693,16 @@ const receiveWebhook = async (req, res) => {
     if (eventName === 'ping') return res.json({ success: true, pong: true });
     const fullName = req.body?.repository?.full_name;
     if (!fullName) return res.json({ success: true, ignored: true });
-    const project = await findProjectByRepo(fullName);
-    if (!project) return res.json({ success: true, ignored: 'repo not linked' });
-    if (!project.repo.automation) project.repo.automation = {};
-    const result = await applyEvents(project, eventsFromWebhook(eventName, req.body));
-    res.json({ success: true, ...result, log: undefined });
+    const projects = await findProjectsByRepo(fullName);
+    if (!projects.length) return res.json({ success: true, ignored: 'repo not linked' });
+    const result = { events: 0, moved: 0 };
+    for (const { _id } of projects) {
+      const one = await applyToProject(_id, eventsFromWebhook(eventName, req.body));
+      result.events += one.events;
+      result.moved += one.moved;
+      dropCache(`overview:${_id}`);
+    }
+    res.json({ success: true, ...result });
   } catch (error) {
     console.error('webhook error', error);
     res.status(500).json({ success: false });

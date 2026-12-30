@@ -116,7 +116,7 @@ export default function IssueDevelopment({ project, issueKey, title, devLinks = 
         </HStack>
         <Text fontSize="10px" color={muted} mt={1.5}>
           {hasRepo
-            ? `Commits move it to In progress, a pull request to In review, and merging into ${mainBranch} marks it Done.`
+            ? `Use this branch and the status changes by itself: push it → In progress, open a pull request → In review, merge into ${mainBranch} → Done.`
             : 'Link a GitHub repository to this project so the task moves by itself.'}
         </Text>
       </Box>

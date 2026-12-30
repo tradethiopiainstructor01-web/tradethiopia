@@ -106,7 +106,8 @@ export default function ProjectTeamModal({ isOpen, onClose, project, onSaved }) 
 
   useEffect(() => {
     if (isOpen) setIds((project?.members || []).map((m) => String(m.user)).filter(Boolean));
-  }, [isOpen, project]);
+    // Only when it opens: a background refresh must not undo the choices being made.
+  }, [isOpen, project?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     setSaving(true);

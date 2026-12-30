@@ -60,7 +60,8 @@ export default function SprintFormModal({ isOpen, projectId, sprint, onClose, on
       setEndDate(toDateInput(sprint?.endDate));
       setStatus(sprint?.status || 'planned');
     }
-  }, [isOpen, sprint]);
+    // Only when the form opens: a background refresh must not wipe what is being typed.
+  }, [isOpen, sprint?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
     if (!name.trim()) {

@@ -22,4 +22,6 @@ const ITReportSchema = new mongoose.Schema({
   points: { type: Number, default: 0 } // Actual points based on features
 }, { timestamps: true });
 
+ITReportSchema.plugin(require('../services/itLive').liveUpdates, 'reports');
+
 module.exports = mongoose.model('ITReport', ITReportSchema);

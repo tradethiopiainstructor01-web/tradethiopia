@@ -87,7 +87,8 @@ export default function ProjectFormModal({ isOpen, project, onClose, onSaved }) 
       setWipReview(project?.wipLimits?.review ? String(project.wipLimits.review) : '');
       setMemberIds((project?.members || []).map((m) => String(m.user)).filter(Boolean));
     }
-  }, [isOpen, project]);
+    // Only when the form opens: a background refresh must not wipe what is being typed.
+  }, [isOpen, project?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
     if (!name.trim()) {

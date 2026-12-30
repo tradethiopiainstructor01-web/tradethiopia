@@ -182,7 +182,7 @@ export default function OfficerHome({ requests = [], onNavigate }) {
     axios.get(`${API()}/api/it/standups`, { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => setStandupDone(Boolean((r.data?.data?.standups || []).find((s) => s.userName === me))))
       .catch(() => setStandupDone(null));
-  }, [token, me]);
+  }, [token, me, ws.live?.standups]);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';

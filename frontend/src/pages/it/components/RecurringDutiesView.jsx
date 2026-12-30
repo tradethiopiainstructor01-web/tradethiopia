@@ -220,7 +220,7 @@ export default function RecurringDutiesView() {
       toast({ status: 'error', title: e?.response?.data?.message || e.message });
     });
   }, [api, toast]);
-  useEffect(load, [load]);
+  useEffect(load, [load, ws.live?.duties, ws.live?.tasks]);
 
   const saved = () => { setEditing(null); load(); ws.fetchTasks?.(); };
 

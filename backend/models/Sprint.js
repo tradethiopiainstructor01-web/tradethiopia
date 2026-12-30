@@ -24,4 +24,6 @@ const SprintSchema = new mongoose.Schema({
 
 SprintSchema.index({ project: 1 });
 
+SprintSchema.plugin(require('../services/itLive').liveUpdates, 'sprints');
+
 module.exports = mongoose.model('Sprint', SprintSchema);
