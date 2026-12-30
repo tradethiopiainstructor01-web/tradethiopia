@@ -1,4 +1,5 @@
 const ITRecurringDuty = require('../models/ITRecurringDuty');
+const { endOfDueDay, finishedOnTime } = require('../services/itFinishTime');
 const ITTask = require('../models/ITTask');
 const { describeSchedule, generateForDuty, nextOccurrence, addDays, todayStr } = require('../services/itSchedule');
 
@@ -51,7 +52,7 @@ const listDuties = async (req, res) => {
   try {
     const duties = await ITRecurringDuty.find({}).sort({ active: -1, nextDueDate: 1 }).lean();
     const tasks = await ITTask.find({ recurringDuty: { $in: duties.map((d) => d._id) } })
-      .select('recurringDuty recurrenceDate status workflowStatus resolvedAt endDate assignedTo taskName')
+      .select('recurringDuty recurrenceDate status workflowStatus resolvedAt finishedAt submittedAt approvedAt rejectedAt approvalStatus reopenCount endDate assignedTo taskName')
       .sort({ recurrenceDate: -1 }).lean();
     const byDuty = new Map();
     tasks.forEach((t) => {
@@ -62,11 +63,10 @@ const listDuties = async (req, res) => {
     const data = duties.map((d) => {
       const history = (byDuty.get(String(d._id)) || []).slice(0, 12).map((t) => {
         const done = t.status === 'done' || ['completed', 'approved'].includes(t.workflowStatus);
-        const due = t.endDate ? new Date(t.endDate).getTime() : null;
-        const resolved = t.resolvedAt ? new Date(t.resolvedAt).getTime() : null;
+        const due = endOfDueDay(t.endDate);
         let result = 'open';
-        if (done) result = due && resolved && resolved > due ? 'late' : 'on_time';
-        else if (due && due < Date.now()) result = 'overdue';
+        if (done) result = finishedOnTime(t) === false ? 'late' : 'on_time';
+        else if (due && due < Date.now() && t.workflowStatus !== 'submitted') result = 'overdue';
         return { taskId: t._id, date: t.recurrenceDate, result, assignedTo: t.assignedTo };
       });
       let streak = 0;

@@ -77,6 +77,22 @@ export const getResolvedTime = (task = {}) => {
   return Number.isNaN(time) ? null : time;
 };
 
+/**
+ * When the work was finished: the moment the approved version was submitted, not the
+ * moment it was approved. Same rule as backend/services/itFinishTime.js.
+ */
+export const getFinishedTime = (task = {}) => {
+  const closed = getResolvedTime(task);
+  if (closed === null) return null;
+  const ms = (v) => { const t = v ? new Date(v).getTime() : NaN; return Number.isNaN(t) ? null : t; };
+  const saved = ms(task.finishedAt);
+  if (saved !== null) return saved;
+  const submitted = ms(task.submittedAt);
+  if (submitted !== null && submitted <= closed && task.approvalStatus === 'approved'
+    && !task.reopenCount && !((ms(task.rejectedAt) ?? 0) > submitted)) return submitted;
+  return closed;
+};
+
 const dayStart = (time) => {
   const d = new Date(time);
   d.setHours(0, 0, 0, 0);

@@ -79,7 +79,7 @@ const COLUMNS = [
   { key: 'finished', label: 'Finished', numeric: true },
   { key: 'medianCycle', label: 'Time to finish', numeric: true, asc: true, tip: 'Median time from starting work to done' },
   { key: 'speedIndex', label: 'Speed', numeric: true, tip: 'Compared with the team’s usual time for the same kind of item' },
-  { key: 'onTimePct', label: 'On time', numeric: true, tip: 'Finished by the due date (items with a due date only)' },
+  { key: 'onTimePct', label: 'On time', numeric: true, tip: 'Submitted by the due date (items with a due date only). Waiting for approval does not count against anyone.' },
   { key: 'quality', label: 'Quality', numeric: true, tip: 'Average manager review, 1–5' },
   { key: 'creative', label: 'Creative', numeric: true, tip: 'Creative flags in reviews + 💡 kudos' },
   { key: 'kudos', label: 'Kudos', numeric: true },

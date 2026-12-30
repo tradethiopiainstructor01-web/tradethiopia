@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StarIcon } from './BadgeMedallion';
+import EvaluationCard from './EvaluationCard';
 import {
   Badge,
   Box,
@@ -61,7 +62,7 @@ export default function MonthlyReview() {
   const [month, setMonth] = useState(monthKey(new Date()));
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ rating: 0, wentWell: '', toImprove: '', actions: [] });
+  const [form, setForm] = useState({ ratings: {}, ratingNotes: {}, wentWell: '', toImprove: '', actions: [] });
   const [newAction, setNewAction] = useState('');
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState([]);
@@ -89,7 +90,7 @@ export default function MonthlyReview() {
       if (!r?.data?.tasks) throw new Error('Unexpected answer from the server');
       setData(r.data);
       const rev = r.data.review;
-      setForm({ rating: rev?.rating || 0, wentWell: rev?.wentWell || '', toImprove: rev?.toImprove || '', actions: rev?.actions || [] });
+      setForm({ ratings: rev?.evaluation?.ratings || {}, ratingNotes: rev?.evaluation?.notes || {}, wentWell: rev?.wentWell || '', toImprove: rev?.toImprove || '', actions: rev?.actions || [] });
       setHistory(h.data || []);
     } catch (e) {
       setData(null);
@@ -143,7 +144,7 @@ export default function MonthlyReview() {
           <HStack spacing={1} flexWrap="wrap">
             {history.slice(0, 6).map((h) => (
               <Badge key={h.month} cursor="pointer" onClick={() => setMonth(h.month)} colorScheme={h.month === month ? 'green' : 'gray'} variant={h.month === month ? 'solid' : 'subtle'} borderRadius="full" px={2}>
-                {monthLabel(h.month).split(' ')[0].slice(0, 3)} {h.rating ? `★${h.rating}` : ''}
+                {monthLabel(h.month).split(' ')[0].slice(0, 3)} {h.evaluation?.total ?? (h.rating ? `★${h.rating}` : '')}
               </Badge>
             ))}
           </HStack>
@@ -153,11 +154,24 @@ export default function MonthlyReview() {
 
       {data && (
         <>
+          {data.evaluation && (
+            <EvaluationCard
+              live={data.evaluation}
+              saved={data.review?.evaluation}
+              facts={{ standups: data.evaluation.standups, dutiesDue: t.dutiesDue, dutiesOnTime: t.dutiesOnTime }}
+              ratings={form.ratings}
+              notes={form.ratingNotes}
+              canEdit={canEdit}
+              onRate={(id, n) => setForm((f) => ({ ...f, ratings: { ...f.ratings, [id]: n } }))}
+              onNote={(id, text) => setForm((f) => ({ ...f, ratingNotes: { ...f.ratingNotes, [id]: text } }))}
+            />
+          )}
+
           <Box bg={cardBg} border="1px solid" borderColor={border} borderRadius="xl" p={4}>
             <Text fontWeight="800" fontSize="sm" mb={3}>Delivery &amp; quality</Text>
             <SimpleGrid columns={{ base: 2, md: 4 }} spacing={2}>
               <Metric label="Tasks completed" value={t.completed} hint={`${t.assigned} new tasks were assigned this month`} />
-              <Metric label="On time" value={t.onTimeRate === null ? '—' : `${t.onTimeRate}%`} hint="Completed by their due date (tasks with a due date)" tone={t.onTimeRate !== null && t.onTimeRate < 70 ? 'orange.400' : undefined} />
+              <Metric label="On time" value={t.onTimeRate === null ? '—' : `${t.onTimeRate}%`} hint="Submitted by their due date (tasks with a due date). Waiting for approval does not count." tone={t.onTimeRate !== null && t.onTimeRate < 70 ? 'orange.400' : undefined} />
               <Metric label="Sent back" value={t.returned} hint="Work returned or rejected in review" tone={t.returned ? 'orange.400' : undefined} />
               <Metric label="Overdue, still open" value={t.overdueOpen} tone={t.overdueOpen ? 'red.400' : undefined} />
               <Metric label="Story points done" value={t.storyPoints} />
@@ -245,9 +259,9 @@ export default function MonthlyReview() {
             <Box bg={cardBg} border="1px solid" borderColor={border} borderRadius="xl" p={4}>
               <Flex justify="space-between" align="center" mb={3} flexWrap="wrap" gap={2}>
                 <Text fontWeight="800" fontSize="sm">Review &amp; agreed actions</Text>
-                {form.rating > 0 && (
-                  <HStack spacing={0.5} aria-label={`${form.rating} of 5 stars`}>
-                    {[1, 2, 3, 4, 5].map((n) => <Icon key={n} as={FiStar} boxSize={3.5} fill={form.rating >= n ? 'currentColor' : 'none'} color={form.rating >= n ? 'yellow.400' : muted} />)}
+                {!data.review.evaluation && data.review.rating > 0 && (
+                  <HStack spacing={0.5} aria-label={`${data.review.rating} of 5 stars`}>
+                    {[1, 2, 3, 4, 5].map((n) => <Icon key={n} as={FiStar} boxSize={3.5} fill={data.review.rating >= n ? 'currentColor' : 'none'} color={data.review.rating >= n ? 'yellow.400' : muted} />)}
                   </HStack>
                 )}
               </Flex>
@@ -280,20 +294,6 @@ export default function MonthlyReview() {
           <Box bg={cardBg} border="1px solid" borderColor={border} borderRadius="xl" p={4}>
             <Flex justify="space-between" align="center" mb={3} flexWrap="wrap" gap={2}>
               <Text fontWeight="800" fontSize="sm">Review &amp; agreed actions</Text>
-              <HStack spacing={0.5}>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <IconButton
-                    key={n}
-                    size="xs"
-                    variant="ghost"
-                    aria-label={`${n} stars`}
-                    isDisabled={!canEdit}
-                    icon={<FiStar fill={form.rating >= n ? 'currentColor' : 'none'} />}
-                    color={form.rating >= n ? 'yellow.400' : muted}
-                    onClick={() => setForm((f) => ({ ...f, rating: f.rating === n ? 0 : n }))}
-                  />
-                ))}
-              </HStack>
             </Flex>
             <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
               <Box>

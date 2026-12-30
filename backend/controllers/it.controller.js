@@ -54,6 +54,8 @@ const normalizeIssueFields = (data = {}) => {
   delete data.workLogs;
   delete data.links;
   delete data.resolvedAt;
+  delete data.submittedAt;
+  delete data.finishedAt;
   delete data.startedAt;
   delete data.reopenCount;
   delete data.returnCount;
@@ -1310,7 +1312,8 @@ const updateWorkflow = async (req, res) => {
       task.status = 'ongoing';
       task.approvalStatus = 'pending_approval';
       task.submittedBy = req.user?._id;
-      task.submittedAt = new Date();
+      // Submitting again while it already waits for review keeps the first time.
+      if (previousWorkflow !== 'submitted' || !task.submittedAt) task.submittedAt = new Date();
     }
     if (workflowStatus === 'approved') {
       task.approvalStatus = 'approved';

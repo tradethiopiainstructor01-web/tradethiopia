@@ -1,7 +1,7 @@
 // Team performance from real task timestamps only. A measure with no data is
 // null (shown as "—") and left out of the score; nothing is estimated.
 import { getTaskTitle, isCompletedTask, isOverdue } from './itProject';
-import { getPoints, getResolvedTime } from './itIssue';
+import { getPoints, getFinishedTime } from './itIssue';
 import { getPeriodRange } from './itCategories';
 
 const DAY = 86400000;
@@ -31,7 +31,7 @@ export const getStartTime = (task = {}) => {
 
 /** Days from start (or creation if never started) to done. */
 export const getCycleDays = (task = {}) => {
-  const end = getResolvedTime(task);
+  const end = getFinishedTime(task);
   if (end === null) return null;
   const start = getStartTime(task) ?? toTime(task.createdAt);
   if (start === null || end < start) return null;
@@ -43,14 +43,14 @@ const endOfDay = (t) => { const d = new Date(t); d.setHours(23, 59, 59, 999); re
 /** true = on time, false = late, null = no due date. */
 export const finishedOnTime = (task = {}) => {
   const due = toTime(task.endDate);
-  const end = getResolvedTime(task);
+  const end = getFinishedTime(task);
   if (due === null || end === null) return null;
   return end <= endOfDay(due);
 };
 
 export const daysLate = (task = {}) => {
   const due = toTime(task.endDate);
-  const end = getResolvedTime(task) ?? Date.now();
+  const end = getFinishedTime(task) ?? Date.now();
   if (due === null) return 0;
   return Math.max(0, Math.ceil((end - endOfDay(due)) / DAY));
 };
@@ -80,7 +80,7 @@ export const buildPerformance = ({ tasks = [], members = [], periodId = 'month',
   const { start, end } = getPeriodRange(periodId, now);
   const finishedInPeriod = tasks.filter((t) => {
     if (!isCompletedTask(t)) return false;
-    const r = getResolvedTime(t);
+    const r = getFinishedTime(t);
     return r !== null && r >= start && r <= end;
   });
   const owns = (t, aliases) => {
@@ -110,8 +110,8 @@ export const buildPerformance = ({ tasks = [], members = [], periodId = 'month',
     const ratios = done.map((t) => {
       const c = getCycleDays(t);
       const team = teamMedianByKind[kindOf(t)];
-      if (c === null || !team) return null;
-      return team / Math.max(c, 1 / 24);
+      if (c === null || team === null || team === undefined) return null;
+      return Math.max(team, 1 / 24) / Math.max(c, 1 / 24); // under an hour counts as an hour
     }).filter((r) => r !== null);
     const withDue = done.filter((t) => finishedOnTime(t) !== null);
     const onTime = withDue.filter((t) => finishedOnTime(t));
@@ -148,7 +148,7 @@ export const buildPerformance = ({ tasks = [], members = [], periodId = 'month',
       reopened,
       returned,
       openNow: open.length,
-      overdueNow: open.filter(isOverdue).length,
+      overdueNow: open.filter((t) => t.workflowStatus !== 'submitted' && isOverdue(t)).length,
       doneTasks: done,
     };
   });

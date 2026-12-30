@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { workFinishedAt } = require('../services/itFinishTime');
 
 const ITTaskSchema = new mongoose.Schema({
   taskName: { type: String, required: false },
@@ -74,6 +75,8 @@ const ITTaskSchema = new mongoose.Schema({
     at: { type: Date, default: Date.now },
   }],
   resolvedAt: { type: Date },
+  // When the approved version was submitted (resolvedAt is when it was approved). Used for performance.
+  finishedAt: { type: Date },
   workflowStatus: {
     type: String,
     enum: ['pending', 'assigned', 'in_progress', 'submitted', 'approved', 'rejected', 'completed'],
@@ -225,6 +228,16 @@ ITTaskSchema.pre('save', function trackLifecycle(next) {
     this.reopenCount = (this.reopenCount || 0) + 1;
   }
   const prev = this.$locals.prevWorkflow;
+  if (this.isModified('workflowStatus') && this.workflowStatus === 'submitted' && prev !== 'submitted' && !this.isModified('submittedAt')) {
+    this.submittedAt = new Date();
+  }
+  // A lead's delay in approving never counts against the person who submitted.
+  if (!isDone) this.finishedAt = undefined;
+  else if (!this.finishedAt) {
+    this.finishedAt = prev === 'submitted' && this.submittedAt
+      ? new Date(Math.min(this.submittedAt.getTime(), this.resolvedAt.getTime()))
+      : new Date(workFinishedAt(this));
+  }
   if (this.isModified('workflowStatus') && prev === 'submitted'
     && ['rejected', 'in_progress', 'assigned', 'pending'].includes(this.workflowStatus)) {
     this.returnCount = (this.returnCount || 0) + 1;

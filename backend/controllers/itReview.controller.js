@@ -7,15 +7,19 @@ const ITIntegration = require('../models/ITIntegration');
 const ITGithubIdentity = require('../models/ITGithubIdentity');
 const { decrypt } = require('../services/itVault');
 const { gh, ghAll } = require('../services/githubClient');
-const { isItManagerRole, isItLeaderRole, isItLeadRole } = require('../services/itRoles');
+const ITStandup = require('../models/ITStandup');
+const { ADDIS, isDone, workFinishedAt, endOfDueDay, finishedOnTime } = require('../services/itFinishTime');
+const { CRITERIA, taskScore, evaluate, cleanRatings, cleanNotes } = require('../services/itEvaluation');
+const { normalizeRole, isItManagerRole, isItLeaderRole, isItLeadRole } = require('../services/itRoles');
 
 const nameOf = (u = {}) => u.fullName || u.name || u.username || u.email || '';
+const IT_TEAM = new Set(['itteamleader', 'itleader', 'itofficer', 'itstaff', 'it']);
 const lower = (v) => String(v || '').trim().toLowerCase();
-const isDone = (t) => t.status === 'done' || ['completed', 'approved'].includes(t.workflowStatus);
+const FINISH_FIELDS = 'status workflowStatus endDate resolvedAt finishedAt submittedAt approvedAt rejectedAt approvalStatus reopenCount returnCount createdAt';
 
 const monthRange = (month) => {
   const [y, m] = month.split('-').map(Number);
-  return { from: new Date(Date.UTC(y, m - 1, 1)), to: new Date(Date.UTC(y, m, 1)) };
+  return { from: new Date(Date.UTC(y, m - 1, 1) - ADDIS), to: new Date(Date.UTC(y, m, 1) - ADDIS) };
 };
 
 // Who may open whose review: Manager → anyone; Team Leader → anyone but the Manager; others → themselves.
@@ -38,13 +42,15 @@ const taskMetrics = async (target, { from, to }) => {
   const tasks = await ITTask.find({
     $or: [{ assignedTo: { $in: patterns } }, { taskLeader: { $in: patterns } }],
     issueType: { $ne: 'epic' },
-  }).select('taskName issueKey status workflowStatus endDate resolvedAt createdAt storyPoints auditLog.action auditLog.to auditLog.createdAt supportRequestNote requestSource devLinks project').lean();
+  }).select(`${FINISH_FIELDS} taskName issueKey recurringDuty storyPoints auditLog.action auditLog.to auditLog.createdAt supportRequestNote requestSource devLinks project`).lean();
   const inMonth = (d) => d && new Date(d) >= from && new Date(d) < to;
-  const completed = tasks.filter((t) => isDone(t) && inMonth(t.resolvedAt));
+  const completed = tasks.filter((t) => isDone(t) && inMonth(workFinishedAt(t)));
   const withDue = completed.filter((t) => t.endDate);
-  const onTime = withDue.filter((t) => new Date(t.resolvedAt) <= new Date(new Date(t.endDate).getTime() + 86400000));
+  const onTime = withDue.filter(finishedOnTime);
   const returned = tasks.filter((t) => (t.auditLog || []).some((a) => inMonth(a.createdAt) && ['rejected', 'returned'].includes(a.to?.workflowStatus)));
-  const overdueOpen = tasks.filter((t) => !isDone(t) && t.endDate && new Date(t.endDate) < to && new Date(t.createdAt) < to);
+  const overdueOpen = tasks.filter((t) => !isDone(t) && t.workflowStatus !== 'submitted'
+    && t.endDate && endOfDueDay(t.endDate) < Math.min(to.getTime(), Date.now()));
+  const duties = tasks.filter((t) => t.recurringDuty && inMonth(t.endDate) && (isDone(t) || endOfDueDay(t.endDate) < Date.now()));
   const support = completed.filter((t) => t.supportRequestNote || t.requestSource === 'employee_call');
   const linkedToCode = completed.filter((t) => (t.devLinks || []).length);
   return {
@@ -56,8 +62,23 @@ const taskMetrics = async (target, { from, to }) => {
     storyPoints: completed.reduce((s, t) => s + (Number(t.storyPoints) || 0), 0),
     supportHandled: support.length,
     linkedToCode: linkedToCode.length,
-    completedList: completed.slice(0, 40).map((t) => ({ _id: t._id, key: t.issueKey || '', title: t.taskName || '', resolvedAt: t.resolvedAt, late: Boolean(t.endDate && new Date(t.resolvedAt) > new Date(new Date(t.endDate).getTime() + 86400000)) })),
+    dutiesDue: duties.length,
+    dutiesOnTime: duties.filter((t) => finishedOnTime(t) || (t.workflowStatus === 'submitted' && new Date(t.submittedAt) <= endOfDueDay(t.endDate))).length,
+    completedList: completed.slice(0, 40).map((t) => ({ _id: t._id, key: t.issueKey || '', title: t.taskName || '', resolvedAt: new Date(workFinishedAt(t)), late: finishedOnTime(t) === false })),
   };
+};
+
+// The person's automatic task score, compared with the rest of the reviewed team (not the IT Manager).
+const loadTaskScore = async (target, { from, to }) => {
+  const staff = await User.find({ role: { $regex: /^it/i }, status: 'active', resignedAt: null }).select('fullName name username email role').lean();
+  const members = staff.filter((u) => IT_TEAM.has(normalizeRole(u.role)));
+  const tasks = await ITTask.find({
+    $and: [
+      { $or: [{ status: 'done' }, { workflowStatus: { $in: ['completed', 'approved'] } }] },
+      { $or: [{ resolvedAt: { $gte: from } }, { approvedAt: { $gte: from } }] },
+    ],
+  }).select(`${FINISH_FIELDS} startedAt taskKind issueType assignedTo taskLeader qualityReview.rating auditLog.action auditLog.to auditLog.createdAt`).lean();
+  return taskScore({ tasks, members, target, from, to });
 };
 
 // Commits and PRs of the month, only in the repos of the person's projects on the portal's GitHub account.
@@ -121,13 +142,15 @@ const getReview = async (req, res) => {
     const ctx = await loadAllowedTarget(req, res);
     if (!ctx) return;
     const range = monthRange(ctx.month);
-    const [review, tasks, code, awards] = await Promise.all([
+    const [review, tasks, code, awards, score, standups] = await Promise.all([
       ITReview.findOne({ user: ctx.target._id, month: ctx.month }).lean(),
       taskMetrics(ctx.target, range),
       codeMetrics(ctx.target, range).catch((e) => ({ linked: true, error: e.message })),
       require('./itAward.controller').awardsInMonth(ctx.target._id, ctx.month).catch(() => null),
+      loadTaskScore(ctx.target, range),
+      ITStandup.countDocuments({ date: { $regex: `^${ctx.month}-` }, $or: [{ user: ctx.target._id }, { userName: nameOf(ctx.target) }] }),
     ]);
-    res.json({ success: true, data: { user: { _id: ctx.target._id, name: nameOf(ctx.target), role: ctx.target.role }, month: ctx.month, canEdit: ctx.canEdit, review: review || null, tasks, code, awards } });
+    res.json({ success: true, data: { user: { _id: ctx.target._id, name: nameOf(ctx.target), role: ctx.target.role }, month: ctx.month, canEdit: ctx.canEdit, review: review || null, tasks, code, awards, evaluation: { criteria: CRITERIA, tasks: score, standups } } });
   } catch (error) {
     console.error('getReview error', error);
     res.status(500).json({ success: false, message: error.message });
@@ -141,13 +164,21 @@ const saveReview = async (req, res) => {
     if (!ctx) return;
     if (!ctx.canEdit) return res.status(403).json({ success: false, message: 'Only the IT Manager or Team Leader can write this review.' });
     const b = req.body || {};
+    // The task score always comes from the server, never from the browser.
+    let evaluation;
+    if (b.ratings) {
+      const tasks = await loadTaskScore(ctx.target, monthRange(ctx.month));
+      const ratings = cleanRatings(b.ratings);
+      evaluation = { ratings, notes: cleanNotes(b.ratingNotes), tasks, ...evaluate(tasks, ratings) };
+    }
     const actions = (Array.isArray(b.actions) ? b.actions : [])
       .map((a) => ({ text: String(a?.text || '').trim().slice(0, 300), done: Boolean(a?.done) }))
       .filter((a) => a.text)
       .slice(0, 20);
     const update = {
       userName: nameOf(ctx.target),
-      rating: Math.max(0, Math.min(5, Number(b.rating) || 0)),
+      ...(b.rating === undefined ? {} : { rating: Math.max(0, Math.min(5, Number(b.rating) || 0)) }),
+      ...(evaluation ? { evaluation } : {}),
       wentWell: String(b.wentWell || '').slice(0, 3000),
       toImprove: String(b.toImprove || '').slice(0, 3000),
       actions,
@@ -173,11 +204,11 @@ const listReviews = async (req, res) => {
     req.params.month = '2000-01';
     const ctx = await loadAllowedTarget(req, res);
     if (!ctx) return;
-    const list = await ITReview.find({ user: ctx.target._id }).select('month rating updatedByName updatedAt actions').sort({ month: -1 }).limit(24).lean();
+    const list = await ITReview.find({ user: ctx.target._id }).select('month rating evaluation.total updatedByName updatedAt actions').sort({ month: -1 }).limit(24).lean();
     res.json({ success: true, data: list });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 };
 
-module.exports = { getReview, saveReview, listReviews };
+module.exports = { getReview, saveReview, listReviews, _monthRange: monthRange };
