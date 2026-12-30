@@ -117,6 +117,10 @@ function DataTable({ columns, rows, onEdit = undefined, onArchive = undefined, c
   );
 }
 
+const MAX_SMS_RECIPIENTS = 5000;
+// The server texts numbers one by one, so each request stays small enough not to time out.
+const SMS_BATCH_SIZE = 50;
+
 function SmsComposer({ channel, table, order }) {
   const [allRows, setAllRows] = useState([]);
   const [rowsError, setRowsError] = useState('');
@@ -147,16 +151,31 @@ function SmsComposer({ channel, table, order }) {
     return /^\+?\d{9,15}$/.test(phone) ? phone : '';
   }).filter(Boolean);
   const phones = [...new Set(validPhones)];
+  // After an interrupted send, only the numbers not yet handled are sent to.
+  const handled = new Set(result?.unfinished ? result.results.map((r) => r.to) : []);
+  const remaining = phones.filter((phone) => !handled.has(phone));
   const send = async () => {
     setSending(true);
-    setResult(null);
+    let total = result?.unfinished ? result : { providerConfigured: true, sent: 0, failed: 0, results: [] };
     try {
-      const response = await sendBulkSms({ phoneNumbers: phones, message });
-      setResult(response);
-      confirm.onClose();
+      for (let i = 0; i < remaining.length; i += SMS_BATCH_SIZE) {
+        const response = await sendBulkSms({ phoneNumbers: remaining.slice(i, i + SMS_BATCH_SIZE), message });
+        total = {
+          providerConfigured: response.providerConfigured,
+          sent: total.sent + response.sent,
+          failed: total.failed + response.failed,
+          results: [...total.results, ...response.results],
+          unfinished: i + SMS_BATCH_SIZE < remaining.length,
+        };
+        setResult(total);
+      }
     } catch (error) {
-      toast({ title: 'SMS request failed', description: errorMessage(error), status: 'error', duration: 6000 });
-    } finally { setSending(false); }
+      setResult(total.results.length ? { ...total, unfinished: true } : null);
+      toast({ title: 'SMS sending stopped', description: `${errorMessage(error)} Up to ${SMS_BATCH_SIZE} numbers in the last batch may already have received the message.`, status: 'error', duration: 10000, isClosable: true });
+    } finally {
+      confirm.onClose();
+      setSending(false);
+    }
   };
   return (
     <Box mt={6} p={5} border="1px solid" borderColor="gray.200" borderRadius="xl" bg="white">
@@ -172,16 +191,16 @@ function SmsComposer({ channel, table, order }) {
         <FormControl><FormLabel htmlFor="ecommerce-sms-message">Message</FormLabel>
           <Textarea id="ecommerce-sms-message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1600} placeholder="Write your message…" />
         </FormControl>
-        {phones.length > 1000 && <Alert status="warning"><AlertIcon />Use a table with at most 1,000 recipients per send.</Alert>}
-        <Button alignSelf="start" colorScheme="teal" onClick={confirm.onOpen} isDisabled={!phones.length || phones.length > 1000 || !message.trim()}>Review SMS</Button>
-        {result && <Alert status={!result.providerConfigured || result.failed ? 'warning' : 'success'}><AlertIcon />
-          {!result.providerConfigured ? 'No SMS provider is configured. The request was logged; no messages were sent.' : `${result.sent} accepted by provider; ${result.failed} failed.`}
+        {phones.length > MAX_SMS_RECIPIENTS && <Alert status="warning"><AlertIcon />Use a table with at most {MAX_SMS_RECIPIENTS.toLocaleString()} recipients per send.</Alert>}
+        <Button alignSelf="start" colorScheme="teal" onClick={confirm.onOpen} isDisabled={!remaining.length || phones.length > MAX_SMS_RECIPIENTS || !message.trim()}>{result?.unfinished && !sending ? `Continue: ${remaining.length} remaining` : 'Review SMS'}</Button>
+        {result && <Alert status={!result.providerConfigured || result.failed || result.unfinished ? 'warning' : 'success'}><AlertIcon />
+          {!result.providerConfigured ? 'No SMS provider is configured. The request was logged; no messages were sent.' : `${result.sent} accepted by provider; ${result.failed} failed.${result.unfinished ? ` ${remaining.length} not sent yet.` : ''}`}
         </Alert>}
-        {result?.results?.some((r) => r.status === 'failed') && <Text fontSize="sm">Failed: {result.results.filter((r) => r.status === 'failed').map((r) => `${r.to}: ${r.error}`).join('; ')}</Text>}
+        {result?.results?.some((r) => r.status === 'failed') && <Text fontSize="sm">Failed: {result.results.filter((r) => r.status === 'failed').slice(0, 50).map((r) => `${r.to}: ${r.error}`).join('; ')}{result.failed > 50 ? `; and ${result.failed - 50} more` : ''}</Text>}
       </VStack>
       <Modal isOpen={confirm.isOpen} onClose={sending ? () => {} : confirm.onClose}>
-        <ModalOverlay /><ModalContent><ModalHeader>Send to {phones.length} unique recipients?</ModalHeader><ModalCloseButton isDisabled={sending} />
-          <ModalBody><Text whiteSpace="pre-wrap">{message}</Text><Text mt={4} fontSize="sm" color="gray.600">Sending uses the configured SMS provider. Provider charges may apply.</Text></ModalBody>
+        <ModalOverlay /><ModalContent><ModalHeader>{sending ? `Sending… ${phones.length - remaining.length} of ${phones.length}` : `Send to ${remaining.length} unique recipients?`}</ModalHeader><ModalCloseButton isDisabled={sending} />
+          <ModalBody><Text whiteSpace="pre-wrap">{message}</Text><Text mt={4} fontSize="sm" color="gray.600">Sending uses the configured SMS provider. Provider charges may apply. Keep this page open until sending finishes.</Text></ModalBody>
           <ModalFooter gap={3}><Button isDisabled={sending} onClick={confirm.onClose}>Cancel</Button><Button colorScheme="teal" isLoading={sending} onClick={send}>Send SMS</Button></ModalFooter>
         </ModalContent>
       </Modal>

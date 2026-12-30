@@ -45,7 +45,8 @@ import {
   updateBulkSmsRecipientNote,
 } from '../../services/calledCallService';
 
-const MAX_RECIPIENTS = 1000;
+const MAX_RECIPIENTS = 5000;
+const ROWS_PER_PAGE = 100; // drawing thousands of editable rows at once freezes the page
 const INITIAL_BLANK_ROWS = 8;
 const SEPARATORS = /[\n\r,;\t|]+/;
 
@@ -102,6 +103,11 @@ const BulkSmsPanel = ({ calls = [] }) => {
   const [saving, setSaving] = useState(false);
   const [savingNoteIds, setSavingNoteIds] = useState(() => new Set());
   const [pasteText, setPasteText] = useState('');
+
+  const [page, setPage] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const firstRow = currentPage * ROWS_PER_PAGE;
 
   const filledCount = rows.filter((r) => r.phone).length;
 
@@ -211,6 +217,7 @@ const BulkSmsPanel = ({ calls = [] }) => {
     }
     const row = newRow();
     setRows((prev) => [...prev, row]);
+    setPage(Math.floor(rows.length / ROWS_PER_PAGE));
     focusRow(row.id);
   };
 
@@ -313,8 +320,10 @@ const BulkSmsPanel = ({ calls = [] }) => {
       handleRowCommit(id);
       const idx = rows.findIndex((r) => r.id === id);
       const nextRow = rows[idx + 1];
-      if (nextRow) focusRow(nextRow.id);
-      else handleAddRow();
+      if (nextRow) {
+        setPage(Math.floor((idx + 1) / ROWS_PER_PAGE));
+        focusRow(nextRow.id);
+      } else handleAddRow();
     }
   };
 
@@ -506,7 +515,8 @@ const BulkSmsPanel = ({ calls = [] }) => {
                 </Tr>
               </Thead>
               <Tbody>
-                {rows.map((r, idx) => {
+                {rows.slice(firstRow, firstRow + ROWS_PER_PAGE).map((r, pageIndex) => {
+                  const idx = firstRow + pageIndex;
                   const bad = r.status === 'invalid' || r.status === 'duplicate';
                   return (
                     <Tr key={r.id}>
@@ -583,6 +593,15 @@ const BulkSmsPanel = ({ calls = [] }) => {
               </Button>
             </Box>
           </Box>
+          {pageCount > 1 && (
+            <Flex p={3} gap={3} align="center" justify="flex-end" borderTop="1px solid" borderColor="gray.100" _dark={{ borderColor: 'gray.700' }}>
+              <Text fontSize="xs" color="gray.500">
+                Rows {firstRow + 1}–{Math.min(rows.length, firstRow + ROWS_PER_PAGE)} of {rows.length}
+              </Text>
+              <Button size="xs" variant="outline" onClick={() => setPage(currentPage - 1)} isDisabled={currentPage === 0}>Previous</Button>
+              <Button size="xs" variant="outline" onClick={() => setPage(currentPage + 1)} isDisabled={currentPage >= pageCount - 1}>Next</Button>
+            </Flex>
+          )}
       </Card>
 
       {/* Paste numbers modal */}
