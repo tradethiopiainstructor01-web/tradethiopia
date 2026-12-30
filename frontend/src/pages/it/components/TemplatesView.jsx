@@ -351,7 +351,7 @@ export default function TemplatesView() {
       .then((r) => { setData(r.data); setCanManage(Boolean(r.canManage)); })
       .catch((e) => { setData({ templates: [], checklists: [] }); toast({ status: 'error', title: errMsg(e) }); });
   }, [api, toast]);
-  useEffect(load, [load]);
+  useEffect(load, [load, ws.live?.templates, ws.live?.tasks]);
 
   const visibleTemplates = (data?.templates || []).filter((t) => t.active || canManage);
   const peopleKind = (t) => t.kind === 'offboarding';

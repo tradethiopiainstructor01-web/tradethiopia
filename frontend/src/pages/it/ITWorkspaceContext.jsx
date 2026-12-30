@@ -10,6 +10,8 @@ const ITWorkspaceContext = createContext({
   permissions: {},
   currentUser: null,
   presence: null,
+  // live.<kind> goes up when that data changes (see utils/itLive.js).
+  live: {},
   fetchTasks: () => {},
   fetchProjects: () => {},
   openIssue: () => {},

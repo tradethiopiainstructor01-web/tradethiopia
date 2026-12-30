@@ -63,7 +63,11 @@ const ProjectSchema = new mongoose.Schema({
     linkedByName: { type: String, default: '' },
     webhookId: { type: Number },
     automation: {
-      enabled: { type: Boolean, default: false },
+      enabled: { type: Boolean, default: false }, // GitHub sends updates (webhook works)
+      off: { type: Boolean, default: false }, // the IT Manager switched it off
+      checkedAt: { type: Date },
+      hookTriedAt: { type: Date },
+      hookError: { type: String, default: '' },
       lastEventAt: { type: Date },
       lastSyncAt: { type: Date },
       processed: [{ type: String }], // event ids already applied (commit sha / PR action)
@@ -108,5 +112,7 @@ const ProjectSchema = new mongoose.Schema({
   }],
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: false },
 }, { timestamps: true });
+
+ProjectSchema.plugin(require('../services/itLive').liveUpdates, 'projects');
 
 module.exports = mongoose.model('Project', ProjectSchema);

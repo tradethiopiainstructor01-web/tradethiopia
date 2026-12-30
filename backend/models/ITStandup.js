@@ -15,4 +15,6 @@ const ITStandupSchema = new mongoose.Schema({
 ITStandupSchema.index({ userName: 1, date: 1 }, { unique: true });
 ITStandupSchema.index({ date: 1 });
 
+ITStandupSchema.plugin(require('../services/itLive').liveUpdates, 'standups');
+
 module.exports = mongoose.model('ITStandup', ITStandupSchema);

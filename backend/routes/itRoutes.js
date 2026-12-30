@@ -38,6 +38,16 @@ const onlyRoles = (roles, message) => (req, res, next) => (
 const itTeamOnly = onlyRoles(IT_TEAM, 'Only the IT team can see IT reports.');
 const itManagerOnly = onlyRoles(['admin', 'itmanager', 'itadmin'], 'Only the IT Manager can see the audit log.');
 
+// What changed, for pages that update themselves. Counters only, no IT data.
+router.get('/changes', itTeamOnly, async (req, res) => {
+  // Also keeps tasks in step with GitHub, in the background.
+  void require('../services/itAutopilot').runAutopilot(req.headers.host);
+  try {
+    res.json({ success: true, data: await require('../services/itLive').currentChanges() });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
 router.post('/presence', itPresence.ping);
 router.post('/:id/seen', itPresence.markSeen);
 router.get('/', itController.getTasks);

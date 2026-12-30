@@ -22,4 +22,6 @@ const ITRecurringDutySchema = new mongoose.Schema({
   createdByName: { type: String, default: '' },
 }, { timestamps: true });
 
+ITRecurringDutySchema.plugin(require('../services/itLive').liveUpdates, 'duties');
+
 module.exports = mongoose.model('ITRecurringDuty', ITRecurringDutySchema);

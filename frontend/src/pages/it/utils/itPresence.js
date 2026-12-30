@@ -4,7 +4,7 @@ import { getColumnForTask, isCompletedTask } from './itProject';
 import { getUserAliases } from './itTeamMetrics';
 
 const URL_ = () => `${import.meta.env.VITE_API_URL}/api/it/presence`;
-const EVERY = 45 * 1000;
+const EVERY = 20 * 1000;
 const lower = (v) => String(v || '').trim().toLowerCase();
 
 const send = (token, body = {}) => axios.post(URL_(), body, { headers: { Authorization: `Bearer ${token}` } });

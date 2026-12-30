@@ -265,4 +265,6 @@ ITTaskSchema.index(
   { unique: true, partialFilterExpression: { offboardingFor: { $type: 'objectId' } } },
 );
 
+ITTaskSchema.plugin(require('../services/itLive').liveUpdates, 'tasks');
+
 module.exports = mongoose.model('ITTask', ITTaskSchema);

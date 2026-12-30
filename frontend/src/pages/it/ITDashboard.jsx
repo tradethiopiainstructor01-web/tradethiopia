@@ -42,6 +42,7 @@ import MyDayView from './components/MyDayView';
 import PushNotifications from './components/PushNotifications';
 import { silencePushOnLogout } from './utils/pushNotifications';
 import { reportLogout, usePresence } from './utils/itPresence';
+import { keepUnchanged, loadSettled, useLiveUpdates } from './utils/itLive';
 import SideTasksBoard from './components/SideTasksBoard';
 import RequestsInbox from './components/RequestsInbox';
 import { isHiddenFromBoards, isRequest, intakeState } from './utils/itRequests';
@@ -155,50 +156,65 @@ export default function ITDashboard() {
 
   const presence = usePresence(token);
   const hasLoadedTasksRef = useRef(false);
+  const taskLoadRef = useRef({ started: 0, shown: 0 });
+  const hasLoadedReportsRef = useRef(false);
 
   const fetchTasks = useCallback(async () => {
-    if (!token) return;
+    if (!token) return false;
+    taskLoadRef.current.started += 1;
+    const turn = taskLoadRef.current.started;
     // Only show the full loading state on the first load — a drag, edit, or
     // bulk action triggers this same refetch in the background and shouldn't
     // make the board (or its spinner) disappear and reappear.
     if (!hasLoadedTasksRef.current) setLoadingTasks(true);
     try {
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/it`, {
+      const response = await loadSettled(() => axios.get(`${import.meta.env.VITE_API_URL}/api/it`, {
         headers: { Authorization: `Bearer ${token}` },
-      });
-      setTasks(response.data.data || response.data || []);
+      }));
+      // A slow older answer must not replace a newer one.
+      if (turn > taskLoadRef.current.shown) {
+        taskLoadRef.current.shown = turn;
+        setTasks((prev) => keepUnchanged(prev, response.data.data || response.data || []));
+      }
       hasLoadedTasksRef.current = true;
+      return true;
     } catch (err) {
       console.error('Failed to fetch tasks', err);
+      return false;
     } finally {
       setLoadingTasks(false);
     }
   }, [token]);
 
   const fetchReports = useCallback(async () => {
-    if (!token) return;
-    setLoadingReports(true);
+    if (!token) return false;
+    if (!hasLoadedReportsRef.current) setLoadingReports(true);
     try {
       const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/it/reports/all`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       setReports(response.data.data || response.data || []);
+      hasLoadedReportsRef.current = true;
+      return true;
     } catch (err) {
       console.error('Failed to fetch reports', err);
+      return false;
     } finally {
       setLoadingReports(false);
     }
   }, [token]);
 
   const fetchProjects = useCallback(async () => {
-    if (!token) return;
+    if (!token) return false;
     try {
       const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/it-projects`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setProjects(response.data.data || response.data || []);
+      setProjects((prev) => keepUnchanged(prev, response.data.data || response.data || []));
+      return true;
     } catch (err) {
       console.error('Failed to fetch projects', err);
+      return false;
     }
   }, [token]);
 
@@ -209,6 +225,22 @@ export default function ITDashboard() {
       fetchProjects();
     }
   }, [token, fetchTasks, fetchReports, fetchProjects]);
+
+  // Anyone's change shows up here within a few seconds, without a reload.
+  const live = useLiveUpdates(token, async (topics) => {
+    const jobs = [];
+    const run = (names, load) => {
+      const wanted = names.filter((n) => topics.includes(n));
+      if (wanted.length) jobs.push(load().then((ok) => (ok ? [] : wanted)));
+    };
+    run(['tasks'], fetchTasks);
+    run(['projects', 'sprints'], fetchProjects);
+    run(['reports'], fetchReports);
+    const failed = (await Promise.all(jobs)).flat();
+    // A task change usually comes with a notification: update the bell too.
+    if (topics.includes('tasks')) window.dispatchEvent(new Event('notifications:refresh'));
+    return failed;
+  });
 
   useEffect(() => {
     if (users.length === 0 && !usersLoading && !usersError) {
@@ -294,6 +326,7 @@ export default function ITDashboard() {
     permissions: persona,
     currentUser,
     presence,
+    live: live.rev,
     fetchTasks,
     fetchProjects,
     openIssue: (id) => setOpenIssueId(id ? String(id) : null),
@@ -479,6 +512,14 @@ export default function ITDashboard() {
                 {(isOfficer && OFFICER_TITLES[activeSection]) || SECTION_TITLES[activeSection] || 'Overview'}
               </Text>
             )}
+            <Tooltip label={live.connected ? 'Live: changes by anyone appear here by themselves' : 'Connection lost. Trying again…'}>
+              <HStack spacing={1.5} role="status" flexShrink={0}>
+                <Box w="7px" h="7px" borderRadius="full" bg={live.connected ? 'green.400' : 'orange.400'} />
+                <Text fontSize="11px" fontWeight="600" color={breadcrumbMuted} display={{ base: 'none', md: 'inline' }}>
+                  {live.connected ? 'Live' : 'Reconnecting…'}
+                </Text>
+              </HStack>
+            </Tooltip>
             {overdueTasksCount > 0 && (
               <Badge
                 colorScheme="red"

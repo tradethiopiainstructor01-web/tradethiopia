@@ -32,10 +32,10 @@ export const taskActionsFor = (task, user, isLead) => {
 };
 
 const ACTIONS = {
-  start: { label: 'Start', icon: FiPlay, workflowStatus: 'in_progress', scheme: 'blue', done: 'Started' },
-  submit: { label: 'Submit for review', icon: FiSend, workflowStatus: 'submitted', scheme: 'purple', done: 'Sent for review' },
-  approve: { label: 'Approve', icon: FiCheck, workflowStatus: 'completed', scheme: 'green', done: 'Approved — marked done' },
-  return: { label: 'Return', icon: FiCornerUpLeft, workflowStatus: 'rejected', scheme: 'orange', done: 'Returned with your note' },
+  start: { label: 'Start', icon: FiPlay, workflowStatus: 'in_progress', status: 'ongoing', scheme: 'blue', done: 'Started' },
+  submit: { label: 'Submit for review', icon: FiSend, workflowStatus: 'submitted', status: 'ongoing', scheme: 'purple', done: 'Sent for review' },
+  approve: { label: 'Approve', icon: FiCheck, workflowStatus: 'completed', status: 'done', scheme: 'green', done: 'Approved — marked done' },
+  return: { label: 'Return', icon: FiCornerUpLeft, workflowStatus: 'rejected', status: 'pending', scheme: 'orange', done: 'Returned with your note' },
 };
 
 export default function TaskQuickActions({ task, isLead = false, onUpdated, size = 'xs' }) {
@@ -49,6 +49,8 @@ export default function TaskQuickActions({ task, isLead = false, onUpdated, size
   const run = async (key, extraNote = '') => {
     const action = ACTIONS[key];
     setBusy(key);
+    // Show the result at once; put it back if the server refuses.
+    onUpdated?.({ ...task, workflowStatus: action.workflowStatus, status: action.status });
     try {
       const res = await axios.post(
         `${import.meta.env.VITE_API_URL}/api/it/${task._id}/workflow`,
@@ -59,6 +61,7 @@ export default function TaskQuickActions({ task, isLead = false, onUpdated, size
       setNote('');
       onUpdated?.(res.data?.data);
     } catch (error) {
+      onUpdated?.(task);
       toast({ title: error.response?.data?.message || 'Could not update the task', status: 'error', duration: 3500 });
     } finally {
       setBusy('');

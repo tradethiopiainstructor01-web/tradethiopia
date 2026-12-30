@@ -194,7 +194,7 @@ function StandupForm({ initial, doneItems, todayCandidates, onSaved }) {
   );
 }
 
-function TeamStandup({ token, members, tasksById, onOpen }) {
+function TeamStandup({ token, live, members, tasksById, onOpen }) {
   const muted = useColorModeValue('gray.500', 'gray.400');
   const blockerBg = useColorModeValue('red.50', 'red.900');
   const [day, setDay] = useState('today');
@@ -206,7 +206,7 @@ function TeamStandup({ token, members, tasksById, onOpen }) {
     const date = new globalThis.Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Addis_Ababa' }).format(d);
     axios.get(`${API()}/api/it/standups?date=${date}`, { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => setData(r.data?.data)).catch(() => setData({ standups: [] }));
-  }, [day, token]);
+  }, [day, token, live]);
 
   // Only people on this viewer's team (a Team Leader does not see the IT Manager's stand-up).
   const standups = (data?.standups || []).filter((s) => members.includes(s.userName));
@@ -292,7 +292,7 @@ export default function MyDayView({ permissions = {} }) {
     api('get', '/duties')
       .then((r) => setDuties((r.data || []).filter((d) => d.active && d.owner === me)))
       .catch(() => setDuties([]));
-  }, [api, me]);
+  }, [api, me, ws.live?.duties]);
 
   const tasks = ws.tasks || [];
   const tasksById = useMemo(() => new Map(tasks.map((t) => [idOf(t._id), t])), [tasks]);
@@ -313,7 +313,7 @@ export default function MyDayView({ permissions = {} }) {
       .then((r) => setStandup((r.data?.data?.standups || []).find((s) => s.userName === me) || null))
       .catch(() => setStandup(null));
   }, [token, me]);
-  useEffect(loadStandup, [loadStandup]);
+  useEffect(loadStandup, [loadStandup, ws.live?.standups]);
 
   const myWeek = useMemo(() => {
     const meUser = (ws.users || []).find((u) => displayNameForUser(u) === me) || ws.currentUser || currentUser || {};
@@ -411,7 +411,7 @@ export default function MyDayView({ permissions = {} }) {
         )}
       </FoldCard>
 
-      {isLead && <TeamStandup token={token} members={members} tasksById={tasksById} onOpen={open$} />}
+      {isLead && <TeamStandup token={token} live={ws.live?.standups} members={members} tasksById={tasksById} onOpen={open$} />}
     </VStack>
   );
 }

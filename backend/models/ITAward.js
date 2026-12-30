@@ -19,4 +19,6 @@ const ITAwardSchema = new mongoose.Schema({
 ITAwardSchema.index({ user: 1, createdAt: -1 });
 ITAwardSchema.index({ month: 1, kind: 1, badgeId: 1 });
 
+ITAwardSchema.plugin(require('../services/itLive').liveUpdates, 'awards');
+
 module.exports = mongoose.model('ITAward', ITAwardSchema);

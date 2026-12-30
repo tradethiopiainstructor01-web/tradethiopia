@@ -5,7 +5,7 @@ const User = require('../models/user.model');
 const { normalizeRole, isItManagerRole, isItLeadRole } = require('../services/itRoles');
 
 const IT_TEAM = new Set(['admin', 'itmanager', 'itadmin', 'it', 'itstaff', 'itteamleader', 'itleader', 'itofficer']);
-// The page reports every 45 seconds; browsers slow background tabs to about one a minute.
+// The page reports every 20 seconds; browsers slow background tabs to about one a minute.
 const ONLINE_MS = 150 * 1000;
 
 const isOnline = (row, now = Date.now()) => Boolean(row) && !row.loggedOut && now - new Date(row.lastSeenAt).getTime() < ONLINE_MS;

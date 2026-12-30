@@ -163,6 +163,7 @@ export default function AwardsPanel({ user }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [giving, setGiving] = useState('');
+  const { live } = useITWorkspace();
   const cardBg = useColorModeValue('white', 'gray.800');
   const border = useColorModeValue('gray.200', 'gray.700');
   const muted = useColorModeValue('gray.600', 'gray.400');
@@ -174,7 +175,7 @@ export default function AwardsPanel({ user }) {
       .then((r) => { setData(r.data?.data || null); setError(''); })
       .catch((e) => setError(e.response?.data?.message || 'Awards could not be loaded.'));
   }, [token, userId]);
-  useEffect(load, [load]);
+  useEffect(load, [load, live?.awards]);
 
   const remove = async (award) => {
     if (!window.confirm('Remove this award?')) return;
