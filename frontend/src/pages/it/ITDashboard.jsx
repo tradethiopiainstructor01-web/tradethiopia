@@ -41,6 +41,7 @@ import ProjectFormModal from './components/ProjectFormModal';
 import MyDayView from './components/MyDayView';
 import PushNotifications from './components/PushNotifications';
 import { silencePushOnLogout } from './utils/pushNotifications';
+import { reportLogout, usePresence } from './utils/itPresence';
 import SideTasksBoard from './components/SideTasksBoard';
 import RequestsInbox from './components/RequestsInbox';
 import { isHiddenFromBoards, isRequest, intakeState } from './utils/itRequests';
@@ -152,6 +153,7 @@ export default function ITDashboard() {
       ? navPhotoSrc
       : undefined;
 
+  const presence = usePresence(token);
   const hasLoadedTasksRef = useRef(false);
 
   const fetchTasks = useCallback(async () => {
@@ -233,6 +235,7 @@ export default function ITDashboard() {
 
   const handleLogout = () => {
     void silencePushOnLogout();
+    reportLogout(token);
     clearUser();
     localStorage.removeItem('userToken');
     localStorage.removeItem('userRole');
@@ -290,6 +293,7 @@ export default function ITDashboard() {
     users: safeUsers,
     permissions: persona,
     currentUser,
+    presence,
     fetchTasks,
     fetchProjects,
     openIssue: (id) => setOpenIssueId(id ? String(id) : null),

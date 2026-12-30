@@ -56,6 +56,7 @@ const normalizeIssueFields = (data = {}) => {
   delete data.resolvedAt;
   delete data.submittedAt;
   delete data.finishedAt;
+  delete data.seenBy;
   delete data.startedAt;
   delete data.reopenCount;
   delete data.returnCount;
@@ -1304,6 +1305,12 @@ const updateWorkflow = async (req, res) => {
 
     const previousWorkflow = task.workflowStatus || deriveWorkflowStatus(task);
     const previousStatus = task.status;
+
+    // Someone who starts a task from a list has clearly seen it.
+    const seenAs = (task.assignedTo || []).find((n) => getUserAliases(req.user).includes(String(n).trim().toLowerCase()));
+    if (seenAs && !(task.seenBy || []).some((s) => String(s.user) === String(req.user._id))) {
+      task.seenBy.push({ user: req.user._id, name: String(seenAs).trim(), at: new Date() });
+    }
 
     task.workflowStatus = workflowStatus;
     task.progressNote = req.body.progressNote || req.body.note || task.progressNote || '';

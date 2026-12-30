@@ -45,6 +45,7 @@ import SpecialtyBadge from './SpecialtyBadge';
 import { itRoleLabel } from '../utils/itSpecialties';
 import TeamMemberDetailDrawer from './TeamMemberDetailDrawer';
 import { GithubStrip } from './GithubActivity';
+import TeamPresence from './TeamPresence';
 
 function ScoreCard({ person, onInspect }) {
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -191,6 +192,8 @@ export default function TeamScorecards({
 
   return (
     <Box>
+      <TeamPresence onInspect={setInspectedUser} />
+
       {/* Compact Team Summary Strip */}
       <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3} mb={4}>
         <Box bg={cardBg} border="1px solid" borderColor={borderColor} borderRadius="xl" p={3.5} boxShadow="xs">
