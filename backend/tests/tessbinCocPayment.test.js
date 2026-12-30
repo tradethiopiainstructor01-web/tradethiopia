@@ -14,7 +14,10 @@ function setup() {
       return { select: async () => ({ ...stored, ...update.$set }) };
     },
   };
-  const context = { module: { exports: {} }, Buffer, console, require: (name) => name === '../models/StudentRegistration' ? model : {} };
+  const context = { module: { exports: {} }, Buffer, console, require: (name) => {
+    if (name === '../models/StudentRegistration') return model;
+    return name === '../utils/listCache' ? { createListCache: () => ({}) } : {};
+  } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../controllers/studentRegistrationController.js'), 'utf8'), context);
   const call = async (handler, body, role = 'tessbinadmin') => {
     const result = { status: 200 };

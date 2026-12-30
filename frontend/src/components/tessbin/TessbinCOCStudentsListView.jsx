@@ -99,6 +99,11 @@ export default function TessbinCOCStudentsListView() {
   };
 
   // Search & Filters
+  // Shows a saved COC payment in the list without reloading it.
+  const applyCocPayment = (updated) => {
+    setStudents((previous) => previous.map((record) => (record._id || record.id) === (updated._id || updated.id) ? { ...record, cocPaymentStatus: updated.cocPaymentStatus, cocPaymentBank: updated.cocPaymentBank, hasCocPaymentScreenshot: updated.hasCocPaymentScreenshot } : record));
+  };
+
   const [searchQuery, setSearchQuery] = useState('');
   const [timePeriodFilter, setTimePeriodFilter] = useState('ALL');
   const [customStartDate, setCustomStartDate] = useState('');
@@ -507,7 +512,7 @@ export default function TessbinCOCStudentsListView() {
                 </Badge>
               </HStack>
               <Text fontSize="12px" color="whiteAlpha.900" mt={1}>
-                Shows only students whose COC fees are verified as <b>PAID</b> from Customer Service registration. Tessbin can edit COC payment status, bank, and receipt from the student profile.
+                Shows all registered students. Use <b>Submit payment</b> in the COC Status column to mark a student's COC fee as <b>PAID</b> and add the bank and receipt.
               </Text>
             </Box>
           </HStack>
@@ -1065,6 +1070,9 @@ export default function TessbinCOCStudentsListView() {
                         >
                           {(student.cocPaymentStatus || '').toLowerCase() === 'paid' ? 'COC PAID' : 'COC UNPAID'}
                         </Badge>
+                        <Box mt={1.5}>
+                          <TessbinCocPaymentEditor compact student={student} onSaved={applyCocPayment} />
+                        </Box>
                       </Td>
 
                       {/* Completed Checkbox Column */}
@@ -1280,7 +1288,7 @@ export default function TessbinCOCStudentsListView() {
             {selectedStudent && <Box p={4} mb={4} borderWidth="1px" borderRadius="lg" className="no-print"><StudentEducationDocument key={selectedStudent._id || selectedStudent.id} student={selectedStudent} showLabel /></Box>}
             {selectedStudent && <TessbinCocPaymentEditor key={selectedStudent._id || selectedStudent.id} student={selectedStudent} onSaved={(updated) => {
               setSelectedStudent(updated);
-              setStudents((previous) => previous.map((record) => (record._id || record.id) === (updated._id || updated.id) ? { ...record, cocPaymentStatus: updated.cocPaymentStatus, cocPaymentBank: updated.cocPaymentBank, hasCocPaymentScreenshot: updated.hasCocPaymentScreenshot } : record));
+              applyCocPayment(updated);
             }} />}
             {selectedStudent && (
               <VStack spacing={5} align="stretch">
