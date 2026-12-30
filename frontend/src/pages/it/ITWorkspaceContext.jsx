@@ -9,6 +9,7 @@ const ITWorkspaceContext = createContext({
   users: [],
   permissions: {},
   currentUser: null,
+  presence: null,
   fetchTasks: () => {},
   fetchProjects: () => {},
   openIssue: () => {},

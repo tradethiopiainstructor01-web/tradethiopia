@@ -3,6 +3,7 @@ const router = express.Router();
 const itController = require('../controllers/it.controller');
 const itRequestController = require('../controllers/itRequest.controller');
 const itIssueController = require('../controllers/itIssue.controller');
+const itPresence = require('../controllers/itPresence.controller');
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
 const { isClosedAccount } = require('../middleware/auth');
@@ -37,6 +38,8 @@ const onlyRoles = (roles, message) => (req, res, next) => (
 const itTeamOnly = onlyRoles(IT_TEAM, 'Only the IT team can see IT reports.');
 const itManagerOnly = onlyRoles(['admin', 'itmanager', 'itadmin'], 'Only the IT Manager can see the audit log.');
 
+router.post('/presence', itPresence.ping);
+router.post('/:id/seen', itPresence.markSeen);
 router.get('/', itController.getTasks);
 
 // Reports

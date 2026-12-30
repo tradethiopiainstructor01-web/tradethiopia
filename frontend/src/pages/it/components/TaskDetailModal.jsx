@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import TaskQuickActions from './TaskQuickActions';
 import { isAssigneeOf } from '../utils/itRbac';
+import { markTaskSeen, seenAt } from '../utils/itPresence';
 import {
   Avatar,
   AvatarGroup,
@@ -255,6 +256,23 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
       .filter((t) => t.taskKind !== 'quick' && idOf(t._id) !== idOf(task?._id))
       .sort((a, b) => (getIssueKey(a) || '').localeCompare(getIssueKey(b) || ''))
   ), [allTasks, task?._id]);
+
+  // Opening a task records it for its assignee; a lead gets the latest "opened" times.
+  const patchSeen = ws.patchTask;
+  useEffect(() => {
+    if (!task?._id || !token || !(task.assignedTo || []).some((n) => !seenAt(task, n))) return;
+    const mine = isAssigneeOf(task, currentUser || {});
+    if (mine && (task.seenBy || []).some((s) => idOf(s.user) === idOf(currentUser?._id))) return;
+    if (!mine && !permissions?.canApproveTasks) return;
+    const read = mine
+      ? markTaskSeen(task._id, token)
+      : axios.get(`${API()}/api/it/${task._id}`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.data?.data);
+    read.then((d) => {
+      if (!d?.seenBy) return;
+      setTask((t) => (idOf(t?._id) === idOf(d._id) ? { ...t, seenBy: d.seenBy } : t));
+      patchSeen?.({ _id: d._id, seenBy: d.seenBy });
+    }).catch(() => {});
+  }, [task?._id, token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!task) return null;
 
@@ -962,6 +980,24 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
                     <Text fontSize="13px">{(task.assignedTo || []).join(', ') || 'Unassigned'}</Text>
                   )}
                 </FieldRow>
+
+                {(task.assignedTo || []).length > 0 && (
+                  <FieldRow label="Opened">
+                    <Box>
+                      {task.assignedTo.map((n) => {
+                        const at = seenAt(task, n);
+                        const waiting = getColumnForTask(task) === 'todo' && !task.startedAt;
+                        let text = waiting ? 'Not opened yet' : 'Not recorded';
+                        if (at) text = new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+                        return (
+                          <Text key={n} fontSize="13px" color={!at && waiting ? 'orange.500' : undefined}>
+                            {task.assignedTo.length > 1 ? `${n}: ` : ''}{text}
+                          </Text>
+                        );
+                      })}
+                    </Box>
+                  </FieldRow>
+                )}
 
                 <FieldRow label="Reporter">
                   <HStack spacing={1.5}>

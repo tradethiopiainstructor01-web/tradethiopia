@@ -49,6 +49,13 @@ const ITTaskSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
   }],
   watchers: [{ type: String }],
+  // The first time each assignee opened (or started) the task.
+  seenBy: [{
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    name: { type: String, default: '' },
+    at: { type: Date, default: Date.now },
+    _id: false,
+  }],
   delegations: [{
     from: { type: String, default: '' },
     to: { type: String, required: true },
