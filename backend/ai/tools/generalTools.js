@@ -65,7 +65,7 @@ register({
   name: 'search_knowledge',
   module: 'general',
   risk: 'read',
-  description: 'Search the company knowledge base the IT Manager maintains: how the portal and the team work, rules, contacts and guides. Use it before saying you do not know how something works here.',
+  description: 'Search the knowledge base: how-to guides, where every page and menu item is, what is new in the portal (all kept up to date automatically from each portal update), plus articles the IT Manager writes about rules, contacts and the team. Use it for any "how do I", "where is", "what is new" or "what does this do" question before answering, and before saying you do not know.',
   params: { type: 'object', properties: { query: { type: 'string', maxLength: 120 } }, required: ['query'] },
   label: (a) => `Checking the knowledge base for "${clip(a.query, 30)}"`,
   handler: async ({ query }, ctx) => {
@@ -78,7 +78,7 @@ register({
     }
     return {
       count: docs.length,
-      items: docs.map((d) => ({ title: d.title, text: clip(d.body, 4000), updated: day(d.updatedAt) })),
+      items: docs.map((d) => ({ title: d.title, text: String(d.body || '').slice(0, 6000), updated: day(d.updatedAt), source: d.source === 'auto' ? 'portal guide' : 'IT Manager' })),
     };
   },
 });

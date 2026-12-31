@@ -10,7 +10,7 @@ import { HiOutlineSparkles } from 'react-icons/hi';
 import { useAssistantStore } from './assistantStore';
 import ChatView from './ChatView';
 import HistoryList from './HistoryList';
-import { PANEL_FONT } from './AssistantPanel';
+import { PANEL_FONT, ViewMenu } from './AssistantPanel';
 
 export default function AssistantPage() {
   const navigate = useNavigate();
@@ -60,8 +60,9 @@ export default function AssistantPage() {
           </HStack>
           <HStack spacing={0}>
             <Tooltip label="New chat" openDelay={300}><IconButton size="sm" variant="ghost" icon={<FiPlus />} aria-label="New chat" onClick={() => { newChat(); inputRef.current?.focus(); }} /></Tooltip>
+            {!isMobile && <ViewMenu onPage />}
             {status?.isManager && (
-              <Tooltip label="Assistant settings" openDelay={300}><IconButton size="sm" variant="ghost" icon={<FiSettings />} aria-label="Assistant settings" onClick={() => navigate('/assistant/settings')} /></Tooltip>
+              <Tooltip label="Assistant settings" openDelay={300}><IconButton size="sm" variant="ghost" icon={<FiSettings />} aria-label="Assistant settings" onClick={() => navigate('/it?tab=ai-settings')} /></Tooltip>
             )}
           </HStack>
         </Flex>

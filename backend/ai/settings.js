@@ -5,9 +5,11 @@ const AiSettings = require('../models/AiSettings');
 const vault = require('../services/itVault');
 const { normalizeRole, normalizeDept, ACCESS_MODES } = require('./access');
 
-const DEFAULT_MODELS = { default: 'gemini-3.8-flash', light: 'gemini-3.5-flash-lite', backup: 'gemini-3.6-flash' };
+const DEFAULT_MODELS = { default: 'gemini-3.8-flash', light: 'gemini-3.5-flash-lite', backup: 'gemini-3.7-flash' };
 const DEFAULT_DAILY_LIMIT = 80;
 const SENSITIVE_MODULES = ['hr', 'finance', 'customers', 'contracts'];
+const DEFAULT_RETENTION_DAYS = 180;
+const DEFAULT_MAX_CHATS = 200;
 
 let cache = { at: 0, doc: null };
 const CACHE_MS = 10 * 1000;
@@ -24,6 +26,8 @@ const withDefaults = (doc) => {
     dailyRequestLimit: Number(d.dailyRequestLimit) > 0 ? Number(d.dailyRequestLimit) : DEFAULT_DAILY_LIMIT,
     actionsEnabled: d.actionsEnabled !== false,
     disabledTools: Array.isArray(d.disabledTools) ? d.disabledTools : [],
+    chatRetentionDays: Number.isInteger(d.chatRetentionDays) && d.chatRetentionDays >= 0 ? d.chatRetentionDays : DEFAULT_RETENTION_DAYS,
+    maxChatsPerUser: Number(d.maxChatsPerUser) > 0 ? Number(d.maxChatsPerUser) : DEFAULT_MAX_CHATS,
     models: {
       default: d.models?.default || DEFAULT_MODELS.default,
       light: d.models?.light || DEFAULT_MODELS.light,
@@ -81,6 +85,8 @@ const publicSettings = async () => {
     dailyRequestLimit: s.dailyRequestLimit,
     actionsEnabled: s.actionsEnabled,
     disabledTools: s.disabledTools,
+    chatRetentionDays: s.chatRetentionDays,
+    maxChatsPerUser: s.maxChatsPerUser,
     models: s.models,
     blockedOnFree: s.blockedOnFree,
     extraGuidance: s.extraGuidance,
@@ -130,6 +136,6 @@ const recordKeyTest = async (ok, message) => {
 };
 
 module.exports = {
-  DEFAULT_MODELS, DEFAULT_DAILY_LIMIT, SENSITIVE_MODULES,
+  DEFAULT_MODELS, DEFAULT_DAILY_LIMIT, SENSITIVE_MODULES, DEFAULT_RETENTION_DAYS, DEFAULT_MAX_CHATS,
   withDefaults, getSettings, getApiKey, publicSettings, updateSettings, saveApiKey, removeApiKey, recordKeyTest, clearCache,
 };

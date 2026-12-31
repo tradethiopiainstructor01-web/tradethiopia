@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import portalGuide from './vite-plugins/portalGuidePlugin.js';
 
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  // portalGuide writes /portal-guide.json: the assistant's always-current map of the portal.
+  plugins: [react(), portalGuide()],
   // ES workers allow code-splitting (the eCommerce workbook worker loads xlsx).
   worker: { format: 'es' },
   resolve: {

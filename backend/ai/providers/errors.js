@@ -24,6 +24,10 @@ const classifyError = (error) => {
   if (error instanceof ProviderError) return error;
   const status = Number(error?.status || error?.code || 0);
   const text = String(error?.message || '');
+  // Our own time limit (AbortSignal.timeout): Google was slow, the person did not press Stop.
+  if (error?.name === 'TimeoutError' || /aborted due to timeout/i.test(text)) {
+    return new ProviderError('unavailable', 'The AI service took too long to answer.', { timeout: true });
+  }
   if (error?.name === 'AbortError' || /aborted|abort/i.test(error?.name || '') || /This operation was aborted/i.test(text)) {
     return new ProviderError('aborted', 'Stopped.');
   }
