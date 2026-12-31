@@ -73,6 +73,8 @@ import {
   getStudentRegistrationById,
   updateStudentCocCompletion,
 } from '../../services/studentRegistrationService';
+import { useUserStore } from '../../store/user';
+import { isRegisteredBy } from '../../utils/studentRegistrar';
 import StudentEducationDocument from './StudentEducationDocument';
 import TessbinCocPaymentEditor from './TessbinCocPaymentEditor';
 import TessbinCocRegisterStudent from './TessbinCocRegisterStudent';
@@ -121,6 +123,9 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
   const [shiftFilter, setShiftFilter] = useState('ALL');
   const [cocStatusFilter, setCocStatusFilter] = useState('ALL');
   const [completionFilter, setCompletionFilter] = useState('ALL'); // 'ALL', 'COMPLETED', 'IN_PROGRESS'
+  const [registrarFilter, setRegistrarFilter] = useState('ALL'); // 'ALL', 'ME'
+  const currentUser = useUserStore((state) => state.currentUser);
+  const registeredByMeCount = useMemo(() => students.filter((student) => isRegisteredBy(student, currentUser)).length, [students, currentUser]);
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' = latest to oldest (Default)
 
   // Pagination
@@ -327,13 +332,16 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
         if (completionFilter === 'IN_PROGRESS' && isCompleted) return false;
       }
 
+      // 7. Registered by the logged-in user
+      if (registrarFilter === 'ME' && !isRegisteredBy(student, currentUser)) return false;
+
       return true;
     }).sort((a, b) => {
       const dateA = new Date(a.createdAt || a.enrollmentDate || 0).getTime();
       const dateB = new Date(b.createdAt || b.enrollmentDate || 0).getTime();
       return sortOrder === 'desc' ? dateB - dateA : dateA - dateB;
     });
-  }, [students, searchQuery, timePeriodFilter, customStartDate, customEndDate, departmentFilter, shiftFilter, cocStatusFilter, completionFilter, sortOrder]);
+  }, [students, searchQuery, timePeriodFilter, customStartDate, customEndDate, departmentFilter, shiftFilter, cocStatusFilter, completionFilter, registrarFilter, currentUser, sortOrder]);
 
   // Pagination slice
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
@@ -344,7 +352,7 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, timePeriodFilter, customStartDate, customEndDate, departmentFilter, shiftFilter, cocStatusFilter, completionFilter, pageSize]);
+  }, [searchQuery, timePeriodFilter, customStartDate, customEndDate, departmentFilter, shiftFilter, cocStatusFilter, completionFilter, registrarFilter, pageSize]);
 
   // Helper: compute up to 5 visible page numbers
   const getVisiblePages = (curPage, totalPgs) => {
@@ -445,6 +453,7 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
     setShiftFilter('ALL');
     setCocStatusFilter('ALL');
     setCompletionFilter('ALL');
+    setRegistrarFilter('ALL');
     setSortOrder('desc');
   };
 
@@ -454,7 +463,8 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
     departmentFilter !== 'ALL' ||
     shiftFilter !== 'ALL' ||
     cocStatusFilter !== 'ALL' ||
-    completionFilter !== 'ALL';
+    completionFilter !== 'ALL' ||
+    registrarFilter !== 'ALL';
 
   const formatDateTime = (dateStr) => {
     if (!dateStr) return 'N/A';
@@ -802,6 +812,22 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
                 </Select>
               </Box>
 
+              {/* Registered By Filter Dropdown */}
+              <Box minW={{ base: '100%', sm: '180px' }}>
+                <Select
+                  size="sm"
+                  borderRadius="lg"
+                  borderColor={borderColor}
+                  value={registrarFilter}
+                  onChange={(e) => setRegistrarFilter(e.target.value)}
+                  fontWeight="600"
+                  aria-label="Registered by"
+                >
+                  <option value="ALL">Registered by: All</option>
+                  <option value="ME">Registered by me ({registeredByMeCount})</option>
+                </Select>
+              </Box>
+
               {/* Reset Filters Button */}
               {hasActiveFilters && (
                 <Button
@@ -864,6 +890,12 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
                   <Tag size="sm" colorScheme="blue" borderRadius="full">
                     <TagLabel>Dept: {departmentFilter}</TagLabel>
                     <TagCloseButton onClick={() => setDepartmentFilter('ALL')} />
+                  </Tag>
+                )}
+                {registrarFilter === 'ME' && (
+                  <Tag size="sm" colorScheme="teal" borderRadius="full">
+                    <TagLabel>Registered by me</TagLabel>
+                    <TagCloseButton onClick={() => setRegistrarFilter('ALL')} />
                   </Tag>
                 )}
                 {shiftFilter !== 'ALL' && (
