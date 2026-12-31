@@ -137,7 +137,7 @@ const NavbarPage = ({ sidebarWidth = "0px" }) => {
             position="fixed"
             top="0"
             left={sidebarWidth}
-            width={`calc(100% - ${sidebarWidth})`}
+            width={`calc(100% - ${sidebarWidth} - var(--assistant-offset, 0px))`}
             borderBottom="1px solid"
             borderBottomColor={borderColor}
             transition="all 0.25s ease"

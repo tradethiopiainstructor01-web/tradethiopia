@@ -104,6 +104,7 @@ import {
 
 import OffboardingClearance from './OffboardingClearance';
 import { useCanAssign } from '../utils/useCanAssign';
+import { useAssistantRecord } from '../../../assistant/pageContext';
 const API = () => import.meta.env.VITE_API_URL;
 const displayName = (user = {}) => user.fullName || user.name || user.username || user.email || '';
 const toDateInput = (value) => (value ? new Date(value).toISOString().slice(0, 10) : '');
@@ -188,6 +189,8 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
   const ws = useITWorkspace();
   const users = usersProp?.length ? usersProp : (ws.users || []);
   const permissions = permissionsProp || ws.permissions || {};
+  // The assistant knows which issue is open, so "summarise this" works.
+  useAssistantRecord(initialTask?._id ? { type: 'it_task', id: initialTask._id, label: initialTask.issueKey || initialTask.taskName } : null);
 
   const surface = useColorModeValue('white', 'gray.800');
   const panelBg = useColorModeValue('gray.50', 'whiteAlpha.50');

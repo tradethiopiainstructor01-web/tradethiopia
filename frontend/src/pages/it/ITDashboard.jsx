@@ -60,6 +60,7 @@ import { getItPersona, filterTasksForPersona, isMyTask, IT_ROLE_KEYS } from './u
 import { itRoleLabel } from './utils/itSpecialties';
 import OfficerHome from './components/OfficerHome';
 import { isCompletedTask, isOverdue, isProjectTask, isSideTask } from './utils/itProject';
+import { useAssistantRecord } from '../../assistant/pageContext';
 
 const SECTION_TITLES = {
   'fresh-start': 'Fresh start',
@@ -357,6 +358,8 @@ export default function ITDashboard() {
   }, [linkedTaskId, loadingTasks, personaTasks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const inProject = activeSection === 'projects' && Boolean(projectHeader?.project);
+  // The assistant knows which project is open.
+  useAssistantRecord(inProject ? { type: 'it_project', id: projectHeader.project._id, label: projectHeader.project.key || projectHeader.project.name } : null);
   const openIssueTask = openIssueId ? personaTasks.find((t) => String(t._id) === openIssueId) : null;
 
   const renderContent = () => {
