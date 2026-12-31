@@ -108,3 +108,23 @@ test('the website invites only once an installer for that system is published', 
     axios.get = realGet;
   }
 });
+
+test('the safety net returns only this person\'s unread notifications since the last one shown', async () => {
+  const Notification = require('../models/Notification');
+  const { recentForDesktop } = require('../services/desktopEvents');
+  let seenFilter;
+  Notification.find = (filter) => {
+    seenFilter = filter;
+    return { sort: () => ({ limit: () => ({ lean: async () => [
+      { _id: 'n1', user: 'abel', text: 'Fix login', itTaskId: 't1', metadata: { taskGiven: true }, createdAt: new Date('2026-12-31T10:00:00Z') },
+    ] }) }) };
+  };
+  const list = await recentForDesktop('abel', '2026-12-31T09:00:00.000Z');
+  assert.equal(seenFilter.user, 'abel');
+  assert.equal(seenFilter.read, false);
+  assert.equal(seenFilter.createdAt.$gt.toISOString(), '2026-12-31T09:00:00.000Z');
+  assert.deepEqual(list.map((n) => [n.id, n.urgent, n.taskGiven]), [['n1', true, true]]);
+
+  await recentForDesktop('abel', 'not-a-date');
+  assert.equal(seenFilter.createdAt, undefined);
+});

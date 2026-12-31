@@ -37,6 +37,15 @@ router.get("/desktop/status", protect, async (req, res) => {
   res.json({ success: true, ...(await require("../services/desktopEvents").desktopStatus(req.user)) });
 });
 
+// The desktop app: unread notifications it may have missed (only the signed-in person's own).
+router.get("/desktop/recent", protect, async (req, res) => {
+  try {
+    res.json({ success: true, notifications: await require("../services/desktopEvents").recentForDesktop(req.user._id, req.query.since) });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Could not load notifications" });
+  }
+});
+
 router.get("/", protect, getNotifications);
 router.put("/mark-all-read", protect, markAllAsRead);
 router.put("/:id", protect, markAsRead);

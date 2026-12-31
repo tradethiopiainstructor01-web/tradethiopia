@@ -13,7 +13,7 @@ export const useChat = (activeConversationId, handlers = {}) => {
     if (!currentUser?._id) return undefined;
 
     const socket = io(socketBaseUrl, {
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
     });
 
     socketRef.current = socket;
