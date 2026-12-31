@@ -1,7 +1,9 @@
 // Invites people on a Windows or Ubuntu computer to install the desktop app made for it.
 // - A card, until the person has used the app once ("Not now" hides it for 3 days).
-// - Otherwise a small round "Desktop app" button in the corner, always there in the browser,
-//   that opens the Desktop app page (/desktop-app) with every download.
+// - Otherwise a small round "Desktop app" button in the corner that opens the Desktop
+//   app page (/desktop-app) with every download.
+// - Nothing at all once the person has the app (it checked in within the last 30 days).
+//   The Desktop app page stays reachable from the login page, for another computer.
 import { useEffect, useState } from 'react';
 import { Box, Button, CloseButton, Divider, Flex, HStack, IconButton, Image, Text, Tooltip, useColorModeValue } from '@chakra-ui/react';
 import { FiDownload, FiMonitor } from 'react-icons/fi';
@@ -41,10 +43,14 @@ export default function DesktopInstallPrompt() {
     let active = true;
     axios.get('/notifications/desktop/status').then(({ data }) => {
       if (!active) return;
-      if (data?.installed) localStorage.setItem(installedKey(userId), '1');
+      if (data?.installed) {
+        // Already has the app: no card and no button.
+        localStorage.setItem(installedKey(userId), '1');
+        return;
+      }
       const found = offerFor(os, data?.downloads || { windows: data?.downloadUrl });
       setOffer(found);
-      setShowCard(Boolean(found) && !data?.installed && localStorage.getItem(installedKey(userId)) !== '1' && !saidLater(userId));
+      setShowCard(Boolean(found) && localStorage.getItem(installedKey(userId)) !== '1' && !saidLater(userId));
     }).catch(() => {});
     return () => { active = false; };
   }, [eligible, userId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,7 +67,7 @@ export default function DesktopInstallPrompt() {
     : <DesktopAppButton name={offer.name} />;
 }
 
-// Always within reach: opens the page with every download.
+// Until the app is installed: opens the page with every download.
 function DesktopAppButton({ name }) {
   const bg = useColorModeValue('white', 'gray.800');
   const border = useColorModeValue('gray.200', 'gray.600');

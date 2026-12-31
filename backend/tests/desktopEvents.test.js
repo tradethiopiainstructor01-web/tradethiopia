@@ -101,6 +101,8 @@ test('the website invites only once an installer for that system is published', 
       downloads: { windows: url('TradeEthiopia-Setup.exe'), deb: url('TradeEthiopia-amd64.deb'), appimage: url('TradeEthiopia-x86_64.AppImage') },
       downloadUrl: url('TradeEthiopia-Setup.exe'),
     }, 'one file per operating system');
+    assert.equal((await status({ desktopAppSeenAt: new Date(Date.now() - 29 * 86400000) })).installed, true, 'used this month');
+    assert.equal((await status({ desktopAppSeenAt: new Date(Date.now() - 31 * 86400000) })).installed, false, 'not used for a month: offer it again');
     const before = calls;
     await status({});
     assert.equal(calls, before, 'GitHub is asked at most once an hour');
