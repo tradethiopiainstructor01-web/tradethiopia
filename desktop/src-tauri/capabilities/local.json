@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "local",
+  "description": "The app's own pages: the start screen and the task alert.",
+  "windows": ["main", "toast", "urgent"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-portal-url",
+    "allow-alert-data",
+    "allow-alert-action"
+  ]
+}

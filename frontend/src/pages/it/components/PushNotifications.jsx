@@ -3,6 +3,7 @@ import { Box, Button, Flex, HStack, Icon, IconButton, Text, useColorModeValue, u
 import { FiBell, FiX } from 'react-icons/fi';
 import { useUserStore } from '../../../store/user';
 import { getPushState, turnPushOff, turnPushOn } from '../utils/pushNotifications';
+import { isDesktopApp } from '../../../desktop/isDesktopApp';
 
 const TEXT = {
   on: 'On for this device. You will see new tasks even when the website is closed.',
@@ -42,7 +43,8 @@ export default function PushNotifications({ banner = false }) {
     }
   };
 
-  if (!state || (banner && (state !== 'off' || hidden))) return null;
+  // The desktop app shows its own notifications.
+  if (isDesktopApp() || !state || (banner && (state !== 'off' || hidden))) return null;
 
   return (
     <Flex align="center" gap={3} bg={banner ? bg : cardBg} border="1px solid" borderColor={border} borderRadius="xl" px={4} py={banner ? 2 : 4} mb={banner ? 4 : 0}>

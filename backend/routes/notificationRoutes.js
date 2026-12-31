@@ -32,6 +32,11 @@ router.post("/push/subscribe", protect, pushRoute(async (req) => {
 }));
 router.post("/push/unsubscribe", protect, pushRoute(async (req) => { await webPush.unsubscribe(req.user._id, req.body?.endpoint); return {}; }));
 
+// The Windows desktop app: whether this person already uses it, and where to download it.
+router.get("/desktop/status", protect, async (req, res) => {
+  res.json({ success: true, ...(await require("../services/desktopEvents").desktopStatus(req.user)) });
+});
+
 router.get("/", protect, getNotifications);
 router.put("/mark-all-read", protect, markAllAsRead);
 router.put("/:id", protect, markAsRead);

@@ -95,6 +95,7 @@ const io = socketIo(server, {
   }
 });
 setSocketServer(io);
+require('./services/desktopEvents').setDesktopServer(io);
 
 // Store connected users
 const connectedUsers = new Map();
@@ -111,6 +112,11 @@ io.on('connection', (socket) => {
     onlineUsers.add(String(userId));
     io.emit('chat:presence', { userId: String(userId), isOnline: true });
     console.log(`User ${userId} registered with socket ${socket.id}`);
+  });
+
+  // The desktop app proves who it is with the login token before it hears anything.
+  socket.on('desktop:register', (token, reply) => {
+    void require('./services/desktopEvents').registerDesktop(socket, token, typeof reply === 'function' ? reply : undefined);
   });
 
   socket.on('joinConversation', (conversationId) => {
