@@ -123,6 +123,8 @@ export const useLiveUpdates = (token, onChange) => {
     const onVisible = () => { if (document.visibilityState === 'visible') check(); };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', check);
+    // The AI assistant changed something: show it now.
+    window.addEventListener('te-data-changed', check);
     check();
 
     return () => {
@@ -137,6 +139,7 @@ export const useLiveUpdates = (token, onChange) => {
       releases.forEach((name) => window.removeEventListener(name, up, true));
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', check);
+      window.removeEventListener('te-data-changed', check);
     };
   }, [token]);
 

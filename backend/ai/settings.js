@@ -22,6 +22,8 @@ const withDefaults = (doc) => {
     allowedRoles: Array.isArray(d.allowedRoles) ? d.allowedRoles.map(normalizeRole).filter(Boolean) : [],
     allowedDepartments: Array.isArray(d.allowedDepartments) ? d.allowedDepartments.map(normalizeDept).filter(Boolean) : [],
     dailyRequestLimit: Number(d.dailyRequestLimit) > 0 ? Number(d.dailyRequestLimit) : DEFAULT_DAILY_LIMIT,
+    actionsEnabled: d.actionsEnabled !== false,
+    disabledTools: Array.isArray(d.disabledTools) ? d.disabledTools : [],
     models: {
       default: d.models?.default || DEFAULT_MODELS.default,
       light: d.models?.light || DEFAULT_MODELS.light,
@@ -77,6 +79,8 @@ const publicSettings = async () => {
     allowedRoles: s.allowedRoles,
     allowedDepartments: s.allowedDepartments,
     dailyRequestLimit: s.dailyRequestLimit,
+    actionsEnabled: s.actionsEnabled,
+    disabledTools: s.disabledTools,
     models: s.models,
     blockedOnFree: s.blockedOnFree,
     extraGuidance: s.extraGuidance,

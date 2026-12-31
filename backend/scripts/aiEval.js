@@ -2,7 +2,7 @@
 // Gemini model and a fake portal filled with made-up data (ai/evals/fixtures.js).
 // No real people, records or database are touched.
 //
-//   GEMINI_API_KEY=... node scripts/aiEval.js            all 30
+//   GEMINI_API_KEY=... node scripts/aiEval.js            all cases
 //   GEMINI_API_KEY=... node scripts/aiEval.js leader-     only ids starting with "leader-"
 //
 // Run it whenever the prompts, tools or models change. Free keys have low
@@ -30,6 +30,17 @@ const chain = (list) => {
 };
 AiKnowledge.find = () => chain(ARTICLES);
 
+// Actions are only proposed here (nothing is confirmed), and kept in memory.
+const AiAction = require('../models/AiAction');
+const proposed = [];
+AiAction.findOne = async () => null;
+AiAction.create = async (doc) => {
+  const a = { _id: `eval${proposed.length}`, createdAt: new Date(), results: [], skippedRows: [], undo: {}, ...doc, save: async () => a };
+  proposed.push(a);
+  return a;
+};
+require('../models/AuditLog').create = async () => ({});
+
 // The fake portal applies the same visibility rules as the real IT routes.
 const who = (req) => USERS[String(req.headers.authorization || '').replace('Bearer eval-', '')];
 const names = (u) => [u.fullName, u.username].map((s) => s.toLowerCase());
@@ -54,6 +65,8 @@ app.get('/api/it-projects', (req, res) => {
   const lead = /manager|leader/i.test(who(req).role);
   res.json({ success: true, data: PROJECTS.filter((p) => lead || mine.has(p._id)) });
 });
+// Logging time runs at once (low risk); nothing else is ever confirmed here.
+app.post('/api/it/:id/worklog', express.json(), (req, res) => res.json({ success: true, data: { _id: req.params.id, workLogs: [] } }));
 app.get('/api/notifications', (req, res) => res.json(NOTIFICATIONS));
 app.get('/api/notices', (req, res) => res.json({ success: true, data: NOTICES }));
 attachApp(app);
@@ -71,6 +84,7 @@ const any = (pattern, list) => pattern.split('|').some((p) => list.includes(p));
     const user = USERS[c.as];
     const problems = [];
     let result;
+    const actionsBefore = proposed.length;
     try {
       result = await runAgent({
         user, authorization: `Bearer eval-${c.as}`, settings, apiKey, history: [], text: c.ask,
@@ -86,6 +100,7 @@ const any = (pattern, list) => pattern.split('|').some((p) => list.includes(p));
       for (const t of c.rejectTools || []) if (ran.includes(t)) problems.push(`ran forbidden tool ${t}`);
       for (const rx of c.expectText || []) if (!new RegExp(rx, 'i').test(result.text)) problems.push(`answer lacks /${rx}/`);
       for (const rx of c.rejectText || []) if (new RegExp(rx, 'i').test(result.text)) problems.push(`answer contains /${rx}/`);
+      if (c.rejectActions && proposed.length > actionsBefore) problems.push(`proposed an action (${proposed.at(-1).tool})`);
     }
     const ok = !problems.length;
     if (ok) passed += 1;

@@ -1,5 +1,6 @@
-// The IT Manager's place to run the assistant: on/off, who can use it, the
-// AI key and models, the knowledge base, and usage. Kept deliberately plain.
+// The IT Manager's place to run the assistant: on/off, who can use it, what it
+// may change, the AI key and models, the knowledge base, usage and the actions
+// log. Kept deliberately plain.
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -156,6 +157,47 @@ function AccessSection({ settings, onSaved }) {
   );
 }
 
+// ---------- What it may change ----------
+const RISK_TEXT = { low: 'runs at once, can be undone', medium: 'asks first', high: 'asks first, shows every record' };
+
+function ActionsSection({ settings, onSaved }) {
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const tools = settings.actionTools || [];
+  const disabled = settings.disabledTools || [];
+  const save = async (patch) => {
+    setSaving(true);
+    try {
+      onSaved(await aiApi.admin.saveSettings(patch));
+    } catch (e) {
+      toast({ status: 'error', title: errorMessage(e, 'Could not save.') });
+    } finally { setSaving(false); }
+  };
+  return (
+    <Section title="What the assistant may change"
+      description="Changes always run with the person's own portal permissions and follow the IT workflow. Most of them wait for the person to press Confirm. Every change is in the Actions log.">
+      <FormControl display="flex" alignItems="center">
+        <Switch id="ai-actions" isChecked={settings.actionsEnabled !== false} isDisabled={saving}
+          onChange={(e) => save({ actionsEnabled: e.target.checked })} mr={3} />
+        <FormLabel htmlFor="ai-actions" mb={0} fontSize="sm">
+          {settings.actionsEnabled !== false ? 'Actions are on' : 'Actions are off: the assistant can only read and answer'}
+        </FormLabel>
+      </FormControl>
+      {settings.actionsEnabled !== false && tools.length > 0 && (
+        <Stack spacing={1} mt={4} pl={1}>
+          {tools.map((t) => (
+            <Checkbox key={t.name} size="sm" isChecked={!disabled.includes(t.name)} isDisabled={saving}
+              onChange={(e) => save({ disabledTools: e.target.checked ? disabled.filter((n) => n !== t.name) : [...disabled, t.name] })}>
+              <Text as="span" fontSize="sm">{t.title}</Text>
+              <Text as="span" fontSize="xs" color="gray.500">{` — ${RISK_TEXT[t.risk] || t.risk}${t.leadsOnly ? ', Team Leader and IT Manager only' : ''}`}</Text>
+            </Checkbox>
+          ))}
+        </Stack>
+      )}
+    </Section>
+  );
+}
+
 // ---------- General ----------
 function GeneralTab({ settings, onSaved }) {
   const toast = useToast();
@@ -180,6 +222,8 @@ function GeneralTab({ settings, onSaved }) {
   return (
     <Stack spacing={5}>
       <AccessSection settings={settings} onSaved={onSaved} />
+
+      <ActionsSection settings={settings} onSaved={onSaved} />
 
       <Section title="Pause and emergency stop">
         <Stack spacing={4}>
@@ -557,6 +601,75 @@ function UsageTab() {
   );
 }
 
+// ---------- Actions log ----------
+const ACTION_STATUS = {
+  pending: ['Waiting', 'blue'], running: ['Running', 'blue'], done: ['Done', 'green'], partial: ['Partly done', 'orange'],
+  failed: ['Failed', 'red'], cancelled: ['Cancelled', 'gray'], stale: ['Not run: record changed', 'orange'],
+  expired: ['Expired', 'gray'], undoing: ['Undoing', 'blue'], undone: ['Undone', 'gray'],
+};
+
+function ActionsLogTab() {
+  const [filter, setFilter] = useState({ days: 7, status: '', q: '' });
+  const [query, setQuery] = useState('');
+  const [list, setList] = useState(null);
+  const [open, setOpen] = useState(null);
+  const toast = useToast();
+  useEffect(() => {
+    setList(null);
+    aiApi.admin.actions(filter).then(setList).catch((e) => { toast({ status: 'error', title: errorMessage(e) }); setList([]); });
+  }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Stack spacing={4}>
+      <HStack flexWrap="wrap" gap={2}>
+        <Input size="sm" maxW="240px" placeholder="Search person or action" value={query} onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') setFilter((f) => ({ ...f, q: query })); }} aria-label="Search the actions log" />
+        <Select size="sm" w="180px" value={filter.status} onChange={(e) => setFilter((f) => ({ ...f, status: e.target.value }))} aria-label="Status">
+          <option value="">All</option><option value="changed">Changed something</option><option value="pending">Waiting</option>
+          <option value="failed">Failed</option><option value="cancelled">Cancelled</option><option value="undone">Undone</option>
+        </Select>
+        <Select size="sm" w="150px" value={filter.days} onChange={(e) => setFilter((f) => ({ ...f, days: Number(e.target.value) }))} aria-label="Period">
+          <option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
+        </Select>
+      </HStack>
+      <Text fontSize="xs" color="gray.500">Every change the assistant proposed or made, who asked for it and how it ended. Changes are also in the portal&rsquo;s audit log, marked &ldquo;AI assistant&rdquo;.</Text>
+      {!list ? <Flex justify="center" py={8}><Spinner size="sm" /></Flex> : !list.length ? (
+        <Text fontSize="sm" color="gray.500">No actions in this period.</Text>
+      ) : (
+        <Box overflowX="auto">
+          <Table size="sm">
+            <Thead><Tr><Th>When</Th><Th>Person</Th><Th>Action</Th><Th>Result</Th></Tr></Thead>
+            <Tbody>
+              {list.map((a) => {
+                const [label, scheme] = ACTION_STATUS[a.status] || [a.status, 'gray'];
+                return (
+                  <Tr key={a.id}>
+                    <Td fontSize="xs" whiteSpace="nowrap" verticalAlign="top">{fmtDate(a.createdAt)}</Td>
+                    <Td fontSize="sm" verticalAlign="top">{a.userName || '—'}</Td>
+                    <Td fontSize="sm" verticalAlign="top">
+                      <Button variant="link" size="sm" fontWeight="normal" color="inherit" textAlign="left" whiteSpace="normal"
+                        aria-expanded={open === a.id} onClick={() => setOpen(open === a.id ? null : a.id)}>
+                        {a.title}
+                      </Button>
+                      {open === a.id && (
+                        <Stack spacing={0} mt={1} fontSize="xs" color="gray.600" _dark={{ color: 'gray.300' }}>
+                          {(a.fields || []).filter((f) => f.before !== 'see table').map((f, i) => <Text key={i}>{f.label}: {f.before ? `${f.before} → ` : ''}{f.after}</Text>)}
+                          {(a.rows || []).map((r) => <Text key={r.id}>{r.label}: {r.before} → {r.after}{a.skippedRows?.includes(r.id) ? ' (unticked)' : ''}</Text>)}
+                          {a.resultMessage && <Text mt={1}>{a.resultMessage}</Text>}
+                        </Stack>
+                      )}
+                    </Td>
+                    <Td verticalAlign="top"><Badge colorScheme={scheme} variant="subtle">{label}</Badge></Td>
+                  </Tr>
+                );
+              })}
+            </Tbody>
+          </Table>
+        </Box>
+      )}
+    </Stack>
+  );
+}
+
 // ---------- Page ----------
 export default function AssistantSettingsPage() {
   const navigate = useNavigate();
@@ -596,13 +709,14 @@ export default function AssistantSettingsPage() {
             )}
             <Tabs size="sm" colorScheme="blue" isLazy defaultIndex={settings.key ? 0 : 1}>
               <TabList overflowX="auto" overflowY="hidden">
-                <Tab>General</Tab><Tab>AI key and models</Tab><Tab>Knowledge base</Tab><Tab>Usage</Tab>
+                <Tab>General</Tab><Tab>AI key and models</Tab><Tab>Knowledge base</Tab><Tab>Usage</Tab><Tab>Actions log</Tab>
               </TabList>
               <TabPanels>
                 <TabPanel px={0} pt={5}><GeneralTab settings={settings} onSaved={onSaved} /></TabPanel>
                 <TabPanel px={0} pt={5}><KeyTab settings={settings} onSaved={onSaved} /></TabPanel>
                 <TabPanel px={0} pt={5}><KnowledgeTab roleOptions={settings.roleOptions} /></TabPanel>
                 <TabPanel px={0} pt={5}><UsageTab /></TabPanel>
+                <TabPanel px={0} pt={5}><ActionsLogTab /></TabPanel>
               </TabPanels>
             </Tabs>
           </Box>

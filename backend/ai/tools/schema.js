@@ -1,5 +1,6 @@
 // A small validator for the JSON Schema subset tool inputs use
-// (object, string, integer, number, boolean, array of simple values).
+// (object, string, integer, number, boolean, array of simple values;
+// enum, minLength, maxLength, pattern, minimum, maximum, minItems, maxItems).
 // The same schema is sent to the model, so there is one source of truth.
 
 const fail = (path, message) => ({ ok: false, error: `${path || 'input'} ${message}` });
@@ -12,6 +13,9 @@ const validateValue = (schema, value, path) => {
       const v = value.trim();
       if (schema.enum && !schema.enum.includes(v)) return fail(path, `must be one of: ${schema.enum.join(', ')}`);
       if (schema.maxLength && v.length > schema.maxLength) return fail(path, `must be at most ${schema.maxLength} characters`);
+      if (v && schema.minLength && v.length < schema.minLength) return fail(path, `must be at least ${schema.minLength} characters`);
+      if (v && schema.pattern && !new RegExp(schema.pattern).test(v)) return fail(path, 'is not in the right format');
+      if (v && schema.format === 'date' && Number.isNaN(Date.parse(`${v}T00:00:00Z`))) return fail(path, 'is not a real date');
       return { ok: true, value: v };
     }
     case 'integer':
@@ -29,6 +33,7 @@ const validateValue = (schema, value, path) => {
     case 'array': {
       if (!Array.isArray(value)) return fail(path, 'must be a list');
       if (schema.maxItems && value.length > schema.maxItems) return fail(path, `must have at most ${schema.maxItems} items`);
+      if (schema.minItems && value.length < schema.minItems) return fail(path, `must have at least ${schema.minItems} items`);
       const out = [];
       for (let i = 0; i < value.length; i += 1) {
         const r = validateValue(schema.items || { type: 'string' }, value[i], `${path}[${i}]`);

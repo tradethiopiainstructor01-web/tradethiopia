@@ -27,7 +27,24 @@ const toLocal = (m) => ({
   errorKind: m.errorKind || '',
   feedback: m.feedback || '',
   contextLabel: m.context?.label || null,
+  actions: m.actions || [],
 });
+
+// Adds or replaces an action card in a list.
+const upsert = (list, card) => {
+  const rest = (list || []).filter((a) => a.id !== card.id);
+  const idx = (list || []).findIndex((a) => a.id === card.id);
+  if (idx < 0) return [...rest, card];
+  const next = [...list];
+  next[idx] = card;
+  return next;
+};
+
+// Tells open portal pages that the assistant changed data, so they reload it.
+const DATA_CHANGED = new Set(['done', 'partial', 'undone']);
+export const announceChange = (card) => {
+  if (DATA_CHANGED.has(card?.status)) window.dispatchEvent(new CustomEvent('te-data-changed', { detail: { tool: card.tool } }));
+};
 
 export const useAssistantStore = create((set, get) => ({
   // Panel
@@ -120,7 +137,7 @@ export const useAssistantStore = create((set, get) => ({
       if (idx >= 0) messages = messages.slice(0, idx);
     }
     const userMsg = { id: localId(), role: 'user', text: clean, steps: [], status: 'complete', contextLabel: context?.label || null };
-    const reply = { id: localId(), role: 'assistant', text: '', steps: [], links: [], status: 'streaming', feedback: '' };
+    const reply = { id: localId(), role: 'assistant', text: '', steps: [], links: [], actions: [], status: 'streaming', feedback: '' };
     const controller = new AbortController();
     set({ messages: [...messages, userMsg, reply], streaming: true, statusLine: '', controller });
 
@@ -147,6 +164,9 @@ export const useAssistantStore = create((set, get) => ({
             });
           } else if (type === 'status') {
             set({ statusLine: data.message });
+          } else if (type === 'action') {
+            patchReply((m) => ({ actions: upsert(m.actions, data) }));
+            announceChange(data);
           } else if (type === 'done') {
             patchReply((m) => ({
               serverId: data.messageId, id: data.messageId || m.id, links: data.links || [],
@@ -170,6 +190,14 @@ export const useAssistantStore = create((set, get) => ({
     }));
     if (get().view === 'history' || get().historyLoaded) get().loadHistory(get().historyQuery);
     get().loadStatus();
+  },
+
+  // An action card changed (confirmed, edited, cancelled, undone).
+  updateAction: (card) => {
+    set((s) => ({
+      messages: s.messages.map((m) => (m.actions?.some((a) => a.id === card.id) ? { ...m, actions: upsert(m.actions, card) } : m)),
+    }));
+    announceChange(card);
   },
 
   setFeedback: async (message, value) => {

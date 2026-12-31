@@ -5,6 +5,7 @@ import {
 } from '@chakra-ui/react';
 import { FiCheck, FiCopy, FiEdit2, FiLock, FiRotateCcw, FiThumbsDown, FiThumbsUp, FiX, FiAlertCircle, FiExternalLink } from 'react-icons/fi';
 import Markdown from './Markdown';
+import ActionCard from './ActionCard';
 
 const STEP_ICON = {
   running: <Spinner size="xs" color="blue.500" />,
@@ -94,6 +95,7 @@ function AssistantMessage({ message, isLast, busy, onRetry, onFeedback }) {
           )}
         </>
       )}
+      {(message.actions || []).map((a) => <ActionCard key={a.id} action={a} />)}
       {message.status === 'stopped' && <Text fontSize="xs" color="gray.500" mt={1}>Stopped.</Text>}
       {!!message.links?.length && !streaming && (
         <HStack mt={2} spacing={2} flexWrap="wrap">

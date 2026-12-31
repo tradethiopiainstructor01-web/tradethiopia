@@ -28,7 +28,8 @@ const historyContents = (history) => {
   const picked = [];
   let chars = 0;
   for (const m of [...history].reverse()) {
-    const text = String(m.text || '').trim();
+    // Outcomes of actions shown with this message, so later answers know what happened.
+    const text = [String(m.text || '').trim(), ...(m.actionNotes || [])].filter(Boolean).join('\n');
     if (!text) continue;
     if (picked.length >= LIMITS.historyMessages || chars + text.length > LIMITS.historyChars) break;
     picked.unshift({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text }] });
@@ -64,12 +65,14 @@ const loadPageRecord = async (pageContext, ctx) => {
  */
 const runAgent = async (p) => {
   const started = Date.now();
-  const runId = crypto.randomUUID();
+  const runId = p.runId || crypto.randomUUID();
   const ctx = {
     user: p.user, authorization: p.authorization, settings: p.settings, runId, ip: p.ip,
     cache: new Map(), today: addisDay(),
+    // For actions: the chat they belong to, the card event and the request for the audit log.
+    conversationId: p.conversationId, emit: p.emit, req: { ip: p.ip, headers: { 'user-agent': p.userAgent || '' } },
   };
-  const result = { text: '', steps: [], links: [], model: '', tokensIn: 0, tokensOut: 0, modelCalls: 0, toolCalls: 0 };
+  const result = { text: '', steps: [], links: [], model: '', tokensIn: 0, tokensOut: 0, modelCalls: 0, toolCalls: 0, runId };
 
   // Page context: only for modules this key may see.
   let pageContext = p.pageContext;
