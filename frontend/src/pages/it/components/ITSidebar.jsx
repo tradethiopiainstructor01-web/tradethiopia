@@ -24,6 +24,7 @@ import {
   FiClipboard,
   FiFileText,
   FiRefreshCw,
+  FiImage,
   FiFolder,
   FiGrid,
   FiLogOut,
@@ -368,6 +369,15 @@ export default function ITSidebar({
           </>
         )}
 
+        {isAssistantManager && (
+          <SidebarItem
+            label="Login page"
+            icon={FiImage}
+            isActive={activeSection === 'login-design'}
+            onClick={() => setActiveSection('login-design')}
+            isCollapsed={isCollapsed}
+          />
+        )}
         {isAssistantManager && (
           <SidebarItem
             label="AI assistant"

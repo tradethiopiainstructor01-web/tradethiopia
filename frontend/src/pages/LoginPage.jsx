@@ -1,20 +1,20 @@
-// Sign-in page: a full-screen landscape that follows the time in Addis Ababa,
-// with the sign-in card beside a greeting. The sun hides while a password is typed.
+// Sign-in page: the sign-in card beside a greeting, over the design the IT Manager chose
+// (src/login/themes.js). The scenes follow the time in Addis Ababa.
 import { useEffect, useRef, useState } from 'react';
 import {
   Box, Button, Checkbox, Collapse, Flex, FormControl, FormLabel, HStack, Icon, IconButton, Image, Input, InputGroup,
-  InputLeftElement, InputRightElement, Text, Tooltip, useToast,
+  InputLeftElement, InputRightElement, Text, Tooltip, useMediaQuery, useToast,
 } from '@chakra-ui/react';
 import { motion, useAnimationControls, useReducedMotion } from 'framer-motion';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { FiAlertCircle, FiArrowRight, FiEye, FiEyeOff, FiLock, FiMail, FiMonitor, FiMoon, FiSun, FiSunrise, FiSunset } from 'react-icons/fi';
+import { FiAlertCircle, FiArrowRight, FiEye, FiEyeOff, FiLock, FiMail, FiMap, FiMonitor, FiMoon, FiSun, FiSunrise, FiSunset } from 'react-icons/fi';
 import { useUserStore, normalizeRole } from '../store/user';
 import axiosInstance from '../services/axiosInstance';
 import { consumeReturnPath } from '../utils/authStorage';
 import { isUserPermittedForDashboard, getOnboardingRedirectPath, getRoleDashboardPath } from '../utils/dashboardAccess';
 import { isDesktopApp } from '../desktop/isDesktopApp';
 import { WovenBorder } from '../desktop/HighlandScene';
-import LivingSky from '../login/LivingSky';
+import LoginBackdrop, { useLoginTheme } from '../login/LoginBackdrop';
 import { PHASES, addisHour, greetingOf, phaseOf } from '../login/skyTime';
 
 const MotionBox = motion(Box);
@@ -43,6 +43,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(() => Boolean(savedEmail()));
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [leaving, setLeaving] = useState(false); // signed in; the dashboard is opening
   const [showPassword, setShowPassword] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
@@ -50,6 +51,9 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [pickedPhase, setPickedPhase] = useState(null);
+  const [theme, onTooSlow] = useLoginTheme();
+  const [mode, setMode] = useState('login'); // 'visit' and 'fly' belong to the 3D tower
+  const [wide] = useMediaQuery('(min-width: 62em)');
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
   const shake = useAnimationControls();
@@ -72,7 +76,10 @@ export default function LoginPage() {
   const greeting = greetingOf(hour);
   const clock = `${String(hour).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}`;
   const lightSky = phase === 'morning' || phase === 'day';
-  const ink = lightSky ? NAVY : 'white';
+  const living = theme !== 'classic'; // has a sky to choose
+  const onLight = theme === 'highlands' && lightSky;
+  const ink = onLight ? NAVY : 'white';
+  const visiting = theme === 'tower' && mode !== 'login';
   const hiding = passwordFocused && Boolean(password) && !showPassword;
 
   const fail = (message) => {
@@ -82,7 +89,7 @@ export default function LoginPage() {
 
   const handleLogin = async (event) => {
     event?.preventDefault();
-    if (isLoggingIn) return;
+    if (isLoggingIn || leaving) return;
     setError('');
 
     try {
@@ -100,6 +107,7 @@ export default function LoginPage() {
 
       const { user, token } = response.data;
       const userWithToken = { ...user, token };
+      setLeaving(true);
       rememberEmail(remember ? email.trim() : '');
       setCurrentUser(userWithToken);
 
@@ -112,6 +120,7 @@ export default function LoginPage() {
 
       toast({ title: 'Welcome back!', status: 'success', duration: 3000, isClosable: true });
     } catch (err) {
+      setLeaving(false);
       fail(err.response
         ? err.response.data?.message || 'Could not sign you in. Please try again.'
         : 'Could not reach the portal. Check your internet connection and try again.');
@@ -124,10 +133,13 @@ export default function LoginPage() {
 
   return (
     <Box position="relative" minH="100dvh" bg={NAVY} overflow="hidden">
-      <LivingSky phase={phase} hiding={hiding} />
+      <LoginBackdrop theme={theme} phase={phase} hiding={hiding} picked={Boolean(pickedPhase)} hour={hour + now.getUTCMinutes() / 60}
+        mode={mode} setMode={setMode} wide={wide} held={isLoggingIn || leaving} onFail={() => { setMode('login'); onTooSlow(); }} />
 
       <Flex position="relative" minH="100dvh" maxW="1240px" mx="auto" px={{ base: 4, md: 8 }} py={{ base: 6, md: 8 }}
-        direction={{ base: 'column', lg: 'row' }} align="center" justify={{ base: 'center', lg: 'space-between' }} gap={{ base: 5, lg: 12 }}>
+        direction={{ base: 'column', lg: 'row' }} align="center" justify={{ base: 'center', lg: 'space-between' }} gap={{ base: 5, lg: 12 }}
+        pointerEvents="none" sx={{ '& > *': { pointerEvents: visiting ? 'none' : 'auto' } }}
+        opacity={visiting ? 0 : 1} visibility={visiting ? 'hidden' : 'visible'} transition="opacity .5s ease, visibility .5s">
 
         {/* Greeting */}
         <MotionBox flex={{ lg: 1 }} maxW="560px" color={ink} textAlign={{ base: 'center', lg: 'left' }} mb={{ lg: '16vh' }} sx={{ transition: 'color 1.2s ease' }}
@@ -136,7 +148,7 @@ export default function LoginPage() {
           <Text as="h1" fontFamily={SERIF} fontSize={{ base: '34px', md: '52px', xl: '64px' }} fontWeight="700" lineHeight="1.08" mt={1}>{greeting.en}.</Text>
           <Text display={{ base: 'none', md: 'block' }} fontSize="18px" mt={4} lineHeight="1.6" fontWeight="500">Your team, your tasks and your day are waiting for you.</Text>
           <HStack mt={{ base: 3, md: 6 }} spacing={3} justify={{ base: 'center', lg: 'flex-start' }}>
-            <HStack spacing={1} p={1} borderRadius="full" bg={lightSky ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.14)'} role="group" aria-label="Choose the sky">
+            {living && <HStack spacing={1} p={1} borderRadius="full" bg={onLight ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.14)'} role="group" aria-label="Choose the sky">
               {PHASES.map((p) => (
                 <Tooltip key={p} label={p === livePhase ? `${PHASE_NAMES[p]} (now)` : PHASE_NAMES[p]} hasArrow>
                   <IconButton aria-label={`Show ${PHASE_NAMES[p].toLowerCase()}`} aria-pressed={phase === p} icon={<Icon as={PHASE_ICONS[p]} />} size="sm" isRound variant="ghost"
@@ -144,9 +156,14 @@ export default function LoginPage() {
                     onClick={() => setPickedPhase(p === livePhase ? null : p)} />
                 </Tooltip>
               ))}
-            </HStack>
+            </HStack>}
             <Text fontSize="13px" fontWeight="600">Addis Ababa · {clock}</Text>
           </HStack>
+          {theme === 'tower' && (
+            <Button mt={{ base: 3, md: 6 }} h="48px" px={6} leftIcon={<FiMap />} bg="#FFD27A" color={NAVY} _hover={{ bg: '#FFDF9F' }} borderRadius="full" boxShadow="0 10px 30px rgba(3,10,24,0.35)" onClick={() => setMode('visit')}>
+              Visit the tower
+            </Button>
+          )}
         </MotionBox>
 
         {/* Sign-in card */}
@@ -220,7 +237,7 @@ export default function LoginPage() {
                 <Button type="submit" w="full" h="52px" bg={NAVY} color="white" borderRadius="10px" fontSize="16px" fontWeight="700" data-group
                   rightIcon={<Icon as={FiArrowRight} transition="transform .2s" _groupHover={{ transform: 'translateX(4px)' }} />}
                   _hover={{ bg: '#13345F', boxShadow: '0 12px 28px rgba(11,37,69,0.32)', _disabled: { bg: NAVY, boxShadow: 'none' } }} _active={{ bg: '#081B33' }}
-                  isLoading={isLoggingIn} loadingText="Signing in" isDisabled={!email.trim() || !password}>
+                  isLoading={isLoggingIn || leaving} loadingText="Signing in" isDisabled={!email.trim() || !password}>
                   Sign in
                 </Button>
               </form>
