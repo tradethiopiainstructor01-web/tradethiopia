@@ -1,7 +1,7 @@
 {
   "name": "trade-ethiopia-desktop",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Trade Ethiopia portal for Windows and Ubuntu (Tauri)",
   "scripts": {
     "dev": "tauri dev",
