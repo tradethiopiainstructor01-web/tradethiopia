@@ -239,8 +239,12 @@ fn offline_ready(app: AppHandle) -> bool {
 
 /// From the portal: a new notification for the signed-in person. It pops up as the app's own
 /// card (or the urgent notice) and is also kept in the Windows notification centre.
+///
+/// Must stay `async`: a plain command runs on the main thread, and building a window there
+/// deadlocks on Windows (Tauri docs, wry#583). The app then froze in the tray at the first
+/// notification and no card ever appeared.
 #[tauri::command]
-fn desktop_notify(
+async fn desktop_notify(
     app: AppHandle,
     title: String,
     body: String,
@@ -266,8 +270,9 @@ fn alert_data(state: tauri::State<'_, Alerts>, kind: String) -> Vec<Alert> {
 /// From a popup: a click on the card (or "Open task") opens that page in the portal;
 /// "Dismiss" just closes it. The newest one is the one on screen. `faded` is a card that went
 /// away by itself: it was not read, so it stays in the Windows notification centre.
+/// `async` for the same reason as desktop_notify: it may build the main window again.
 #[tauri::command]
-fn alert_action(app: AppHandle, kind: String, open: bool, faded: Option<bool>) {
+async fn alert_action(app: AppHandle, kind: String, open: bool, faded: Option<bool>) {
     let kind: &'static str = if kind == "urgent" { "urgent" } else { "toast" };
     let shown = app.state::<Alerts>().list(kind).lock().unwrap().drain(..).last();
     if !faded.unwrap_or(false) {
