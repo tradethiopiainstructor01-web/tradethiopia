@@ -36,6 +36,7 @@ import FreshStartView from './components/FreshStartView';
 import RecurringDutiesView from './components/RecurringDutiesView';
 import TemplatesView from './components/TemplatesView';
 import EmployeeRequestsPage from '../EmployeeRequestsPage';
+import AlertCheckPage from '../../alertCheck/AlertCheckPage';
 import ITProfilePanel from './components/ITProfilePanel';
 import NewTaskModal from './components/NewTaskModal';
 import ProjectFormModal from './components/ProjectFormModal';
@@ -87,6 +88,7 @@ const SECTION_TITLES = {
   'employee-requests': 'Employee Requests',
   'ai-settings': 'AI assistant',
   'login-design': 'Login page',
+  'alert-check': 'Alert check',
 };
 
 // IT Officers get their own dashboard and only these sections.
@@ -455,6 +457,8 @@ export default function ITDashboard() {
         return <ITProfilePanel user={currentUser} persona={persona} tasks={visibleTasks} />;
       case 'employee-requests':
         return <EmployeeRequestsPage />;
+      case 'alert-check':
+        return <AlertCheckPage />;
       case 'ai-settings':
         return (
           <React.Suspense fallback={<Flex justify="center" py={16}><Spinner /></Flex>}>
