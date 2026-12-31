@@ -22,6 +22,7 @@ test('student list returns existing students without awaiting historical repairs
     },
     '../utils/studentListProjection': projection,
     '../utils/listCache': listCache,
+    '../utils/registrarTeams': { getTeamFinder: async () => () => 'Sales' },
   };
   const context = { module: { exports: {} }, console, require: (name) => {
     assert.ok(dependencies[name], `Unexpected dependency: ${name}`);
@@ -39,6 +40,7 @@ test('student list returns existing students without awaiting historical repairs
   assert.equal(response.success, true);
   assert.equal(response.data[0].fullName, 'Student');
   assert.equal(response.data[0].hasPassportPhoto, true);
+  assert.equal(response.data[0].registrarTeam, 'Sales');
   assert.equal(response.data[0].passportPhoto, '');
   // Sorting happens in Node: an in-database sort exceeds Atlas's 32MB sort limit.
   assert.equal(pipeline.findIndex((stage) => stage.$sort), -1);

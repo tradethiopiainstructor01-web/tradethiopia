@@ -776,12 +776,16 @@ const getStudentRegistrations = async (req, res) => {
 
     if (Object.keys(req.query).every((key) => CACHEABLE_LIST_PARAMS.has(key))) {
       const ownRecordsOnly = isSalesWorkspace && !isCustomerServiceOrAdmin;
-      const students = [...(await getCachedListedStudents()).values()]
+      const [cachedStudents, teamOf] = await Promise.all([
+        getCachedListedStudents(),
+        require('../utils/registrarTeams').getTeamFinder(),
+      ]);
+      const students = [...cachedStudents.values()]
         .filter((student) => !ownRecordsOnly || isSalesOwnedStudent(student, req.user));
       const order = req.query.sortOrder === 'asc' || req.query.sort === 'asc' ? 1 : -1;
       const createdTime = (student) => new Date(student.createdAt || 0).getTime() || 0;
       students.sort((a, b) => (createdTime(a) - createdTime(b)) * order);
-      return res.json({ success: true, data: students.map((student) => normalizeStudent(student)) });
+      return res.json({ success: true, data: students.map((student) => ({ ...normalizeStudent(student), registrarTeam: teamOf(student) })) });
     }
 
     if (department && department !== 'All') query.learningDepartment = department;
