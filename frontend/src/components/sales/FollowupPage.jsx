@@ -62,6 +62,7 @@ import PackageSalesTable from './PackageSalesTable';
 import PackageSalesTab from './PackageSalesTab';
 import { getMissingSalesFields, joinPersonName, splitPersonName } from '../../utils/personName';
 import { getAllCustomers, getInitialCustomers, createCustomer, updateCustomer, deleteCustomer } from '../../services/customerService';
+import { QUEUED_TOAST } from '../../offline/send';
 import { fetchExternalCourses as fetchCoursesApi } from '../../services/api';
 import { fetchPackages } from '../../services/packageService';
 import { DEFAULT_ENISRA_PACKAGES } from '../../constants/enisraPackages';
@@ -402,6 +403,10 @@ const FollowupPage = ({ documentsOnly = false, packageComponent = null, packageT
       // Refresh stats after successful save
       fetchStats();
       const needsDocuments = isMissingDocuments(mappedCustomer);
+      if (updatedCustomer.pendingSync) {
+        toast(QUEUED_TOAST);
+        return true;
+      }
       toast({
         title: needsDocuments ? "Follow-up completed — submit the payment slip" : "Customer updated",
         description: needsDocuments ? 'Please upload the payment slip for this sale.' : undefined,

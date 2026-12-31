@@ -1,5 +1,6 @@
 const User = require("../models/user.model.js");
 const Followup = require("../models/Followup.js");
+const { offlineTimeOf } = require("../middleware/offlineSync");
 const Order = require("../models/Order");
 const OrderCustomer = require("../models/OrderCustomer");
 const mongoose = require("mongoose");
@@ -330,6 +331,10 @@ const addMessage = async (req, res) => {
   }
 };
 
+// Work done offline keeps the time it was really done, in time order with the rest.
+const byTime = (a, b) => new Date(a.createdAt) - new Date(b.createdAt);
+const madeOffline = (req) => Boolean(req.get?.('X-Offline-At'));
+
 const addNote = async (req, res) => {
   try {
     const followup = await Followup.findById(req.params.id);
@@ -338,10 +343,11 @@ const addNote = async (req, res) => {
     }
     const newNote = {
       text: req.body.text,
-      createdAt: new Date(),
+      createdAt: offlineTimeOf(req),
     };
     followup.notes = followup.notes || [];
     followup.notes.push(newNote);
+    if (madeOffline(req)) followup.notes.sort(byTime);
     await followup.save();
     res.status(200).json(followup.notes);
   } catch (error) {
@@ -374,12 +380,14 @@ const addCommunicationLog = async (req, res) => {
     const followup = await Followup.findById(id);
     if (!followup) return res.status(404).json({ message: "Follow-up not found" });
 
-    followup.communicationLogs = followup.communicationLogs || [];
-    followup.communicationLogs.push({
+    // Saved in `communications`, the field the follow-up record has (an unknown field is dropped).
+    followup.communications = followup.communications || [];
+    followup.communications.push({
       channel,
       note,
-      createdAt: new Date(),
+      createdAt: offlineTimeOf(req),
     });
+    if (madeOffline(req)) followup.communications.sort(byTime);
 
     await followup.save();
     res.json(followup);
@@ -408,7 +416,9 @@ const updateLastCalled = async (req, res) => {
   try {
     const followup = await Followup.findById(req.params.id);
     if (!followup) return res.status(404).json({ message: "Follow-up not found" });
-    followup.lastCalled = new Date();
+    // A call logged offline never moves "last called" back in time.
+    const calledAt = offlineTimeOf(req);
+    if (!followup.lastCalled || calledAt > new Date(followup.lastCalled)) followup.lastCalled = calledAt;
     await followup.save();
     res.json(followup);
   } catch (error) {

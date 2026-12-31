@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events');
 
 // Real middleware; the database is an in-memory list.
 const IdempotencyRecord = require('../models/IdempotencyRecord');
-const { idempotency, guardOfflineBase } = require('../middleware/offlineSync');
+const { idempotency, guardOfflineBase, offlineTimeOf } = require('../middleware/offlineSync');
 
 let rows = [];
 let nextId = 1;
@@ -102,4 +102,36 @@ test('an offline change is refused when someone else changed the task since', as
 
   const online = await run(guard, fakeReq({ method: 'PUT', body }));
   assert.equal(online.nexted, true, 'normal online saves are unchanged');
+});
+
+test('a whole record sent back clashes only on the fields that really differ', async () => {
+  const customer = {
+    _id: 'c1', updatedAt: new Date('2026-12-31T10:00:00Z'), createdAt: new Date('2026-12-01T10:00:00Z'),
+    callStatus: 'Not called', followupStatus: 'Prospect', note: 'Colleague: call after 3pm', phone: '0911',
+  };
+  const guard = guardOfflineBase(async () => customer);
+  const headers = { 'x-offline-base': '2026-12-31T09:00:00.000Z' };
+
+  // Mine: the call status; the rest is the record as I had it (the note is now out of date).
+  const mine = {
+    _id: 'c1', updatedAt: '2026-12-31T09:00:00.000Z', createdAt: '2026-12-01T10:00:00.000Z', _documents: { x: true },
+    callStatus: 'Called', followupStatus: 'Prospect', note: '', phone: '0911',
+  };
+  const clash = await run(guard, fakeReq({ method: 'PUT', body: mine, headers }));
+  assert.equal(clash.res.statusCode, 409);
+  assert.deepEqual(clash.res.body.data.current, { callStatus: 'Not called', note: 'Colleague: call after 3pm' });
+
+  // Everything I send is already what is there: nothing of theirs is replaced.
+  const same = await run(guard, fakeReq({ method: 'PUT', body: { ...mine, callStatus: 'Not called', note: 'Colleague: call after 3pm' }, headers }));
+  assert.equal(same.nexted, true);
+});
+
+test('work done offline keeps the time it was really done, within reason', () => {
+  const now = Date.parse('2026-12-31T12:00:00Z');
+  const at = (value) => offlineTimeOf({ get: (name) => (name === 'X-Offline-At' ? value : undefined) }, now).toISOString();
+  assert.equal(at('2026-12-31T09:00:00.000Z'), '2026-12-31T09:00:00.000Z');
+  assert.equal(at('2027-01-05T09:00:00.000Z'), '2026-12-31T12:00:00.000Z', 'a time in the future counts as now');
+  assert.equal(at('2026-10-01T09:00:00.000Z'), '2026-12-31T12:00:00.000Z', 'older than 30 days counts as now');
+  assert.equal(at('nonsense'), '2026-12-31T12:00:00.000Z');
+  assert.equal(at(undefined), '2026-12-31T12:00:00.000Z');
 });

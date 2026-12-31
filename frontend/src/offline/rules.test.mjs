@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { offlineRule, outcome, rebase, sendable, newItem, isNetworkFailure } from './rules.mjs';
+import { offlineRule, outcome, rebase, sendable, newItem, isNetworkFailure, apiPath } from './rules.mjs';
 
 const ID = '64f1a2b3c4d5e6f708192a3b';
 
@@ -50,10 +50,57 @@ test('after a save, later changes to the same task build on it (no false conflic
   const update = offlineRule('PUT', `/api/it/${ID}`, { description: 'x' });
   const comment = offlineRule('POST', `/api/it/${ID}/comments`, {});
   const later = newItem({ method: 'put', path: 'p', userId: 'abel', rule: update, base: 'T0' });
-  const other = newItem({ method: 'put', path: 'p', userId: 'abel', rule: { ...update, taskId: 'other' }, base: 'T0' });
+  const other = newItem({ method: 'put', path: 'p', userId: 'abel', rule: { ...update, taskId: 'other', recordId: 'other' }, base: 'T0' });
   const note = newItem({ method: 'post', path: 'c', userId: 'abel', rule: comment });
   const next = rebase([later, other, note], ID, 'T1');
   assert.equal(next[0].base, 'T1');
   assert.equal(next[1].base, 'T0', 'another task keeps its own base');
   assert.equal(next[2].base, null, 'comments are not conflict-checked');
+});
+
+test('Customer Service may add to a follow-up\'s history offline', () => {
+  assert.equal(offlineRule('POST', `/api/followups/${ID}/notes`, { text: 'Called, will pay Monday' }).kind, 'followupNote');
+  assert.equal(offlineRule('POST', `/api/followups/${ID}/communications`, { channel: 'Phone call', note: '' }).kind, 'followupLog');
+  assert.equal(offlineRule('PATCH', `/api/followups/${ID}/attempts`, { type: 'call' }).kind, 'followupAttempt');
+  assert.equal(offlineRule('PATCH', `/api/followups/${ID}/lastCalled`).kind, 'followupCalled');
+  const note = offlineRule('POST', `/api/followups/${ID}/notes`, { text: 'x' });
+  assert.equal(note.resource, 'followup');
+  assert.equal(note.recordId, ID);
+  assert.equal(note.conflictChecked, false);
+
+  assert.equal(offlineRule('POST', `/api/followups/${ID}/notes`, { text: '  ' }).ok, false);
+  assert.equal(offlineRule('PATCH', `/api/followups/${ID}/attempts`, { type: 'visit' }).ok, false);
+  // Changing what others work on, or orders and stock, needs the internet.
+  assert.equal(offlineRule('PATCH', `/api/followups/${ID}/priority`, { priority: 'High' }).ok, false);
+  assert.equal(offlineRule('POST', `/api/followups/${ID}/process-order`, { items: [1] }).ok, false);
+  assert.equal(offlineRule('DELETE', `/api/followups/${ID}`).ok, false);
+});
+
+test('Sales may change a customer offline, but not complete a sale or upload documents', () => {
+  const edit = offlineRule('PUT', `/api/sales-customers/${ID}`, { callStatus: 'Called', followupStatus: 'Prospect', note: 'x' });
+  assert.equal(edit.kind, 'salesUpdate');
+  assert.equal(edit.conflictChecked, true);
+  assert.equal(offlineRule('PUT', `/api/salescustomers/${ID}`, { note: 'x' }).ok, true);
+  assert.equal(offlineRule('PUT', `/api/sales-customers/${ID}`, { note: 'x', passportPhoto: '__stored_document__' }).ok, true);
+
+  assert.equal(offlineRule('PUT', `/api/sales-customers/${ID}`, { followupStatus: 'Completed' }).ok, false);
+  assert.equal(offlineRule('PUT', `/api/sales-customers/${ID}`, { note: 'x', saleDate: '2026-12-31' }).ok, false);
+  assert.equal(offlineRule('PUT', `/api/sales-customers/${ID}`, { paymentScreenshot: 'data:image/png;base64,AAA' }).ok, false);
+  assert.equal(offlineRule('PUT', `/api/salescustomers/${ID}/assign`, { agentId: ID }).ok, false);
+  assert.equal(offlineRule('POST', '/api/sales-customers', { customerName: 'New' }).ok, false);
+});
+
+test('requests made with the shared client map to API paths', () => {
+  assert.equal(apiPath(`/followups/${ID}/notes`), `/api/followups/${ID}/notes`);
+  assert.equal(apiPath(`/api/it/${ID}`), `/api/it/${ID}`);
+  assert.equal(apiPath(`https://x.example.com/api/it/${ID}`), `/api/it/${ID}`);
+});
+
+test('a saved change moves the base of later changes to the same record only', () => {
+  const later = [
+    { recordId: 'a', state: 'pending', conflictChecked: true, base: 'old' },
+    { recordId: 'b', state: 'pending', conflictChecked: true, base: 'old' },
+    { taskId: 'a', state: 'pending', conflictChecked: true, base: 'old' }, // queued by an older version
+  ];
+  assert.deepEqual(rebase(later, 'a', 'new').map((i) => i.base), ['new', 'old', 'new']);
 });

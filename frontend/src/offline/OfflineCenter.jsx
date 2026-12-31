@@ -13,7 +13,14 @@ import { labelFor } from './rules.mjs';
 const FIELD_NAMES = {
   taskName: 'Title', description: 'Description', subtasks: 'Subtasks', labels: 'Labels', estimateHours: 'Estimate',
   storyPoints: 'Story points', workCategory: 'Category', issueType: 'Type', workflowStatus: 'Column', status: 'Status',
+  // Sales customers
+  customerName: 'Name', firstName: 'First name', lastName: 'Last name', phone: 'Phone', email: 'Email',
+  callStatus: 'Call status', followupStatus: 'Follow-up stage', schedulePreference: 'Schedule', note: 'Note',
+  supervisorComment: 'Supervisor comment', courseName: 'Course', coursePrice: 'Price', productInterest: 'Interest',
+  paymentOption: 'Payment option', paymentBank: 'Bank', contactTitle: 'Contact title', gender: 'Gender', date: 'Date',
 };
+// A whole customer record is sent back; while it waits, show only what people usually change.
+const SALES_SUMMARY = ['callStatus', 'followupStatus', 'schedulePreference', 'note'];
 const show = (value) => {
   if (value === null || value === undefined || value === '') return '—';
   if (Array.isArray(value)) return value.length && typeof value[0] !== 'object' ? value.join(', ') : `${value.length} item${value.length === 1 ? '' : 's'}`;
@@ -42,12 +49,17 @@ const useOnline = () => {
 };
 
 function Item({ item, busy, act }) {
-  const fields = Object.keys(item.body || {});
+  let fields = Object.keys(item.body || {});
+  if (item.kind === 'salesUpdate') {
+    fields = item.state === 'conflict'
+      ? Object.keys(item.current || {})
+      : SALES_SUMMARY.filter((f) => item.body?.[f] !== undefined && item.body?.[f] !== '');
+  }
   return (
     <Box borderWidth="1px" borderRadius="12px" p={3} borderColor={item.state === 'pending' ? 'gray.200' : 'orange.300'} _dark={{ borderColor: item.state === 'pending' ? 'gray.600' : 'orange.400' }}>
       <HStack justify="space-between" align="flex-start" mb={1}>
         <Box minW={0}>
-          <Text fontSize="13px" fontWeight="800" noOfLines={1}>{item.title || 'IT task'}</Text>
+          <Text fontSize="13px" fontWeight="800" noOfLines={1}>{item.title || ((item.resource || 'it') === 'it' ? 'IT task' : labelFor(item.kind))}</Text>
           <Text fontSize="12px" color="gray.500">{labelFor(item.kind)} · {ago(item.createdAt)}</Text>
         </Box>
         {item.state === 'pending' && <Badge colorScheme="blue">Waiting</Badge>}
@@ -57,7 +69,10 @@ function Item({ item, busy, act }) {
 
       {item.kind === 'comment' && <Text fontSize="13px" noOfLines={3}>“{item.body?.body}”</Text>}
       {item.kind === 'worklog' && <Text fontSize="13px">{item.body?.hours} h{item.body?.note ? ` — ${item.body.note}` : ''}</Text>}
-      {(item.kind === 'update' || item.kind === 'workflow') && (
+      {item.kind === 'followupNote' && <Text fontSize="13px" noOfLines={3}>“{item.body?.text}”</Text>}
+      {item.kind === 'followupLog' && <Text fontSize="13px" noOfLines={2}>{item.body?.channel}{item.body?.note ? ` — ${item.body.note}` : ''}</Text>}
+      {item.kind === 'followupAttempt' && <Text fontSize="13px">One more {item.body?.type} attempt</Text>}
+      {(item.kind === 'update' || item.kind === 'workflow' || item.kind === 'salesUpdate') && (
         <VStack align="stretch" spacing={1} mt={1}>
           {fields.map((f) => (
             <Box key={f} fontSize="12.5px">

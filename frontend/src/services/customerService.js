@@ -1,4 +1,5 @@
 import axiosInstance from './axiosInstance';
+import { sendOrQueue } from '../offline/send';
 
 // Get all customers for logged in agent
 export const getAllCustomers = async () => {
@@ -36,15 +37,20 @@ export const createCustomer = async (customer) => {
   }
 };
 
-// Update a customer
-export const updateCustomer = async (id, customer) => {
-  try {
-    const response = await axiosInstance.put(`/sales-customers/${id}`, customer);
-    return response.data;
-  } catch (error) {
-    // Re-throw the error so the calling function can handle it appropriately
-    throw error;
-  }
+// Update a customer. Offline, a change that may wait (not completing a sale, no document
+// upload) is kept on this computer and sent later, checked against colleagues' changes made
+// since `base` (the record's updatedAt as the person saw it). The result then carries
+// pendingSync: true.
+export const updateCustomer = async (id, customer, { base } = {}) => {
+  const { data } = await sendOrQueue({
+    method: 'put',
+    url: `/sales-customers/${id}`,
+    body: customer,
+    base: base || customer?.updatedAt,
+    title: customer?.customerName || [customer?.firstName, customer?.lastName].filter(Boolean).join(' ') || 'Sales customer',
+    optimistic: () => ({ ...customer, _id: id, pendingSync: true }),
+  });
+  return data;
 };
 
 // Delete a customer

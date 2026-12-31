@@ -31,9 +31,15 @@ router.post('/:id/sms', protect, sendCustomerSms);
 
 router.get('/:id/payment-slip', protect, getCustomerPaymentSlip);
 
+// A change made offline is sent once, and never silently over a colleague's newer change.
+const { idempotency, guardOfflineBase } = require('../middleware/offlineSync');
+const SalesCustomer = require('../models/SalesCustomer');
+const currentCustomer = (req) => SalesCustomer.findById(req.params.id)
+  .select('-activities -passportPhoto -nationalIdFrontImage -nationalIdBackImage -paymentScreenshot').lean();
+
 router.route('/:id')
   .get(protect, getCustomerById)
-  .put(protect, updateCustomer)
+  .put(protect, idempotency, guardOfflineBase(currentCustomer), updateCustomer)
   .delete(protect, deleteCustomer);
 
 router.put('/:id/assign', protect, authorize('salesmanager', 'sales_manager', 'sales manager', 'coo', 'ceo', 'admin'), assignCustomer);
