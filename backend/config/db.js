@@ -24,6 +24,8 @@ const connectionOptions = {
   socketTimeoutMS: 45000,
   maxPoolSize: 10,
   autoIndex: false,
+  // Lists are several MB of text; compressing them matters on slow links.
+  compressors: ['zlib'],
 };
 
 const dropLegacyPackageIndex = async () => {
