@@ -632,7 +632,7 @@ const TessbinAdminDashboard = () => {
                 <Text fontSize="12px" color={mutedText} mt={0.5}>
                   {activeTab === 'overview' && 'Real-time multi-dimensional executive intelligence combining Student Registrations, COC Paid records, Online Exam Results & KPIs'}
                   {activeTab === 'cs_registered_users' && 'Live view of student registrations with multi-period Daily, Weekly, Monthly, and Yearly filters'}
-                  {activeTab === 'coc_students_list' && 'Verified read-only directory of students registered by Customer Service whose COC fee is marked as Paid'}
+                  {activeTab === 'coc_students_list' && 'Register COC students and record their COC payments'}
                   {(activeTab === 'data_analysis' || activeTab === 'data_analytics') && 'Real-time online examination outcomes, qualification rates, course test outcomes, and performance insights'}
                   {activeTab === 'coc_exams' && 'National Certificate of Competency (COC) evaluation tracking'}
                   {activeTab === 'kpi_metrics' && 'Set targets, save drafts, and submit weekly, monthly, and quarterly results'}
