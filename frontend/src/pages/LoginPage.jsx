@@ -15,7 +15,7 @@ import {
     useToast
 } from '@chakra-ui/react';
 import Particles from 'react-tsparticles';
-import { useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { FiEye, FiEyeOff } from 'react-icons/fi';
 import { useUserStore, normalizeRole } from '../store/user'; // Update the path if necessary
 import axiosInstance from '../services/axiosInstance';
@@ -329,6 +329,9 @@ const handleLogin = async (event) => {
                         </form>
                         <Text textAlign="center" mt={4} pb={1} fontSize="12px" color="rgba(255,255,255,0.78)" fontWeight="700">
                             Accounts are created by HR. Need one? Ask HR.
+                        </Text>
+                        <Text textAlign="center" pb={1} fontSize="12px" color="rgba(255,255,255,0.62)" fontWeight="600">
+                            <Box as={RouterLink} to="/desktop-app" color="#D99A00" _hover={{ textDecoration: 'underline' }}>Get the desktop app</Box> for Windows and Ubuntu
                         </Text>
                     </Flex>
 

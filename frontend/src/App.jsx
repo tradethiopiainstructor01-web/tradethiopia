@@ -88,6 +88,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import PageLoader from "./components/PageLoader";
 import DesktopBridge from "./desktop/DesktopBridge";
 import DesktopInstallPrompt from "./desktop/DesktopInstallPrompt";
+import DesktopAppPage from "./desktop/DesktopAppPage";
 import OfflineCenter from "./offline/OfflineCenter";
 import AssistantRoot from "./assistant/AssistantRoot";
 import UpdateWatcher from "./components/UpdateWatcher";
@@ -167,7 +168,7 @@ function LayoutWrapper({ children }) {
   const isHrOrAdmin = ['admin', 'hr', 'coo', 'ceo'].includes(normalizedRole);
 
   const noNavSidebarRoutes = [
-    "/", "/login", "/secondpage", "/employee-info",
+    "/", "/login", "/desktop-app", "/secondpage", "/employee-info",
     ...(isHrOrAdmin ? [] : ["/employee-file-upload"]),
     "/thirdpage", "/ttv", "/fourthpage", "/fifthpage", "/exam", "/sdashboard", "/sales", "/sales/dashboard", "/finance-dashboard", "/finance-dashboard/reports", "/finance-dashboard/sales-followup",
     "/finance-dashboard/inventory", "/finance-dashboard/orders", "/finance-dashboard/pricing", "/finance-dashboard/revenue", "/finance-dashboard/purchase",
@@ -204,6 +205,7 @@ function App() {
     <Routes>
       <Route path="/" element={<WelcomePage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/desktop-app" element={<DesktopAppPage />} />
       <Route path="/InfoForm" element={<InfoForm />} />
       <Route path="/secondpage" element={<ApprovedOnboardingRoute><SecondPage /></ApprovedOnboardingRoute>} />
       <Route path="/thirdpage" element={<ThirdPage />} />

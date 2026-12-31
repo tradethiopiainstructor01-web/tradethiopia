@@ -4,6 +4,9 @@
 #   TradeEthiopia-Setup.exe        Windows installer
 #   TradeEthiopia-amd64.deb        Ubuntu / Debian package (App Center or apt)
 #   TradeEthiopia-x86_64.AppImage  other Linux versions, runs without installing
+# Automatic updates: each file is signed with the project's updater key (the
+# TAURI_SIGNING_PRIVATE_KEY secret), and a release also publishes latest.json, which the
+# installed apps read to find, check and install the new version.
 name: Desktop app
 
 on:
@@ -15,6 +18,10 @@ on:
 
 permissions:
   contents: write
+
+env:
+  TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -41,17 +48,23 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1).FullName out/TradeEthiopia-Setup.exe
+          $exe = (Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1).FullName
+          Copy-Item $exe out/TradeEthiopia-Setup.exe
+          Copy-Item "$exe.sig" out/TradeEthiopia-Setup.exe.sig
       - uses: actions/upload-artifact@v4
         with:
           name: TradeEthiopia-Windows
-          path: desktop/out/TradeEthiopia-Setup.exe
+          path: |
+            desktop/out/TradeEthiopia-Setup.exe
+            desktop/out/TradeEthiopia-Setup.exe.sig
           if-no-files-found: error
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@v2
         with:
-          files: desktop/out/TradeEthiopia-Setup.exe
+          files: |
+            desktop/out/TradeEthiopia-Setup.exe
+            desktop/out/TradeEthiopia-Setup.exe.sig
           name: Trade Ethiopia desktop ${{ github.ref_name }}
           make_latest: true
 
@@ -80,22 +93,71 @@ jobs:
       - name: Name the packages
         run: |
           mkdir -p out
-          cp "$(ls src-tauri/target/release/bundle/deb/*.deb | head -n 1)" out/TradeEthiopia-amd64.deb
-          cp "$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)" out/TradeEthiopia-x86_64.AppImage
+          deb="$(ls src-tauri/target/release/bundle/deb/*.deb | head -n 1)"
+          app="$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)"
+          cp "$deb" out/TradeEthiopia-amd64.deb
+          cp "$app" out/TradeEthiopia-x86_64.AppImage
+          cp "$app.sig" out/TradeEthiopia-x86_64.AppImage.sig
+          # The .deb is signed too by newer Tauri versions; it updates itself only then.
+          if [ -f "$deb.sig" ]; then cp "$deb.sig" out/TradeEthiopia-amd64.deb.sig; fi
+          ls -l out src-tauri/target/release/bundle/deb src-tauri/target/release/bundle/appimage
           dpkg-deb --info out/TradeEthiopia-amd64.deb | sed -n '1,20p'
       - uses: actions/upload-artifact@v4
         with:
           name: TradeEthiopia-Ubuntu
-          path: |
-            desktop/out/TradeEthiopia-amd64.deb
-            desktop/out/TradeEthiopia-x86_64.AppImage
+          path: desktop/out/*
           if-no-files-found: error
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            desktop/out/TradeEthiopia-amd64.deb
-            desktop/out/TradeEthiopia-x86_64.AppImage
+          files: desktop/out/*
+          name: Trade Ethiopia desktop ${{ github.ref_name }}
+          make_latest: true
+
+  # latest.json: what the installed apps read to update themselves. Published last, once
+  # every signed file is in the release.
+  update-manifest:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: [windows, ubuntu]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Write latest.json
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          node - <<'JS'
+          const fs = require('fs');
+          const { TAG, REPO } = process.env;
+          const base = `https://github.com/${REPO}/releases/download/${TAG}/`;
+          const entry = (file) => {
+            const sig = `files/${file}.sig`;
+            return fs.existsSync(sig) ? { signature: fs.readFileSync(sig, 'utf8').trim(), url: base + file } : null;
+          };
+          const exe = entry('TradeEthiopia-Setup.exe');
+          const appimage = entry('TradeEthiopia-x86_64.AppImage');
+          const deb = entry('TradeEthiopia-amd64.deb');
+          if (!exe || !appimage) throw new Error('a signed installer is missing');
+          // Each installed copy takes the entry for the way it was installed; a .deb copy never
+          // gets the AppImage. Without a signed .deb, .deb copies keep their version.
+          const platforms = { 'windows-x86_64': exe, 'windows-x86_64-nsis': exe, 'linux-x86_64-appimage': appimage };
+          if (deb) platforms['linux-x86_64-deb'] = deb;
+          const manifest = {
+            version: TAG.replace(/^desktop-v/, ''),
+            notes: `Trade Ethiopia desktop ${TAG.replace(/^desktop-/, '')}`,
+            pub_date: new Date().toISOString(),
+            platforms,
+          };
+          fs.writeFileSync('latest.json', JSON.stringify(manifest, null, 2));
+          console.log(JSON.stringify(manifest, null, 2));
+          JS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: latest.json
           name: Trade Ethiopia desktop ${{ github.ref_name }}
           make_latest: true

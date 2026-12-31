@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Trade Ethiopia",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "identifier": "com.tradeethiopian.portal",
   "build": {
     "frontendDist": "../web"
@@ -20,6 +20,7 @@
       "deb",
       "appimage"
     ],
+    "createUpdaterArtifacts": true,
     "publisher": "Trade Ethiopia Group",
     "copyright": "© Trade Ethiopia Group",
     "category": "Business",
@@ -46,6 +47,17 @@
     "linux": {
       "deb": {
         "section": "utils"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ1QUQ2NDNEMzYzRUVGRDAKUldUUTd6NDJQV1N0MVI2RTBoWlhIUlAwbzhxQzJLVHlxRTdtNUJrbDhwNW9GYXFZUUtpNWZKQi8K",
+      "endpoints": [
+        "https://github.com/tradethiopiainstructor01-web/tradethiopia/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

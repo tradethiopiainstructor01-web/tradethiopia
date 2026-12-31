@@ -32,6 +32,11 @@ router.post("/push/subscribe", protect, pushRoute(async (req) => {
 }));
 router.post("/push/unsubscribe", protect, pushRoute(async (req) => { await webPush.unsubscribe(req.user._id, req.body?.endpoint); return {}; }));
 
+// The desktop app's published files, for the public "Desktop app" page (no personal data).
+router.get("/desktop/downloads", async (req, res) => {
+  res.json({ success: true, downloads: await require("../services/desktopEvents").findDownloads() });
+});
+
 // The Windows desktop app: whether this person already uses it, and where to download it.
 router.get("/desktop/status", protect, async (req, res) => {
   res.json({ success: true, ...(await require("../services/desktopEvents").desktopStatus(req.user)) });
