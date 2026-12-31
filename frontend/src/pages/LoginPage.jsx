@@ -1,344 +1,242 @@
-import { useState } from 'react';
+// Sign-in page: a full-screen landscape that follows the time in Addis Ababa,
+// with the sign-in card beside a greeting. The sun hides while a password is typed.
+import { useEffect, useRef, useState } from 'react';
 import {
-    Box,
-    Button,
-    Checkbox,
-    Flex,
-    FormControl,
-    HStack,
-    IconButton,
-    Image,
-    Input,
-    InputGroup,
-    InputRightElement,
-    Text,
-    useToast
+  Box, Button, Checkbox, Collapse, Flex, FormControl, FormLabel, HStack, Icon, IconButton, Image, Input, InputGroup,
+  InputLeftElement, InputRightElement, Text, Tooltip, useToast,
 } from '@chakra-ui/react';
-import Particles from 'react-tsparticles';
+import { motion, useAnimationControls, useReducedMotion } from 'framer-motion';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { FiEye, FiEyeOff } from 'react-icons/fi';
-import { useUserStore, normalizeRole } from '../store/user'; // Update the path if necessary
+import { FiAlertCircle, FiArrowRight, FiEye, FiEyeOff, FiLock, FiMail, FiMonitor, FiMoon, FiSun, FiSunrise, FiSunset } from 'react-icons/fi';
+import { useUserStore, normalizeRole } from '../store/user';
 import axiosInstance from '../services/axiosInstance';
 import { consumeReturnPath } from '../utils/authStorage';
-import {
-    isUserPermittedForDashboard,
-    getOnboardingRedirectPath,
-    getRoleDashboardPath,
-} from '../utils/dashboardAccess';
+import { isUserPermittedForDashboard, getOnboardingRedirectPath, getRoleDashboardPath } from '../utils/dashboardAccess';
+import { isDesktopApp } from '../desktop/isDesktopApp';
+import { WovenBorder } from '../desktop/HighlandScene';
+import LivingSky from '../login/LivingSky';
+import { PHASES, addisHour, greetingOf, phaseOf } from '../login/skyTime';
 
-const FLOATING_PETALS = [
-    { id: 1, left: '4%', size: '18px', duration: '15s', delay: '0s' },
-    { id: 2, left: '16%', size: '22px', duration: '18s', delay: '3s' },
-    { id: 3, left: '26%', size: '15px', duration: '13s', delay: '7s' },
-    { id: 4, left: '38%', size: '19px', duration: '16s', delay: '1s' },
-    { id: 5, left: '60%', size: '17px', duration: '14s', delay: '5s' },
-    { id: 6, left: '72%', size: '24px', duration: '19s', delay: '2s' },
-    { id: 7, left: '84%', size: '16px', duration: '12s', delay: '8s' },
-    { id: 8, left: '94%', size: '20px', duration: '17s', delay: '4s' },
-];
+const MotionBox = motion(Box);
+const NAVY = '#0B2545';
+const GOLD = '#D99A00';
+const GOLD_TEXT = '#8A6100'; // dark enough to read on white
+const SERIF = "Georgia, 'Times New Roman', serif";
+const EMAIL_KEY = 'te-login-email';
+const PHASE_ICONS = { morning: FiSunrise, day: FiSun, evening: FiSunset, night: FiMoon };
+const PHASE_NAMES = { morning: 'Sunrise', day: 'Daytime', evening: 'Sunset', night: 'Night' };
 
-const LoginPage = () => {
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [isLoggingIn, setIsLoggingIn] = useState(false);
-    const [showPassword, setShowPassword] = useState(false);
-    const navigate = useNavigate();
-    const toast = useToast();
-    const setCurrentUser = useUserStore((state) => state.setCurrentUser);
-    const redirectAfterLogin = (path) => navigate(path, { replace: true });
+// Only the email is remembered, and only when asked; never the password.
+const savedEmail = () => { try { return localStorage.getItem(EMAIL_KEY) || ''; } catch { return ''; } };
+const rememberEmail = (email) => {
+  try { if (email) localStorage.setItem(EMAIL_KEY, email); else localStorage.removeItem(EMAIL_KEY); } catch { /* storage blocked */ }
+};
 
-const handleLogin = async (event) => {
+const field = {
+  h: '50px', fontSize: '15px', color: NAVY, bg: '#F5F7FA', borderColor: '#D5DCE6', borderRadius: '10px',
+  _placeholder: { color: '#68758A' }, _hover: { borderColor: '#A9B5C6' },
+  _focusVisible: { borderColor: GOLD, bg: 'white', boxShadow: '0 0 0 3px rgba(217,154,0,0.22)' },
+};
+
+export default function LoginPage() {
+  const [email, setEmail] = useState(savedEmail);
+  const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(() => Boolean(savedEmail()));
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(() => new Date());
+  const [pickedPhase, setPickedPhase] = useState(null);
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
+  const shake = useAnimationControls();
+  const reduce = useReducedMotion();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const setCurrentUser = useUserStore((state) => state.setCurrentUser);
+  const redirectAfterLogin = (path) => navigate(path, { replace: true });
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 15000);
+    // Ready to type on a computer; on a phone this would open the keyboard at once.
+    if (window.matchMedia?.('(pointer: fine)').matches) (savedEmail() ? passwordRef : emailRef).current?.focus({ preventScroll: true });
+    return () => clearInterval(t);
+  }, []);
+
+  const hour = addisHour(now);
+  const livePhase = phaseOf(hour);
+  const phase = pickedPhase || livePhase;
+  const greeting = greetingOf(hour);
+  const clock = `${String(hour).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}`;
+  const lightSky = phase === 'morning' || phase === 'day';
+  const ink = lightSky ? NAVY : 'white';
+  const hiding = passwordFocused && Boolean(password) && !showPassword;
+
+  const fail = (message) => {
+    setError(message);
+    if (!reduce) shake.start({ x: [0, -10, 9, -6, 4, 0], transition: { duration: 0.45 } });
+  };
+
+  const handleLogin = async (event) => {
     event?.preventDefault();
     if (isLoggingIn) return;
+    setError('');
 
     try {
-        setIsLoggingIn(true);
-        const response = await axiosInstance.post(
-            '/users/login',
-            { email: email.trim(), password },
-            { skipAuth: true, skipAuthRedirect: true }
-        );
+      setIsLoggingIn(true);
+      const response = await axiosInstance.post(
+        '/users/login',
+        { email: email.trim(), password },
+        { skipAuth: true, skipAuthRedirect: true }
+      );
 
-        console.log('Login response:', response.data); // Debugging line
+      if (!response.data.success) {
+        fail(response.data.message || 'Could not sign you in. Please try again.');
+        return;
+      }
 
-        if (response.data.success) {
-            // Extract user data and token correctly
-            const { user, token } = response.data;
-            const { _id, role, status, infoStatus, trainingStatus, examStatus, examBypass, username, email } = user;
-            console.log('LoginPage - Login Success:', { _id, role, status, infoStatus, trainingStatus, examStatus, examBypass, username, email });
+      const { user, token } = response.data;
+      const userWithToken = { ...user, token };
+      rememberEmail(remember ? email.trim() : '');
+      setCurrentUser(userWithToken);
 
-            // Save token and user information in local storage
-            setCurrentUser({ ...user, token });
+      if (!isUserPermittedForDashboard(userWithToken)) {
+        redirectAfterLogin(getOnboardingRedirectPath(userWithToken));
+      } else {
+        const returnPath = consumeReturnPath({ _id: user._id, role: normalizeRole(user.role) });
+        redirectAfterLogin(returnPath || getRoleDashboardPath(user.role));
+      }
 
-            const userWithToken = { ...user, token };
-            const isPermitted = isUserPermittedForDashboard(userWithToken);
-
-            if (!isPermitted) {
-                const onboardingPath = getOnboardingRedirectPath(userWithToken);
-                console.log(`[LoginPage] User ${email} has no HR dashboard permit yet. Redirecting to: ${onboardingPath}`);
-                redirectAfterLogin(onboardingPath);
-            } else {
-                const returnPath = consumeReturnPath({ _id, role: normalizeRole(role) });
-                console.log('[LoginPage] User permitted. Redirecting based on role:', role);
-                if (returnPath) {
-                    redirectAfterLogin(returnPath);
-                } else {
-                    redirectAfterLogin(getRoleDashboardPath(role));
-                }
-            }
-
-            toast({
-                title: "Login successful.",
-                description: " ",
-                status: "success",
-                duration: 3000,
-                isClosable: true,
-            });
-        } else {
-            toast({
-                title: "Login failed.",
-                description: response.data.message || "An error occurred.",
-                status: "error",
-                duration: 3000,
-                isClosable: true,
-            });
-        }
-    } catch (error) {
-        console.error("Login error:", error);
-        toast({
-            title: "Error.",
-            description: error.response?.data?.message || "An error occurred during login.",
-            status: "error",
-            duration: 3000,
-            isClosable: true,
-        });
+      toast({ title: 'Welcome back!', status: 'success', duration: 3000, isClosable: true });
+    } catch (err) {
+      fail(err.response
+        ? err.response.data?.message || 'Could not sign you in. Please try again.'
+        : 'Could not reach the portal. Check your internet connection and try again.');
     } finally {
-        setIsLoggingIn(false);
+      setIsLoggingIn(false);
     }
-};
+  };
 
-    const particlesOptions = {
-        particles: {
-            number: { value: 45, density: { enable: true, value_area: 800 } },
-            shape: { type: "circle", stroke: { width: 0, color: "#000000" } },
-            color: { value: ["#ffd700", "#e09900", "#fff176", "#46b8ff"] },
-            opacity: { value: 0.42, random: true, anim: { enable: true, speed: 0.5, opacity_min: 0.1, sync: false } },
-            size: { value: 2.6, random: true, anim: { enable: true, speed: 2.5, size_min: 0.1, sync: false } },
-            line_linked: { enable: true, distance: 135, color: "#d99a00", opacity: 0.16, width: 1 },
-            move: { enable: true, speed: 0.7, direction: "none", random: true, straight: false, out_mode: "out", bounce: false },
-        },
-        interactivity: {
-            events: {
-                onhover: { enable: true, mode: "repulse" },
-                onclick: { enable: true, mode: "push" },
-            },
-        },
-        retina_detect: true,
-    };
+  const checkCaps = (e) => setCapsLock(Boolean(e.getModifierState?.('CapsLock')));
 
-    return (
-        <Box position="relative" minH="100dvh" bg="#001f4d" overflow="hidden">
-            <style>{`
-                @keyframes floatingPetal {
-                    0% {
-                        transform: translateY(-30px) translateX(0) rotate(0deg);
-                        opacity: 0;
-                    }
-                    15% {
-                        opacity: 0.85;
-                    }
-                    85% {
-                        opacity: 0.85;
-                    }
-                    100% {
-                        transform: translateY(105vh) translateX(70px) rotate(360deg);
-                        opacity: 0;
-                    }
-                }
-            `}</style>
+  return (
+    <Box position="relative" minH="100dvh" bg={NAVY} overflow="hidden">
+      <LivingSky phase={phase} hiding={hiding} />
 
-            <Particles
-                id="particles"
-                options={particlesOptions}
-                style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
-            />
+      <Flex position="relative" minH="100dvh" maxW="1240px" mx="auto" px={{ base: 4, md: 8 }} py={{ base: 6, md: 8 }}
+        direction={{ base: 'column', lg: 'row' }} align="center" justify={{ base: 'center', lg: 'space-between' }} gap={{ base: 5, lg: 12 }}>
 
-            {/* Floating Adey Abeba Golden Petals */}
-            <Box position="absolute" inset={0} pointerEvents="none" zIndex={1} overflow="hidden">
-                {FLOATING_PETALS.map((petal) => (
-                    <Box
-                        key={petal.id}
-                        position="absolute"
-                        top="-30px"
-                        left={petal.left}
-                        w={petal.size}
-                        h={petal.size}
-                        opacity={0.8}
-                        animation={`floatingPetal ${petal.duration} linear infinite`}
-                        style={{ animationDelay: petal.delay }}
-                    >
-                        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ width: '100%', height: '100%' }}>
-                            <path
-                                d="M12 2C8 6 5 12 12 22C19 12 16 6 12 2Z"
-                                fill="url(#petalGrad)"
-                            />
-                            <defs>
-                                <linearGradient id="petalGrad" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
-                                    <stop stopColor="#FFF176" />
-                                    <stop offset="0.6" stopColor="#FFD700" />
-                                    <stop offset="1" stopColor="#D99A00" />
-                                </linearGradient>
-                            </defs>
-                        </svg>
-                    </Box>
-                ))}
+        {/* Greeting */}
+        <MotionBox flex={{ lg: 1 }} maxW="560px" color={ink} textAlign={{ base: 'center', lg: 'left' }} mb={{ lg: '16vh' }} sx={{ transition: 'color 1.2s ease' }}
+          initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }}>
+          <Text lang="am" fontSize={{ base: '17px', md: '24px' }} fontWeight="600">{greeting.am}</Text>
+          <Text as="h1" fontFamily={SERIF} fontSize={{ base: '34px', md: '52px', xl: '64px' }} fontWeight="700" lineHeight="1.08" mt={1}>{greeting.en}.</Text>
+          <Text display={{ base: 'none', md: 'block' }} fontSize="18px" mt={4} lineHeight="1.6" fontWeight="500">Your team, your tasks and your day are waiting for you.</Text>
+          <HStack mt={{ base: 3, md: 6 }} spacing={3} justify={{ base: 'center', lg: 'flex-start' }}>
+            <HStack spacing={1} p={1} borderRadius="full" bg={lightSky ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.14)'} role="group" aria-label="Choose the sky">
+              {PHASES.map((p) => (
+                <Tooltip key={p} label={p === livePhase ? `${PHASE_NAMES[p]} (now)` : PHASE_NAMES[p]} hasArrow>
+                  <IconButton aria-label={`Show ${PHASE_NAMES[p].toLowerCase()}`} aria-pressed={phase === p} icon={<Icon as={PHASE_ICONS[p]} />} size="sm" isRound variant="ghost"
+                    color={phase === p ? NAVY : ink} bg={phase === p ? '#FFD27A' : 'transparent'} _hover={{ bg: phase === p ? '#FFD27A' : 'whiteAlpha.400' }}
+                    onClick={() => setPickedPhase(p === livePhase ? null : p)} />
+                </Tooltip>
+              ))}
+            </HStack>
+            <Text fontSize="13px" fontWeight="600">Addis Ababa · {clock}</Text>
+          </HStack>
+        </MotionBox>
+
+        {/* Sign-in card */}
+        <MotionBox w="full" maxW="420px" flexShrink={0} initial={reduce ? false : { opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.12 }}>
+          <MotionBox animate={shake} bg="white" borderRadius="22px" overflow="hidden" boxShadow="0 30px 80px rgba(5,15,36,0.45)">
+            {/* Company logo */}
+            <Box textAlign="center" pt={5} pb={4} color="white" bg="linear-gradient(135deg, #0B2545 0%, #13345F 100%)">
+              <HStack justify="center" spacing={2.5} align="center">
+                <Image src="/logo.png" alt="TradeEthiopia Group" boxSize="54px" objectFit="contain" fallback={<Box />} />
+                <Box textAlign="left">
+                  <Text color="white" fontFamily="Georgia, serif" fontSize="26px" fontWeight="900" lineHeight="0.88" letterSpacing="0">TradeEthiopia</Text>
+                  <Text color="white" fontFamily="Georgia, serif" fontSize="19px" fontWeight="900" lineHeight="1" letterSpacing="0">GROUP</Text>
+                  <Box h="1px" bg={GOLD} mt="3px" />
+                </Box>
+              </HStack>
+              <Text fontSize="11px" color={GOLD} fontWeight="800" mt={2}>Connecting Markets, Empowering Business</Text>
             </Box>
+            <WovenBorder bgColor={NAVY} />
 
-            <Box position="absolute" inset={0} bg="radial-gradient(circle at 52% 13%, rgba(217, 154, 0, 0.22), transparent 35%), linear-gradient(180deg, rgba(0,50,102,0.18) 0%, rgba(0,31,77,0.72) 36%, #001f4d 100%)" />
+            <Box px={{ base: 5, md: 8 }} pt={6} pb={6}>
+              <Text as="h2" fontFamily={SERIF} fontSize="24px" fontWeight="700" color={NAVY}>Welcome back</Text>
+              <Text fontSize="14px" color="#56647A" mt={1} mb={5}>Sign in to continue to your dashboard.</Text>
 
-            <Flex position="relative" zIndex={2} minH="100vh" align="center" justify="center" px={{ base: 3, md: 6 }} py={{ base: 4, md: 8 }}>
-                <HStack
-                    spacing={{ base: 0, lg: 6, xl: 10 }}
-                    align="center"
-                    justify="center"
-                    w="full"
-                    maxW="1320px"
-                >
+              <form onSubmit={handleLogin}>
+                <FormControl mb={4}>
+                  <FormLabel htmlFor="email" fontSize="13px" fontWeight="600" color={NAVY} mb={1.5}>Email</FormLabel>
+                  <InputGroup>
+                    <InputLeftElement h="50px" color="#68758A" pointerEvents="none"><FiMail /></InputLeftElement>
+                    <Input ref={emailRef} id="email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }}
+                      placeholder="you@example.com" autoComplete="email" {...field} />
+                  </InputGroup>
+                </FormControl>
 
-                    {/* CENTER: The Main Login Card */}
-                    <Flex
-                        direction="column"
-                        maxW={{ base: '100%', md: '410px' }}
-                        w="full"
-                        minH="auto"
-                        px={{ base: 5, md: 6 }}
-                        py={{ base: 5, md: 5 }}
-                        borderRadius={{ base: '16px', md: '26px' }}
-                        bg="linear-gradient(180deg, rgba(0,39,88,0.72) 0%, rgba(0,31,77,0.96) 44%, #001f4d 100%)"
-                        borderWidth="1.5px"
-                        borderColor="rgba(217, 154, 0, 0.4)"
-                        boxShadow="0 26px 80px rgba(0, 0, 0, 0.4), 0 0 35px rgba(217, 154, 0, 0.18)"
-                        overflow="hidden"
-                        position="relative"
-                        zIndex={3}
-                        backdropFilter="blur(16px)"
-                    >
-                        {/* Company Logo Section - 100% Unchanged */}
-                        <Box textAlign="center" pt={{ base: 2, md: 3 }} pb={{ base: 3, md: 4 }} color="white">
-                            <HStack justify="center" spacing={2.5} align="center">
-                                <Image src="/logo.png" alt="TradeEthiopia Group" boxSize="54px" objectFit="contain" fallback={<Box />} />
-                                <Box textAlign="left">
-                                    <Text color="white" fontFamily="Georgia, serif" fontSize="26px" fontWeight="900" lineHeight="0.88" letterSpacing="0">
-                                        TradeEthiopia
-                                    </Text>
-                                    <Text color="white" fontFamily="Georgia, serif" fontSize="19px" fontWeight="900" lineHeight="1" letterSpacing="0">
-                                        GROUP
-                                    </Text>
-                                    <Box h="1px" bg="#D99A00" mt="3px" />
-                                </Box>
-                            </HStack>
-                            <Text fontSize="11px" color="#D99A00" fontWeight="800" mt={2}>
-                                Connecting Markets, Empowering Business
-                            </Text>
-                        </Box>
+                <FormControl mb={3}>
+                  <FormLabel htmlFor="password" fontSize="13px" fontWeight="600" color={NAVY} mb={1.5}>Password</FormLabel>
+                  <InputGroup>
+                    <InputLeftElement h="50px" color="#68758A" pointerEvents="none"><FiLock /></InputLeftElement>
+                    <Input ref={passwordRef} id="password" type={showPassword ? 'text' : 'password'} value={password}
+                      onChange={(e) => { setPassword(e.target.value); setError(''); }} onFocus={() => setPasswordFocused(true)}
+                      onBlur={() => { setPasswordFocused(false); setCapsLock(false); }} onKeyDown={checkCaps} onKeyUp={checkCaps}
+                      placeholder="Your password" autoComplete="current-password" {...field} />
+                    <InputRightElement h="50px">
+                      <IconButton aria-label={showPassword ? 'Hide password' : 'Show password'} icon={showPassword ? <FiEyeOff /> : <FiEye />}
+                        variant="ghost" size="sm" color="#56647A" _hover={{ bg: '#E8EDF4' }} onMouseDown={(e) => e.preventDefault()} onClick={() => setShowPassword((v) => !v)} />
+                    </InputRightElement>
+                  </InputGroup>
+                  {capsLock && <Text fontSize="12.5px" color={GOLD_TEXT} fontWeight="600" mt={1.5} role="status">Caps Lock is on.</Text>}
+                </FormControl>
 
-                        <Box textAlign="center" mb={4}>
-                            <Text color="white" fontSize="20px" fontWeight="900" lineHeight="1">Welcome Back!</Text>
-                            <Text color="rgba(255,255,255,0.78)" fontSize="11.5px" fontWeight="700" mt={2}>Sign in to continue to your dashboard</Text>
-                        </Box>
+                <Flex align="center" justify="space-between" mb={4} gap={3}>
+                  <Checkbox size="sm" colorScheme="yellow" borderColor="#8593A8" isChecked={remember} onChange={(e) => setRemember(e.target.checked)}>
+                    <Text fontSize="13px" color="#46546A">Remember my email</Text>
+                  </Checkbox>
+                  <Button variant="link" size="sm" fontSize="13px" color={GOLD_TEXT} fontWeight="600" aria-expanded={showHelp} onClick={() => setShowHelp((v) => !v)}>Forgot password?</Button>
+                </Flex>
 
-                        {/* Login Form - 100% Preserved Functionality */}
-                        <form onSubmit={handleLogin}>
-                        <FormControl mb={3}>
-                            <Input
-                                id="email"
-                                type="email"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                placeholder="Email or Phone"
-                                focusBorderColor="#D99A00"
-                                bg="rgba(0, 44, 96, 0.52)"
-                                borderColor="rgba(255,255,255,0.24)"
-                                _placeholder={{ color: 'rgba(255,255,255,0.72)' }}
-                                _hover={{ borderColor: "rgba(255,255,255,0.42)" }}
-                                _focus={{ borderColor: "#D99A00", boxShadow: "0 0 0 1px #D99A00" }}
-                                color="white"
-                                fontSize="12px"
-                                fontWeight="700"
-                                h="47px"
-                                borderRadius="8px"
-                                px={4}
-                                autoComplete="email"
-                            />
-                        </FormControl>
-                        <FormControl mb={3}>
-                            <InputGroup>
-                                <Input
-                                    id="password"
-                                    type={showPassword ? 'text' : 'password'}
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="Password"
-                                    focusBorderColor="#D99A00"
-                                    bg="rgba(0, 44, 96, 0.52)"
-                                    borderColor="rgba(255,255,255,0.24)"
-                                    _placeholder={{ color: 'rgba(255,255,255,0.72)' }}
-                                    _hover={{ borderColor: "rgba(255,255,255,0.42)" }}
-                                    _focus={{ borderColor: "#D99A00", boxShadow: "0 0 0 1px #D99A00" }}
-                                    color="white"
-                                    fontSize="12px"
-                                    fontWeight="700"
-                                    h="47px"
-                                    borderRadius="8px"
-                                    px={4}
-                                    autoComplete="current-password"
-                                />
-                                <InputRightElement h="47px">
-                                    <IconButton
-                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                        icon={showPassword ? <FiEyeOff /> : <FiEye />}
-                                        variant="ghost"
-                                        size="sm"
-                                        color="rgba(255,255,255,0.78)"
-                                        onClick={() => setShowPassword((value) => !value)}
-                                    />
-                                </InputRightElement>
-                            </InputGroup>
-                        </FormControl>
-                        <Flex align="center" justify="space-between" mb={5}>
-                            <Checkbox size="sm" colorScheme="yellow" borderColor="rgba(255,255,255,0.65)">
-                                <Text fontSize="11px" color="rgba(255,255,255,0.78)" fontWeight="700">Remember me</Text>
-                            </Checkbox>
-                            <Button variant="link" size="xs" color="#D99A00" fontWeight="900">Forgot Password?</Button>
-                        </Flex>
-                        <Button
-                            type="submit"
-                            w="full"
-                            bg="#D99A00"
-                            color="white"
-                            h="50px"
-                            borderRadius="8px"
-                            fontSize="13px"
-                            fontWeight="900"
-                            _hover={{ bg: '#C98D00', transform: 'translateY(-1px)', boxShadow: '0 12px 28px rgba(217,154,0,0.28)' }}
-                            isLoading={isLoggingIn}
-                            isDisabled={!email.trim() || !password}
-                        >
-                            Sign In
-                        </Button>
-                        </form>
-                        <Text textAlign="center" mt={4} pb={1} fontSize="12px" color="rgba(255,255,255,0.78)" fontWeight="700">
-                            Accounts are created by HR. Need one? Ask HR.
-                        </Text>
-                        <Text textAlign="center" pb={1} fontSize="12px" color="rgba(255,255,255,0.62)" fontWeight="600">
-                            <Box as={RouterLink} to="/desktop-app" color="#D99A00" _hover={{ textDecoration: 'underline' }}>Get the desktop app</Box> for Windows and Ubuntu
-                        </Text>
-                    </Flex>
+                <Collapse in={showHelp} animateOpacity>
+                  <Text fontSize="13px" color="#46546A" bg="#FBF6E9" borderRadius="10px" p={3} mb={4} lineHeight="1.55">
+                    Ask HR to set a new password for you, then sign in here with it.
+                  </Text>
+                </Collapse>
 
-                </HStack>
-            </Flex>
-        </Box>
-    );
-};
+                <Box role="alert">
+                  {error && (
+                    <HStack align="flex-start" bg="#FDECEC" color="#9B1C1C" borderRadius="10px" p={3} mb={4} fontSize="13.5px" spacing={2.5}>
+                      <Icon as={FiAlertCircle} mt="3px" flexShrink={0} /><Text>{error}</Text>
+                    </HStack>
+                  )}
+                </Box>
 
-export default LoginPage;
+                <Button type="submit" w="full" h="52px" bg={NAVY} color="white" borderRadius="10px" fontSize="16px" fontWeight="700" data-group
+                  rightIcon={<Icon as={FiArrowRight} transition="transform .2s" _groupHover={{ transform: 'translateX(4px)' }} />}
+                  _hover={{ bg: '#13345F', boxShadow: '0 12px 28px rgba(11,37,69,0.32)', _disabled: { bg: NAVY, boxShadow: 'none' } }} _active={{ bg: '#081B33' }}
+                  isLoading={isLoggingIn} loadingText="Signing in" isDisabled={!email.trim() || !password}>
+                  Sign in
+                </Button>
+              </form>
+
+              <Text textAlign="center" mt={5} fontSize="13px" color="#56647A">Accounts are created by HR. Need one? Ask HR.</Text>
+              {!isDesktopApp() && (
+                <Flex justify="center" mt={2}>
+                  <HStack as={RouterLink} to="/desktop-app" fontSize="13px" color={GOLD_TEXT} fontWeight="600" spacing={1.5} _hover={{ textDecoration: 'underline' }}>
+                    <FiMonitor /><Text>Get the desktop app</Text>
+                  </HStack>
+                </Flex>
+              )}
+            </Box>
+          </MotionBox>
+        </MotionBox>
+      </Flex>
+    </Box>
+  );
+}
