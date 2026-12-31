@@ -61,6 +61,8 @@ import {
   FiZap,
 } from 'react-icons/fi';
 import api from '../../services/axiosInstance';
+import { sendOrQueue, QUEUED_TOAST } from '../../offline/send';
+import { SAW_NONE } from '../../offline/rules.mjs';
 import { SectionIntro, SurfaceCard } from './SocialMediaPrimitives';
 
 const periodLabels = { weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' };
@@ -334,7 +336,20 @@ export default function SocialKpiSubmission() {
     setSaving(true);
     setError('');
     try {
-      const { data } = await api.post('/social-kpi-reports', form);
+      // Offline, the report waits on this computer. It is checked against a report a colleague
+      // sent for the same period meanwhile (or since there was none, when there was none).
+      const existing = reports.find((row) => row.periodType === form.periodType && row.periodKey === form.periodKey);
+      const { data, queued } = await sendOrQueue({
+        method: 'post',
+        url: '/social-kpi-reports',
+        body: form,
+        base: existing?.updatedAt || SAW_NONE,
+        title: `${periodLabels[form.periodType] || ''} KPI report ${form.periodKey}`.trim(),
+      });
+      if (queued) {
+        toast(QUEUED_TOAST);
+        return;
+      }
       setReports((previous) => [data, ...previous.filter((row) => row._id !== data._id)].slice(0, 50));
       toast({
         title: 'KPI report submitted successfully',

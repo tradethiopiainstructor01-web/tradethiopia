@@ -14,6 +14,7 @@ import { TRIED_KEY, applyUpdate, builtAt, checkNow, runningScript, versionCode }
 import { SECRETISH, areaOf, loadSeen, saveSeen } from './changeAreas';
 import VersionDial from './VersionDial';
 import ChangeTimeline from './ChangeTimeline';
+import HeroBackdrop from '../components/HeroBackdrop';
 
 const MotionBox = motion(Box);
 const NAVY = '#0B2545';
@@ -62,24 +63,6 @@ function CountUp({ value }) {
     return () => cancelAnimationFrame(raf);
   }, [value, reduce]);
   return n;
-}
-
-// Slow, faint rings behind the hero: a quiet sense of motion.
-function HeroBackdrop() {
-  const reduce = useReducedMotion();
-  return (
-    <Box position="absolute" inset={0} overflow="hidden" pointerEvents="none" aria-hidden="true">
-      <Box position="absolute" inset={0} opacity={0.5}
-        bgImage="radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px)" bgSize="22px 22px" />
-      {[520, 760, 1000].map((size, i) => (
-        <MotionBox key={size} position="absolute" left={{ base: '-40%', md: '-6%' }} top="50%" w={`${size}px`} h={`${size}px`} mt={`-${size / 2}px`}
-          borderRadius="full" border="1px dashed rgba(195,146,44,0.22)"
-          animate={reduce ? undefined : { rotate: i % 2 ? -360 : 360 }} transition={{ duration: 120 + i * 40, repeat: Infinity, ease: 'linear' }} />
-      ))}
-      <Box position="absolute" right="-120px" top="-160px" w="420px" h="420px" borderRadius="full"
-        bg="radial-gradient(circle, rgba(195,146,44,0.25), transparent 65%)" />
-    </Box>
-  );
 }
 
 export default function UpdatesPage() {

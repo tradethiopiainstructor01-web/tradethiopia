@@ -56,7 +56,18 @@ const RULES = [
   // Finance: new drafts only; approving, posting and paying need the internet.
   { re: new RegExp(`^/api/finance-erp/(?:${FINANCE_DRAFTS})$`), method: 'POST', kind: 'financeDraft', resource: 'finance', newRecord: true,
     allow: (body) => body.status === undefined || body.status === '' || body.status === 'draft' },
+  // Social Media: the team's KPI report for a period (one per period, checked against a
+  // colleague's report for the same period).
+  { re: /^\/api\/social-kpi-reports$/i, method: 'POST', kind: 'socialKpi', resource: 'social', conflictChecked: true,
+    recordOf: (body) => `${body.periodType}:${body.periodKey}`,
+    allow: (body) => Boolean(body.periodType && body.periodKey) },
+  // ENISRA: follow-ups with companies and job seekers.
+  { re: /^\/api\/ensra-followups$/i, method: 'POST', kind: 'ensraAdd', resource: 'enisra', newRecord: true },
+  { re: new RegExp(`^/api/ensra-followups/${ID}$`, 'i'), method: 'PUT', kind: 'ensraUpdate', resource: 'enisra', conflictChecked: true },
 ];
+
+/** A colleague's report for the same period counts as newer than "none" when this was written. */
+export const SAW_NONE = '1970-01-01T00:00:00.000Z';
 
 const LABELS = {
   update: 'Task change', workflow: 'Moved task', comment: 'Comment', worklog: 'Work logged',
@@ -64,6 +75,7 @@ const LABELS = {
   followupCalled: 'Marked as called', salesUpdate: 'Customer change',
   receptionLead: 'Walk-in customer', employeeRequest: 'Employee request', candidateAdd: 'New candidate',
   candidateUpdate: 'Candidate change', financeDraft: 'Finance record',
+  socialKpi: 'KPI report', ensraAdd: 'New ENISRA follow-up', ensraUpdate: 'ENISRA follow-up change',
 };
 
 /**
@@ -78,7 +90,7 @@ export const offlineRule = (method, path, body = {}) => {
     const match = rule.re.exec(clean);
     if (!match || rule.method !== verb) continue;
     if (rule.allow && !rule.allow(data)) return { ok: false };
-    const recordId = rule.newRecord ? null : match[1];
+    const recordId = rule.recordOf ? rule.recordOf(data) : (rule.newRecord ? null : match[1]);
     // taskId: the IT screens (and changes queued by older versions) look for it.
     return { ok: true, kind: rule.kind, resource: rule.resource, recordId, taskId: recordId, conflictChecked: Boolean(rule.conflictChecked) };
   }

@@ -1,4 +1,5 @@
 import axiosInstance from './axiosInstance';
+import { sendOrQueue } from '../offline/send';
 
 // Fetch all assets
 export const fetchAssets = () => axiosInstance.get('/assets').then(response => response.data);
@@ -41,11 +42,24 @@ export const deleteTrainingFollowup = (id) =>
 export const fetchEnsraFollowups = (params) =>
   axiosInstance.get('/ensra-followups', { params }).then(response => response.data);
 
-export const createEnsraFollowup = (data) =>
-  axiosInstance.post('/ensra-followups', data).then(response => response.data);
+// Offline, these wait on this computer (a change is checked against colleagues' changes made
+// since the follow-up was loaded); the result then carries pendingSync: true.
+export const createEnsraFollowup = (data) => sendOrQueue({
+  method: 'post',
+  url: '/ensra-followups',
+  body: data,
+  title: data?.companyName || data?.jobSeekerName || 'ENISRA follow-up',
+  optimistic: () => ({ ...data, pendingSync: true }),
+}).then(({ data: saved }) => saved);
 
-export const updateEnsraFollowup = (id, data) =>
-  axiosInstance.put(`/ensra-followups/${id}`, data).then(response => response.data);
+export const updateEnsraFollowup = (id, data) => sendOrQueue({
+  method: 'put',
+  url: `/ensra-followups/${id}`,
+  body: data,
+  base: data?.updatedAt,
+  title: data?.companyName || data?.jobSeekerName || 'ENISRA follow-up',
+  optimistic: () => ({ ...data, _id: id, pendingSync: true }),
+}).then(({ data: saved }) => saved);
 
 export const deleteEnsraFollowup = (id) =>
   axiosInstance.delete(`/ensra-followups/${id}`).then(response => response.data);

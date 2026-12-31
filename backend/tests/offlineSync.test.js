@@ -135,3 +135,16 @@ test('work done offline keeps the time it was really done, within reason', () =>
   assert.equal(at('nonsense'), '2026-12-31T12:00:00.000Z');
   assert.equal(at(undefined), '2026-12-31T12:00:00.000Z');
 });
+
+test('a report written when there was none clashes with one a colleague sent meanwhile', async () => {
+  const theirs = { _id: 'r1', updatedAt: new Date('2027-01-03T10:00:00Z'), periodKey: '2027-W01', summaryNotes: 'Sara: 3 videos' };
+  const mine = { periodKey: '2027-W01', summaryNotes: 'Abel: 2 videos' };
+  const sawNone = { 'x-offline-base': '1970-01-01T00:00:00.000Z' };
+
+  const clash = await run(guardOfflineBase(async () => theirs), fakeReq({ body: mine, headers: sawNone }));
+  assert.equal(clash.res.statusCode, 409);
+  assert.deepEqual(clash.res.body.data.current, { summaryNotes: 'Sara: 3 videos' });
+
+  const first = await run(guardOfflineBase(async () => null), fakeReq({ body: mine, headers: sawNone }));
+  assert.equal(first.nexted, true, 'still nobody else\'s report: saved');
+});
