@@ -104,3 +104,43 @@ test('a saved change moves the base of later changes to the same record only', (
   ];
   assert.deepEqual(rebase(later, 'a', 'new').map((i) => i.base), ['new', 'old', 'new']);
 });
+
+test('Reception may register a walk-in offline', () => {
+  const lead = offlineRule('POST', '/api/sales-customers', { customerName: 'Abebe', phone: '0911', source: 'Reception' });
+  assert.equal(lead.kind, 'receptionLead');
+  assert.equal(lead.recordId, null);
+  assert.equal(lead.conflictChecked, false);
+  // Only Reception's walk-in form; agents' new customers and assignments need the internet.
+  assert.equal(offlineRule('POST', '/api/sales-customers', { customerName: 'Abebe' }).ok, false);
+  assert.equal(offlineRule('PUT', `/api/sales-customers/${ID}`, { agentId: ID, followupStatus: 'Completed' }).ok, false);
+});
+
+test('HR: own requests and recruitment offline, never a password, never hiring', () => {
+  const request = { category: 'leave', subcategory: 'annual', formData: JSON.stringify({ startDate: '2027-01-05' }) };
+  assert.equal(offlineRule('POST', '/api/employee-requests', request).kind, 'employeeRequest');
+  assert.equal(offlineRule('POST', '/api/employee-requests', { ...request, formData: JSON.stringify({ laptopPassword: 'secret' }) }).ok, false);
+  assert.equal(offlineRule('POST', '/api/employee-requests', { ...request, formData: '{not json' }).ok, false);
+  assert.equal(offlineRule('PATCH', `/api/employee-requests/${ID}/hr-decision`, { decision: 'approved' }).ok, false);
+
+  assert.equal(offlineRule('POST', '/api/candidate-pool', { fullName: 'Sara', department: 'IT' }).kind, 'candidateAdd');
+  const edit = offlineRule('PUT', `/api/candidate-pool/${ID}`, { fullName: 'Sara', currentStage: 'Interview' });
+  assert.equal(edit.kind, 'candidateUpdate');
+  assert.equal(edit.conflictChecked, true);
+  assert.equal(offlineRule('PUT', `/api/candidate-pool/${ID}`, { hiredStatus: 'rejected' }).ok, true);
+  assert.equal(offlineRule('PUT', `/api/candidate-pool/${ID}`, { hiredStatus: 'hired' }).ok, false);
+  assert.equal(offlineRule('DELETE', `/api/candidate-pool/${ID}`).ok, false);
+  assert.equal(offlineRule('POST', '/api/candidate-pool/import', { records: [] }).ok, false);
+});
+
+test('Finance: new drafts offline; approving, posting and paying need the internet', () => {
+  for (const resource of ['invoices', 'bills', 'expenses', 'journalEntries', 'payments', 'customers', 'vendors']) {
+    assert.equal(offlineRule('POST', `/api/finance-erp/${resource}`, { amount: 10 }).kind, 'financeDraft', resource);
+  }
+  assert.equal(offlineRule('POST', '/api/finance-erp/invoices', { status: 'draft' }).ok, true);
+  assert.equal(offlineRule('POST', '/api/finance-erp/invoices', { status: 'posted' }).ok, false);
+  assert.equal(offlineRule('POST', '/api/finance-erp/accounts', { code: '1000' }).ok, false);
+  assert.equal(offlineRule('POST', '/api/finance-erp/workflow/sales-order', { items: [] }).ok, false);
+  assert.equal(offlineRule('POST', `/api/finance-erp/invoices/${ID}/post`, {}).ok, false);
+  assert.equal(offlineRule('POST', `/api/finance-erp/bills/${ID}/pay`, { amount: 5 }).ok, false);
+  assert.equal(offlineRule('PUT', `/api/finance-erp/invoices/${ID}`, { amount: 5 }).ok, false);
+});

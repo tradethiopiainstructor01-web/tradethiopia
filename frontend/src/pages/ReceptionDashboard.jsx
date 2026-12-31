@@ -29,6 +29,7 @@ import {
 import { SearchIcon, RepeatIcon } from '@chakra-ui/icons';
 import { FiUser, FiPhone, FiCalendar, FiEdit, FiBookOpen } from 'react-icons/fi';
 import { getFilteredCustomers, getAllAgents, createReceptionCustomer, normalizePhoneNumber } from '../services/receptionService';
+import { QUEUED_TOAST } from '../offline/send';
 import { debounce } from '../utils/debounce';
 
 const ReceptionDashboard = () => {
@@ -155,11 +156,11 @@ const ReceptionDashboard = () => {
 
     setCreatingCustomer(true);
     try {
-      await createReceptionCustomer({
+      const saved = await createReceptionCustomer({
         ...newCustomerForm,
         phone: normalizePhoneNumber(newCustomerForm.phone)
       });
-      toast({
+      toast(saved?.pendingSync ? QUEUED_TOAST : {
         title: 'Lead saved',
         description: 'The customer is queued for assignment.',
         status: 'success',

@@ -18,6 +18,8 @@ const FIELD_NAMES = {
   callStatus: 'Call status', followupStatus: 'Follow-up stage', schedulePreference: 'Schedule', note: 'Note',
   supervisorComment: 'Supervisor comment', courseName: 'Course', coursePrice: 'Price', productInterest: 'Interest',
   paymentOption: 'Payment option', paymentBank: 'Bank', contactTitle: 'Contact title', gender: 'Gender', date: 'Date',
+  // Candidates
+  fullName: 'Name', currentStage: 'Stage', hiredStatus: 'Decision', positionAppliedFor: 'Position', department: 'Department',
 };
 // A whole customer record is sent back; while it waits, show only what people usually change.
 const SALES_SUMMARY = ['callStatus', 'followupStatus', 'schedulePreference', 'note'];
@@ -50,6 +52,9 @@ const useOnline = () => {
 
 function Item({ item, busy, act }) {
   let fields = Object.keys(item.body || {});
+  if (item.kind === 'candidateUpdate') {
+    fields = item.state === 'conflict' ? Object.keys(item.current || {}) : ['currentStage', 'hiredStatus'].filter((f) => item.body?.[f]);
+  }
   if (item.kind === 'salesUpdate') {
     fields = item.state === 'conflict'
       ? Object.keys(item.current || {})
@@ -72,7 +77,15 @@ function Item({ item, busy, act }) {
       {item.kind === 'followupNote' && <Text fontSize="13px" noOfLines={3}>“{item.body?.text}”</Text>}
       {item.kind === 'followupLog' && <Text fontSize="13px" noOfLines={2}>{item.body?.channel}{item.body?.note ? ` — ${item.body.note}` : ''}</Text>}
       {item.kind === 'followupAttempt' && <Text fontSize="13px">One more {item.body?.type} attempt</Text>}
-      {(item.kind === 'update' || item.kind === 'workflow' || item.kind === 'salesUpdate') && (
+      {item.kind === 'receptionLead' && <Text fontSize="13px">{[item.body?.customerName, item.body?.phone].filter(Boolean).join(' · ')}</Text>}
+      {item.kind === 'employeeRequest' && <Text fontSize="13px">Your {item.body?.category} request{item.body?.subcategory ? ` (${item.body.subcategory})` : ''}</Text>}
+      {item.kind === 'candidateAdd' && <Text fontSize="13px">{[item.body?.fullName, item.body?.positionAppliedFor || item.body?.position, item.body?.department].filter(Boolean).join(' · ')}</Text>}
+      {item.kind === 'financeDraft' && (
+        <Text fontSize="13px">
+          New {String(item.path || '').split('/').pop()}{item.body?.amount ? ` · ${item.body.amount}` : ''}
+        </Text>
+      )}
+      {(item.kind === 'update' || item.kind === 'workflow' || item.kind === 'salesUpdate' || item.kind === 'candidateUpdate') && (
         <VStack align="stretch" spacing={1} mt={1}>
           {fields.map((f) => (
             <Box key={f} fontSize="12.5px">

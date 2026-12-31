@@ -1,6 +1,8 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const CandidatePool = require('../models/CandidatePool');
+const { protect } = require('../middleware/auth');
+const { idempotency, guardOfflineBase } = require('../middleware/offlineSync');
 
 const router = express.Router();
 
@@ -45,6 +47,14 @@ const normalizePayload = (payload = {}) => {
 const hasCandidateIdentity = (record) => Boolean(
   record.fullName || record.backupCandidate || record.positionAppliedFor || record.position
 );
+
+// Candidates' personal details: signed-in staff only (these routes were open to anyone).
+router.use(protect);
+// Added or changed offline: sent once, and never silently over a colleague's newer change.
+router.use(idempotency);
+const currentCandidate = (req) => (mongoose.Types.ObjectId.isValid(req.params.id)
+  ? CandidatePool.findById(req.params.id).lean()
+  : null);
 
 router.get('/', async (req, res) => {
   try {
@@ -127,7 +137,7 @@ router.post('/import', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', guardOfflineBase(currentCandidate), async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ success: false, message: 'Invalid candidate ID' });

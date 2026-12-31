@@ -1,4 +1,5 @@
 import axiosInstance from './axiosInstance';
+import { sendOrQueue } from '../offline/send';
 
 // Normalize phone number for consistent storage and comparison
 export const normalizePhoneNumber = (phone) => {
@@ -79,17 +80,20 @@ export const assignAgent = async (customerId, agentId) => {
   }
 };
 
-// Reception-specific customer creation
+// Reception-specific customer creation. Offline, the walk-in is kept on this computer and
+// registered when the internet is back; the result then carries pendingSync: true.
 export const createReceptionCustomer = async (customerData) => {
-  try {
-    const payload = {
-      ...customerData,
-      source: 'Reception',
-      pipelineStatus: 'Pending Assignment'
-    };
-    const response = await axiosInstance.post('/sales-customers', payload);
-    return response.data;
-  } catch (error) {
-    throw error;
-  }
+  const payload = {
+    ...customerData,
+    source: 'Reception',
+    pipelineStatus: 'Pending Assignment'
+  };
+  const { data } = await sendOrQueue({
+    method: 'post',
+    url: '/sales-customers',
+    body: payload,
+    title: payload.customerName || 'Walk-in customer',
+    optimistic: () => ({ ...payload, pendingSync: true }),
+  });
+  return data;
 };

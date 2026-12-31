@@ -25,7 +25,8 @@ const attachments = (req, res, next) => upload.array('attachments', 5)(req, res,
 });
 
 router.use(protect);
-router.post('/', attachments, controller.create);
+// A request submitted offline is created once, even if it is sent twice.
+router.post('/', require('../middleware/offlineSync').idempotency, attachments, controller.create);
 router.get('/mine', controller.mine);
 router.get('/access-context', controller.accessContext);
 router.get('/manager-inbox', controller.managerInbox);
