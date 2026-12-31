@@ -93,26 +93,86 @@ async function* streamTurn({ apiKey, model, systemInstruction, contents, functio
   };
 }
 
-// A tiny call to check that a key works.
+// The models this key may use for chat (generateContent), without the "models/" prefix.
+const listModels = async (apiKey, { timeoutMs = 20000 } = {}) => {
+  let res;
+  try {
+    res = await fetch(`${API}/models?pageSize=200`, {
+      headers: { 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined,
+    });
+  } catch (error) {
+    throw classifyError(error);
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw classifyError({ status: res.status, message: text.slice(0, 4000) });
+  }
+  const data = await res.json().catch(() => ({}));
+  return (data.models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => String(m.name || '').replace(/^models\//, ''))
+    .filter((n) => MODEL_NAME.test(n));
+};
+
+// Picks chat models from what the key offers: the newest stable "flash" as the
+// main model, the next one as backup, and the newest "flash-lite" as the light model.
+const versionOf = (name) => {
+  const m = String(name).match(/^gemini-(\d+(?:\.\d+)?)-/);
+  return m ? Number(m[1]) : 0;
+};
+const pickModels = (names) => {
+  const list = [...new Set(names)];
+  const newest = (rx) => list.filter((n) => rx.test(n)).sort((a, b) => versionOf(b) - versionOf(a));
+  const flash = newest(/^gemini-\d+(?:\.\d+)?-flash$/);
+  const flashPreview = newest(/^gemini-\d+(?:\.\d+)?-flash-preview$/);
+  const lite = newest(/^gemini-\d+(?:\.\d+)?-flash-lite$/);
+  const litePreview = newest(/^gemini-\d+(?:\.\d+)?-flash-lite-preview$/);
+  const main = flash[0] || flashPreview[0] || (list.includes('gemini-flash-latest') ? 'gemini-flash-latest' : null);
+  const backup = flash.find((n) => n !== main) || flashPreview.find((n) => n !== main) || lite[0] || main;
+  const light = lite[0] || litePreview[0] || (list.includes('gemini-flash-lite-latest') ? 'gemini-flash-lite-latest' : main);
+  return main ? { default: main, light, backup } : null;
+};
+
+const TEST_MESSAGES = {
+  auth: 'Google refused this key. Check that it is correct, enabled, and allowed to use the Gemini API.',
+  rate: 'The key works, but it is at its per-minute limit right now.',
+  daily: 'The key works, but today\'s quota is used up.',
+  unavailable: 'Google\'s service did not answer. Try again in a minute.',
+};
+
+/**
+ * Checks a key in two steps: the list of models (proves the key and shows what it
+ * may use), then a short answer from `model`. Returns { ok, message, kind, available }.
+ * A slow answer does not fail a key that Google already accepted.
+ */
 const testKey = async (apiKey, model) => {
+  let available;
+  try {
+    available = await listModels(apiKey);
+  } catch (error) {
+    const e = classifyError(error);
+    return { ok: false, kind: e.kind, message: TEST_MESSAGES[e.kind] || 'The key could not be checked.' };
+  }
+  if (model && !available.includes(model)) {
+    return { ok: false, kind: 'model', available, message: `The key works, but the model "${model}" is not available to it.` };
+  }
   try {
     await request({
       apiKey, model, method: 'generateContent',
-      body: { contents: [{ role: 'user', parts: [{ text: 'Reply with the word OK.' }] }], generationConfig: { maxOutputTokens: 20 } },
-      signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined,
+      // Room for the model's thinking before it answers; newer models think first.
+      body: { contents: [{ role: 'user', parts: [{ text: 'Reply with the word OK.' }] }], generationConfig: { maxOutputTokens: 512 } },
+      signal: AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined,
     });
-    return { ok: true, message: `Working (${model}).` };
+    return { ok: true, available, message: `Working (${model}).` };
   } catch (error) {
     const e = classifyError(error);
-    const msg = {
-      auth: 'Google refused this key. Check that it is correct and enabled.',
-      model: `The model "${model}" was not found. Check the model names.`,
-      rate: 'The key works, but it is at its per-minute limit right now.',
-      daily: 'The key works, but today\'s quota is used up.',
-      unavailable: 'Google\'s service did not answer. Try again in a minute.',
-    }[e.kind] || 'The test failed.';
-    return { ok: e.kind === 'rate' || e.kind === 'daily', message: msg, kind: e.kind };
+    if (e.kind === 'unavailable' || e.kind === 'rate' || e.kind === 'daily') {
+      const why = e.timeout ? `${model} was slow to answer the test` : e.kind === 'unavailable' ? 'Google is busy right now' : TEST_MESSAGES[e.kind].replace(/^The key works, but /, '');
+      return { ok: true, available, kind: e.kind, message: `The key works (${why}). Chats should work; if not, try again in a minute.` };
+    }
+    return { ok: false, available, kind: e.kind, message: TEST_MESSAGES[e.kind] || `The test failed (${e.kind}).` };
   }
 };
 
-module.exports = { name: 'gemini', streamTurn, testKey, _sseJson: sseJson, _buildBody: buildBody };
+module.exports = { name: 'gemini', streamTurn, testKey, listModels, pickModels, _sseJson: sseJson, _buildBody: buildBody };

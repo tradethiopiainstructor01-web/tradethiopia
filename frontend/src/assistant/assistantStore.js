@@ -4,6 +4,12 @@ import { create } from 'zustand';
 import { aiApi, streamChat } from './assistantApi';
 
 const WIDTH_KEY = 'te-assistant-width';
+const MODE_KEY = 'te-assistant-mode';
+const CORNER_KEY = 'te-assistant-corner';
+// How the assistant shows itself; each person picks one (kept on this device).
+export const ASSISTANT_MODES = ['side', 'card', 'popup', 'page'];
+const savedMode = () => (ASSISTANT_MODES.includes(localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'side');
+const savedCorner = () => (localStorage.getItem(CORNER_KEY) === 'left' ? 'left' : 'right');
 const LAST_CHAT_KEY = 'te-assistant-last-chat';
 const MIN_W = 340;
 const MAX_W = 760;
@@ -51,6 +57,18 @@ export const useAssistantStore = create((set, get) => ({
   panelOpen: false,
   width: savedWidth(),
   view: 'chat', // 'chat' | 'history'
+  mode: savedMode(),
+  corner: savedCorner(),
+  setMode: (mode) => {
+    if (!ASSISTANT_MODES.includes(mode)) return;
+    localStorage.setItem(MODE_KEY, mode);
+    set({ mode });
+  },
+  setCorner: (corner) => {
+    const c = corner === 'left' ? 'left' : 'right';
+    localStorage.setItem(CORNER_KEY, c);
+    set({ corner: c });
+  },
   setPanelOpen: (open) => set({ panelOpen: open, view: open ? get().view : 'chat' }),
   togglePanel: () => set((s) => ({ panelOpen: !s.panelOpen })),
   setView: (view) => set({ view }),

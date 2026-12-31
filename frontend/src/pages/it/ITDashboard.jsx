@@ -7,6 +7,7 @@ import {
   Button,
   Divider,
   Flex,
+  Spinner,
   HStack,
   Icon,
   IconButton,
@@ -61,6 +62,10 @@ import { itRoleLabel } from './utils/itSpecialties';
 import OfficerHome from './components/OfficerHome';
 import { isCompletedTask, isOverdue, isProjectTask, isSideTask } from './utils/itProject';
 import { useAssistantRecord } from '../../assistant/pageContext';
+import { useAssistantStore } from '../../assistant/assistantStore';
+
+// The assistant's settings live in the IT Workspace, loaded only when opened.
+const AssistantSettings = React.lazy(() => import('../../assistant/AssistantSettingsPage'));
 
 const SECTION_TITLES = {
   'fresh-start': 'Fresh start',
@@ -78,12 +83,13 @@ const SECTION_TITLES = {
   reports: 'Reports',
   profile: 'Profile',
   'employee-requests': 'Employee Requests',
+  'ai-settings': 'AI assistant',
 };
 
 // IT Officers get their own dashboard and only these sections.
 const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'templates', 'performance', 'reviews', 'profile', 'employee-requests'];
 // The Team Leader's workspace leaves out manager-only pages.
-const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports', 'fresh-start'];
+const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports', 'fresh-start', 'ai-settings'];
 const OFFICER_TITLES = { dashboard: 'My dashboard', requests: 'My requests', performance: 'My performance', reviews: 'My performance' };
 
 export default function ITDashboard() {
@@ -108,6 +114,25 @@ export default function ITDashboard() {
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [loadingReports, setLoadingReports] = useState(true);
   const [isSidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // When the assistant is docked beside the page and space runs short, fold the
+  // sidebar to icons; unfold it again when the assistant closes (if we folded it).
+  const assistantDocked = useAssistantStore((s) => s.dockedWidth || 0);
+  const foldedForAssistant = useRef(false);
+  useEffect(() => {
+    const fit = () => {
+      const tight = assistantDocked > 0 && window.innerWidth - assistantDocked < 1180;
+      if (tight) {
+        setSidebarCollapsed((was) => { if (!was) foldedForAssistant.current = true; return true; });
+      } else if (foldedForAssistant.current) {
+        foldedForAssistant.current = false;
+        setSidebarCollapsed(false);
+      }
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [assistantDocked]);
   const [sideTaskOpen, setSideTaskOpen] = useState(false);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -427,6 +452,12 @@ export default function ITDashboard() {
         return <ITProfilePanel user={currentUser} persona={persona} tasks={visibleTasks} />;
       case 'employee-requests':
         return <EmployeeRequestsPage />;
+      case 'ai-settings':
+        return (
+          <React.Suspense fallback={<Flex justify="center" py={16}><Spinner /></Flex>}>
+            <AssistantSettings embedded />
+          </React.Suspense>
+        );
       case 'dashboard':
       default:
         if (isOfficer) return <OfficerHome requests={requestTasks} onNavigate={handleTabChange} />;

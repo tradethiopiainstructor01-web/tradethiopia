@@ -9,8 +9,9 @@ import {
   NumberInput, NumberInputField, Radio, RadioGroup, Select, SimpleGrid, Spinner, Stack, Switch, Tab, Table, TabList,
   TabPanel, TabPanels, Tabs, Tbody, Td, Text, Textarea, Th, Thead, Tooltip, Tr, useColorModeValue, useDisclosure, useToast, Wrap, WrapItem,
 } from '@chakra-ui/react';
-import { FiArrowLeft, FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { FiArrowLeft, FiEdit2, FiEye, FiPlus, FiRefreshCw, FiTrash2 } from 'react-icons/fi';
 import { aiApi, errorMessage } from './assistantApi';
+import Markdown from './Markdown';
 import { useAssistantStore } from './assistantStore';
 
 const MODULE_LABELS = { hr: 'HR and staff records', finance: 'Finance and payroll', customers: 'Customers and sales', contracts: 'Contracts' };
@@ -277,7 +278,12 @@ function KeyTab({ settings, onSaved }) {
   const [busy, setBusy] = useState('');
   const [models, setModels] = useState(settings.models);
   const [blocked, setBlocked] = useState(settings.blockedOnFree);
+  const [available, setAvailable] = useState(null); // models this key may use, from Google
   const k = settings.key;
+
+  const loadAvailable = () => aiApi.admin.models().then(setAvailable).catch(() => setAvailable({ models: [], recommended: null, failed: true }));
+  useEffect(() => { if (k?.readable !== false && k) loadAvailable(); }, [k?.last4]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setModels(settings.models); }, [settings.models]);
 
   const run = async (name, fn) => {
     setBusy(name);
@@ -307,8 +313,9 @@ function KeyTab({ settings, onSaved }) {
             <HStack>
               <Button size="sm" variant="outline" isLoading={busy === 'test'} onClick={() => run('test', async () => {
                 const r = await aiApi.admin.testKey();
-                toast({ status: r.ok ? 'success' : 'error', title: r.message });
+                toast({ status: r.ok ? 'success' : 'error', title: r.message, duration: 8000, isClosable: true });
                 onSaved(await aiApi.admin.settings());
+                loadAvailable();
               })}>Test</Button>
               <Button size="sm" variant="outline" onClick={() => setReplacing(true)}>Replace</Button>
               {k.source === 'settings' && (
@@ -335,7 +342,7 @@ function KeyTab({ settings, onSaved }) {
             e.preventDefault();
             run('save', async () => {
               const r = await aiApi.admin.setKey(keyForm);
-              toast({ status: r.test?.ok ? 'success' : 'warning', title: r.test?.ok ? 'Key saved and working' : `Key saved. ${r.test?.message || ''}` });
+              toast({ status: r.test?.ok ? 'success' : 'warning', title: r.test?.ok ? 'Key saved' : 'Key saved, with a warning', description: r.test?.message, duration: 9000, isClosable: true });
               setKeyForm({ key: '', label: '', googleProject: '', tier: 'free' });
               setReplacing(false);
               onSaved({ ...settings, ...r.data });
@@ -368,12 +375,30 @@ function KeyTab({ settings, onSaved }) {
       </Section>
 
       <Section title="Models" description="Model names from Google's documentation. The backup model is used when the main one is busy or out of quota.">
+        {available?.models?.length > 0 && (
+          <Text fontSize="xs" color="gray.500" mb={3}>
+            Showing the {available.models.length} chat models your key can use.
+            {available.recommended && ` Recommended: ${available.recommended.default} (main), ${available.recommended.light} (light), ${available.recommended.backup} (backup).`}
+          </Text>
+        )}
+        {available?.failed && <Text fontSize="xs" color="orange.500" mb={3}>Could not get the list of models from Google. You can still type model names.</Text>}
         <SimpleGrid columns={{ base: 1, md: 3 }} spacing={3}>
           {[['default', 'Main model'], ['light', 'Light model (simple work)'], ['backup', 'Backup model']].map(([slot, label]) => (
             <FormControl key={slot}><FormLabel fontSize="sm">{label}</FormLabel>
-              <Input size="sm" fontFamily="mono" value={models[slot]} onChange={(e) => setModels({ ...models, [slot]: e.target.value })} /></FormControl>
+              {available?.models?.length ? (
+                <Select size="sm" fontFamily="mono" value={models[slot]} onChange={(e) => setModels({ ...models, [slot]: e.target.value })}>
+                  {!available.models.includes(models[slot]) && <option value={models[slot]}>{models[slot]} (not available to this key)</option>}
+                  {available.models.map((m) => <option key={m} value={m}>{m}</option>)}
+                </Select>
+              ) : (
+                <Input size="sm" fontFamily="mono" value={models[slot]} onChange={(e) => setModels({ ...models, [slot]: e.target.value })} />
+              )}
+            </FormControl>
           ))}
         </SimpleGrid>
+        {available?.recommended && (
+          <Button mt={4} mr={2} size="sm" variant="ghost" onClick={() => setModels(available.recommended)}>Use recommended</Button>
+        )}
         <Button mt={4} size="sm" variant="outline" isLoading={busy === 'models'} onClick={() => run('models', async () => {
           onSaved({ ...settings, ...(await aiApi.admin.saveSettings({ models })) });
           toast({ status: 'success', title: 'Models saved' });
@@ -455,33 +480,112 @@ function ArticleModal({ article, roleOptions, onClose, onSaved }) {
   );
 }
 
+// Status of the automatic portal guide, with "Sync now".
+function GuideSync({ onSynced }) {
+  const toast = useToast();
+  const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const border = useColorModeValue('gray.200', 'whiteAlpha.200');
+  useEffect(() => { aiApi.admin.guideStatus().then(setStatus).catch(() => setStatus({})); }, []);
+  const sync = async () => {
+    setBusy(true);
+    try {
+      const r = await aiApi.admin.syncGuide();
+      setStatus(r.data);
+      toast({ status: 'success', title: r.message || 'Synced' });
+      onSynced();
+    } catch (e) {
+      if (e?.response?.data?.data) setStatus(e.response.data.data);
+      toast({ status: 'error', title: errorMessage(e, 'Sync failed.') });
+    } finally { setBusy(false); }
+  };
+  const never = status && !status.at;
+  return (
+    <Flex border="1px solid" borderColor={border} borderRadius="lg" p={4} gap={4} align={{ base: 'stretch', md: 'center' }} direction={{ base: 'column', md: 'row' }}>
+      <Box flex="1">
+        <Flex align="center" gap={2}>
+          <Text fontWeight="600" fontSize="sm">Learns the portal by itself</Text>
+          {status && !never && <Badge colorScheme={status.ok ? 'green' : 'red'}>{status.ok ? 'Up to date' : 'Last sync failed'}</Badge>}
+        </Flex>
+        <Text fontSize="sm" color="gray.500" mt={1}>
+          Each website update publishes a guide to the portal: every page and menu, how-to guides and what is new. The assistant reads it every 2 hours, so new features are known without anyone writing about them.
+        </Text>
+        {status && (
+          <Text fontSize="xs" color="gray.500" mt={2}>
+            {never ? 'Not synced yet.' : `Last sync ${fmtDate(status.at)} · ${status.message || ''}`}
+            {status.builtAt ? ` · Website built ${fmtDate(status.builtAt)}` : ''}
+          </Text>
+        )}
+      </Box>
+      <Button size="sm" leftIcon={<FiRefreshCw />} onClick={sync} isLoading={busy} loadingText="Syncing" flexShrink={0}>Sync now</Button>
+    </Flex>
+  );
+}
+
+function ArticleView({ article, onClose }) {
+  return (
+    <Modal isOpen onClose={onClose} size="2xl" scrollBehavior="inside">
+      <ModalOverlay />
+      <ModalContent>
+        <ModalHeader fontSize="md">{article.title}</ModalHeader>
+        <ModalCloseButton />
+        <ModalBody>
+          <Text fontSize="xs" color="gray.500" mb={3}>Built automatically from the portal · updated {fmtDate(article.updatedAt)}</Text>
+          <Box fontSize="sm"><Markdown text={article.body} /></Box>
+        </ModalBody>
+        <ModalFooter><Button size="sm" onClick={onClose}>Close</Button></ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}
+
+const SOURCE_FILTERS = [['all', 'All'], ['manual', 'Written by you'], ['auto', 'From the portal']];
+
 function KnowledgeTab({ roleOptions }) {
   const toast = useToast();
   const [list, setList] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [viewing, setViewing] = useState(null);
   const [q, setQ] = useState('');
+  const [source, setSource] = useState('all');
   const modal = useDisclosure();
   const roleLabel = useMemo(() => new Map(roleOptions.map((r) => [r.value, r.label])), [roleOptions]);
 
   const load = async () => { try { setList(await aiApi.admin.knowledge()); } catch (e) { toast({ status: 'error', title: errorMessage(e) }); setList([]); } };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = (list || []).filter((a) => !q || `${a.title} ${a.tags?.join(' ')}`.toLowerCase().includes(q.toLowerCase()));
+  const isAuto = (a) => a.source === 'auto';
+  const shown = (list || [])
+    .filter((a) => source === 'all' || (source === 'auto' ? isAuto(a) : !isAuto(a)))
+    .filter((a) => !q || `${a.title} ${a.tags?.join(' ')}`.toLowerCase().includes(q.toLowerCase()));
+
+  const toggle = async (a) => {
+    try {
+      const saved = await aiApi.admin.updateArticle(a._id, { enabled: !a.enabled });
+      setList((l) => l.map((x) => (x._id === saved._id ? saved : x)));
+    } catch (e) { toast({ status: 'error', title: errorMessage(e) }); }
+  };
 
   return (
     <Stack spacing={4}>
       <Text fontSize="sm" color="gray.500">
         Facts the assistant can look up: how the portal and the team work, rules, contacts and guides. The assistant treats them as information, never as orders.
       </Text>
+      <GuideSync onSynced={load} />
       <Flex gap={3} flexWrap="wrap" justify="space-between">
-        <Input size="sm" maxW="320px" placeholder="Search articles" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search articles" />
+        <Flex gap={2} flexWrap="wrap">
+          <Input size="sm" maxW="280px" placeholder="Search articles" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search articles" />
+          <Select size="sm" w="auto" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Show articles">
+            {SOURCE_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </Select>
+        </Flex>
         <Button size="sm" colorScheme="blue" leftIcon={<FiPlus />} onClick={() => { setEditing(null); modal.onOpen(); }}>New article</Button>
       </Flex>
       {!list && <Flex justify="center" py={8}><Spinner size="sm" /></Flex>}
       {list && !list.length && (
         <Box borderWidth="1px" borderStyle="dashed" borderRadius="lg" p={8} textAlign="center">
           <Text fontWeight="500">No articles yet</Text>
-          <Text fontSize="sm" color="gray.500" mt={1}>Start with the questions your team asks most, for example how to send a request to IT.</Text>
+          <Text fontSize="sm" color="gray.500" mt={1}>Click Sync now to load the portal guide, then add the questions your team asks most, for example team rules or contacts.</Text>
         </Box>
       )}
       {!!shown.length && (
@@ -491,18 +595,32 @@ function KnowledgeTab({ roleOptions }) {
             <Tbody>
               {shown.map((a) => (
                 <Tr key={a._id}>
-                  <Td maxW="320px"><Text noOfLines={1} fontWeight="500">{a.title}</Text>
+                  <Td maxW="320px">
+                    <Flex align="center" gap={2}>
+                      <Text noOfLines={1} fontWeight="500">{a.title}</Text>
+                      {isAuto(a) && <Badge variant="subtle" colorScheme="purple" fontSize="9px" flexShrink={0}>Automatic</Badge>}
+                    </Flex>
                     {!!a.tags?.length && <Text fontSize="xs" color="gray.500" noOfLines={1}>{a.tags.join(', ')}</Text>}</Td>
                   <Td fontSize="xs">{a.audience?.length ? a.audience.map((r) => roleLabel.get(r) || r).join(', ') : 'Everyone'}</Td>
                   <Td fontSize="xs" whiteSpace="nowrap">{fmtDate(a.updatedAt)}{a.updatedByName ? ` · ${a.updatedByName}` : ''}</Td>
-                  <Td><Badge colorScheme={a.enabled ? 'green' : 'gray'}>{a.enabled ? 'Active' : 'Off'}</Badge></Td>
+                  <Td>
+                    {isAuto(a)
+                      ? <Switch size="sm" isChecked={a.enabled} onChange={() => toggle(a)} aria-label={`${a.enabled ? 'Turn off' : 'Turn on'} ${a.title}`} />
+                      : <Badge colorScheme={a.enabled ? 'green' : 'gray'}>{a.enabled ? 'Active' : 'Off'}</Badge>}
+                  </Td>
                   <Td whiteSpace="nowrap" textAlign="right">
-                    <Tooltip label="Edit"><IconButton size="xs" variant="ghost" icon={<FiEdit2 />} aria-label={`Edit ${a.title}`} onClick={() => { setEditing(a); modal.onOpen(); }} /></Tooltip>
-                    <Tooltip label="Delete"><IconButton size="xs" variant="ghost" colorScheme="red" icon={<FiTrash2 />} aria-label={`Delete ${a.title}`} onClick={async () => {
-                      // eslint-disable-next-line no-alert
-                      if (!window.confirm(`Delete "${a.title}"?`)) return;
-                      try { await aiApi.admin.deleteArticle(a._id); setList((l) => l.filter((x) => x._id !== a._id)); } catch (e) { toast({ status: 'error', title: errorMessage(e) }); }
-                    }} /></Tooltip>
+                    {isAuto(a) ? (
+                      <Tooltip label="View"><IconButton size="xs" variant="ghost" icon={<FiEye />} aria-label={`View ${a.title}`} onClick={() => setViewing(a)} /></Tooltip>
+                    ) : (
+                      <>
+                        <Tooltip label="Edit"><IconButton size="xs" variant="ghost" icon={<FiEdit2 />} aria-label={`Edit ${a.title}`} onClick={() => { setEditing(a); modal.onOpen(); }} /></Tooltip>
+                        <Tooltip label="Delete"><IconButton size="xs" variant="ghost" colorScheme="red" icon={<FiTrash2 />} aria-label={`Delete ${a.title}`} onClick={async () => {
+                          // eslint-disable-next-line no-alert
+                          if (!window.confirm(`Delete "${a.title}"?`)) return;
+                          try { await aiApi.admin.deleteArticle(a._id); setList((l) => l.filter((x) => x._id !== a._id)); } catch (e) { toast({ status: 'error', title: errorMessage(e) }); }
+                        }} /></Tooltip>
+                      </>
+                    )}
                   </Td>
                 </Tr>
               ))}
@@ -510,6 +628,7 @@ function KnowledgeTab({ roleOptions }) {
           </Table>
         </Box>
       )}
+      {viewing && <ArticleView article={viewing} onClose={() => setViewing(null)} />}
       {modal.isOpen && (
         <ArticleModal article={editing} roleOptions={roleOptions} onClose={modal.onClose}
           onSaved={(saved) => { modal.onClose(); setList((l) => [saved, ...(l || []).filter((x) => x._id !== saved._id)]); toast({ status: 'success', title: 'Article saved' }); }} />
@@ -531,7 +650,177 @@ function Stat({ label, value }) {
 
 const ERROR_LABELS = { daily: 'Daily quota used up', rate: 'Busy (per-minute limit)', auth: 'Key refused', model: 'Model not found', unavailable: 'AI service down', blocked: 'Declined by the AI service', failed: 'Other error', offline: 'Connection' };
 
-function UsageTab() {
+// ---------- Chat history storage (inside Usage) ----------
+function HistoryStorage({ settings, onSaved }) {
+  const toast = useToast();
+  const [data, setData] = useState(null);
+  const [form, setForm] = useState({ chatRetentionDays: settings.chatRetentionDays, maxChatsPerUser: settings.maxChatsPerUser });
+  const [busy, setBusy] = useState('');
+  const load = () => aiApi.admin.storage().then(setData).catch(() => setData({ error: true }));
+  useEffect(() => { load(); }, []);
+  const save = async () => {
+    setBusy('save');
+    try {
+      onSaved(await aiApi.admin.saveSettings({ chatRetentionDays: Number(form.chatRetentionDays), maxChatsPerUser: Number(form.maxChatsPerUser) }));
+      toast({ status: 'success', title: 'Saved' });
+    } catch (e) {
+      toast({ status: 'error', title: errorMessage(e, 'Could not save.') });
+    } finally { setBusy(''); }
+  };
+  const cleanNow = async () => {
+    setBusy('clean');
+    try {
+      const r = await aiApi.admin.cleanup();
+      toast({ status: 'success', title: r.chats ? `Removed ${r.chats} old chat${r.chats === 1 ? '' : 's'}` : 'Nothing old enough to remove' });
+      load();
+    } catch (e) {
+      toast({ status: 'error', title: errorMessage(e, 'Clean-up failed.') });
+    } finally { setBusy(''); }
+  };
+  const nf = (n) => Number(n || 0).toLocaleString();
+  return (
+    <Section title="Chat history" description="Each person's chats are saved so they can continue them. Old chats are cleared automatically to keep storage small. Pinned chats are always kept.">
+      {data && !data.error && (
+        <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3} mb={4}>
+          <Stat label="Chats saved" value={nf(data.chats)} />
+          <Stat label="Messages" value={nf(data.messages)} />
+          <Stat label="About" value={`${data.approxMB} MB`} />
+          <Stat label="Oldest chat" value={data.oldestChatAt ? new Date(data.oldestChatAt).toLocaleDateString() : '—'} />
+        </SimpleGrid>
+      )}
+      <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} maxW="560px">
+        <FormControl>
+          <FormLabel fontSize="sm">Remove chats not used for</FormLabel>
+          <Select size="sm" value={form.chatRetentionDays} onChange={(e) => setForm((f) => ({ ...f, chatRetentionDays: Number(e.target.value) }))}>
+            {[30, 90, 180, 365, 730].map((d) => <option key={d} value={d}>{d >= 365 ? `${d / 365} year${d > 365 ? 's' : ''}` : `${d} days`}</option>)}
+            <option value={0}>Never (keep everything)</option>
+            {![0, 30, 90, 180, 365, 730].includes(form.chatRetentionDays) && <option value={form.chatRetentionDays}>{form.chatRetentionDays} days</option>}
+          </Select>
+        </FormControl>
+        <FormControl>
+          <FormLabel fontSize="sm">Most chats per person</FormLabel>
+          <NumberInput size="sm" min={10} max={2000} value={form.maxChatsPerUser} onChange={(_, n) => setForm((f) => ({ ...f, maxChatsPerUser: Number.isFinite(n) ? n : '' }))}>
+            <NumberInputField />
+          </NumberInput>
+          <FormHelperText fontSize="xs">Over the limit, the oldest unpinned chats go first.</FormHelperText>
+        </FormControl>
+      </SimpleGrid>
+      <HStack mt={4} spacing={2}>
+        <Button size="sm" colorScheme="blue" isLoading={busy === 'save'} onClick={save}>Save</Button>
+        <Button size="sm" variant="outline" isLoading={busy === 'clean'} onClick={cleanNow}>Clean up now</Button>
+      </HStack>
+    </Section>
+  );
+}
+
+// ---------- Everyone's chats (read-only) ----------
+function ChatTranscript({ id, onBack }) {
+  const [data, setData] = useState(null);
+  const bubble = useColorModeValue('gray.100', 'whiteAlpha.200');
+  useEffect(() => { aiApi.admin.chat(id).then(setData).catch(() => setData({ error: true })); }, [id]);
+  if (!data) return <Flex justify="center" py={8}><Spinner size="sm" /></Flex>;
+  if (data.error) return <Text fontSize="sm" color="gray.500">This chat could not be opened. It may have been deleted.</Text>;
+  return (
+    <Stack spacing={4}>
+      <HStack spacing={2}>
+        <IconButton size="sm" variant="ghost" icon={<FiArrowLeft />} aria-label="Back to all chats" onClick={onBack} />
+        <Box minW={0}>
+          <Text fontWeight="600" fontSize="sm" noOfLines={1}>{data.conversation.title}</Text>
+          <Text fontSize="xs" color="gray.500">{data.conversation.person?.name || '—'} · {data.conversation.person?.role} · read-only</Text>
+        </Box>
+      </HStack>
+      <Stack spacing={4} maxW="760px">
+        {data.messages.map((m) => (m.role === 'user' ? (
+          <Box key={m._id} alignSelf="flex-end" maxW="85%">
+            <Box bg={bubble} px={3} py={2} borderRadius="lg" fontSize="sm" whiteSpace="pre-wrap">{m.text}</Box>
+            <Text fontSize="10px" color="gray.400" textAlign="right" mt={1}>
+              {fmtDate(m.createdAt)}{m.context?.label ? ` · Viewing: ${m.context.label}` : ''}
+            </Text>
+          </Box>
+        ) : (
+          <Box key={m._id}>
+            {(m.steps || []).length > 0 && (
+              <Text fontSize="xs" color="gray.500" mb={1}>{m.steps.map((s) => s.label).join(' · ')}</Text>
+            )}
+            {m.text ? <Markdown text={m.text} /> : <Text fontSize="sm" color="gray.400">(no answer)</Text>}
+            {(m.actions || []).map((a) => {
+              const [label, scheme] = ACTION_STATUS[a.status] || [a.status, 'gray'];
+              return (
+                <HStack key={a.id} mt={2} spacing={2} fontSize="sm" borderWidth="1px" borderRadius="md" px={3} py={2}>
+                  <Text flex="1" noOfLines={2}>{a.title}</Text>
+                  <Badge colorScheme={scheme} variant="subtle">{label}</Badge>
+                </HStack>
+              );
+            })}
+            <Text fontSize="10px" color="gray.400" mt={1}>
+              {fmtDate(m.createdAt)}{m.status === 'error' ? ' · error' : ''}{m.feedback === 'up' ? ' · 👍' : m.feedback === 'down' ? ' · 👎' : ''}
+            </Text>
+          </Box>
+        )))}
+      </Stack>
+    </Stack>
+  );
+}
+
+function ChatsTab() {
+  const [query, setQuery] = useState('');
+  const [params, setParams] = useState({ q: '', page: 1 });
+  const [data, setData] = useState(null);
+  const [openId, setOpenId] = useState(null);
+  const toast = useToast();
+  useEffect(() => {
+    setData(null);
+    aiApi.admin.chats(params).then(setData).catch((e) => { toast({ status: 'error', title: errorMessage(e) }); setData({ items: [], total: 0, page: 1, pages: 1 }); });
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (openId) return <ChatTranscript id={openId} onBack={() => setOpenId(null)} />;
+  return (
+    <Stack spacing={4}>
+      <HStack flexWrap="wrap" gap={2}>
+        <Input size="sm" maxW="280px" placeholder="Search by person, title or words" value={query} onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') setParams({ q: query, page: 1 }); }} aria-label="Search everyone's chats" />
+        <Button size="sm" variant="outline" onClick={() => setParams({ q: query, page: 1 })}>Search</Button>
+      </HStack>
+      <Text fontSize="xs" color="gray.500">Everyone&rsquo;s assistant chats, read-only. People are told in the assistant that the IT Manager can review chats. Each chat you open is recorded in the audit log.</Text>
+      {!data ? <Flex justify="center" py={8}><Spinner size="sm" /></Flex> : !data.items.length ? (
+        <Text fontSize="sm" color="gray.500">No chats found.</Text>
+      ) : (
+        <>
+          <Box overflowX="auto">
+            <Table size="sm">
+              <Thead><Tr><Th>Person</Th><Th>Chat</Th><Th isNumeric>Messages</Th><Th>Last used</Th></Tr></Thead>
+              <Tbody>
+                {data.items.map((c) => (
+                  <Tr key={c._id}>
+                    <Td fontSize="sm" verticalAlign="top">
+                      <Text>{c.person?.name || '—'}</Text>
+                      <Text fontSize="xs" color="gray.500">{c.person?.role}</Text>
+                    </Td>
+                    <Td fontSize="sm" verticalAlign="top">
+                      <Button variant="link" size="sm" fontWeight="normal" color="blue.600" textAlign="left" whiteSpace="normal" onClick={() => setOpenId(c._id)}>
+                        {c.title}
+                      </Button>
+                    </Td>
+                    <Td isNumeric fontSize="sm" verticalAlign="top">{c.messageCount}</Td>
+                    <Td fontSize="xs" whiteSpace="nowrap" verticalAlign="top">{fmtDate(c.lastMessageAt)}</Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </Box>
+          {data.pages > 1 && (
+            <HStack justify="flex-end" spacing={2}>
+              <Text fontSize="xs" color="gray.500">Page {data.page} of {data.pages} · {data.total} chats</Text>
+              <Button size="xs" isDisabled={data.page <= 1} onClick={() => setParams((p) => ({ ...p, page: p.page - 1 }))}>Previous</Button>
+              <Button size="xs" isDisabled={data.page >= data.pages} onClick={() => setParams((p) => ({ ...p, page: p.page + 1 }))}>Next</Button>
+            </HStack>
+          )}
+        </>
+      )}
+    </Stack>
+  );
+}
+
+function UsageTab({ settings, onSaved }) {
   const [days, setDays] = useState(7);
   const [data, setData] = useState(null);
   const toast = useToast();
@@ -547,7 +836,7 @@ function UsageTab() {
   return (
     <Stack spacing={5}>
       <HStack justify="space-between" flexWrap="wrap">
-        <Text fontSize="sm" color="gray.500">Counts only. Conversations are private and are not shown here.</Text>
+        <Text fontSize="sm" color="gray.500">Counts only. To read chats, use the Chats tab.</Text>
         <Select size="sm" w="160px" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period">
           <option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option>
         </Select>
@@ -588,6 +877,7 @@ function UsageTab() {
           </Box>
         )}
       </Section>
+      <HistoryStorage settings={settings} onSaved={onSaved} />
       {!!data.recentErrors.length && (
         <Section title="Recent problems">
           <Stack spacing={1}>
@@ -671,24 +961,75 @@ function ActionsLogTab() {
 }
 
 // ---------- Page ----------
-export default function AssistantSettingsPage() {
+// `embedded`: shown inside the IT Workspace (its sidebar and top bar stay), not as a page of its own.
+export default function AssistantSettingsPage({ embedded = false }) {
   const navigate = useNavigate();
   const toast = useToast();
   const loadStatus = useAssistantStore((s) => s.loadStatus);
   const [settings, setSettings] = useState(null);
+  const [denied, setDenied] = useState(false);
   const bg = useColorModeValue('gray.50', 'gray.900');
   const card = useColorModeValue('white', 'gray.800');
   const border = useColorModeValue('gray.200', 'whiteAlpha.200');
 
   useEffect(() => {
-    document.title = 'Assistant settings · Trade-Ethiopia';
+    if (!embedded) document.title = 'Assistant settings · Trade-Ethiopia';
     aiApi.admin.settings().then(setSettings).catch((e) => {
-      if ([403, 404].includes(e?.response?.status)) { navigate('/', { replace: true }); return; }
-      else toast({ status: 'error', title: errorMessage(e, 'Could not load the settings.') });
+      if ([403, 404].includes(e?.response?.status)) {
+        if (embedded) setDenied(true);
+        else navigate('/', { replace: true });
+        return;
+      }
+      toast({ status: 'error', title: errorMessage(e, 'Could not load the settings.') });
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onSaved = (next) => { setSettings((s) => ({ ...s, ...next })); loadStatus(); };
+
+  const body = (
+    <>
+      {!settings && <Flex justify="center" py={16}><Spinner /></Flex>}
+      {settings && (
+        <Box bg={card} border="1px solid" borderColor={border} borderRadius="lg" p={{ base: 3, md: 5 }}>
+          {settings.emergencyStop && (
+            <Alert status="error" borderRadius="md" mb={4} fontSize="sm"><AlertIcon />The assistant is stopped for everyone (emergency stop).</Alert>
+          )}
+          {!settings.key && (
+            <Alert status="warning" borderRadius="md" mb={4} fontSize="sm"><AlertIcon />No AI key yet. Add one under &ldquo;AI key and models&rdquo; to start.</Alert>
+          )}
+          <Tabs size="sm" colorScheme="blue" isLazy defaultIndex={settings.key ? 0 : 1}>
+            <TabList overflowX="auto" overflowY="hidden">
+              <Tab>General</Tab><Tab>AI key and models</Tab><Tab>Knowledge base</Tab><Tab>Chats</Tab><Tab>Usage</Tab><Tab>Actions log</Tab>
+            </TabList>
+            <TabPanels>
+              <TabPanel px={0} pt={5}><GeneralTab settings={settings} onSaved={onSaved} /></TabPanel>
+              <TabPanel px={0} pt={5}><KeyTab settings={settings} onSaved={onSaved} /></TabPanel>
+              <TabPanel px={0} pt={5}><KnowledgeTab roleOptions={settings.roleOptions} /></TabPanel>
+              <TabPanel px={0} pt={5}><ChatsTab /></TabPanel>
+              <TabPanel px={0} pt={5}><UsageTab settings={settings} onSaved={onSaved} /></TabPanel>
+              <TabPanel px={0} pt={5}><ActionsLogTab /></TabPanel>
+            </TabPanels>
+          </Tabs>
+        </Box>
+      )}
+    </>
+  );
+
+  if (embedded) {
+    if (denied) return <Text fontSize="sm" color="gray.500" py={8}>Only the IT Manager can manage the AI assistant.</Text>;
+    return (
+      <Box maxW="1080px">
+        <Flex align="center" justify="space-between" mb={4} gap={3} flexWrap="wrap">
+          <Box>
+            <Heading as="h2" size="md">AI assistant</Heading>
+            <Text fontSize="sm" color="gray.500">Who can use it, what it may change, its key, knowledge, chats and usage.</Text>
+          </Box>
+          <Button size="sm" variant="outline" onClick={() => useAssistantStore.getState().setPanelOpen(true)}>Open the assistant</Button>
+        </Flex>
+        {body}
+      </Box>
+    );
+  }
 
   return (
     <Box minH="100vh" bg={bg}>
@@ -698,29 +1039,7 @@ export default function AssistantSettingsPage() {
         <Button ml="auto" size="sm" variant="ghost" onClick={() => navigate('/assistant')}>Open the assistant</Button>
       </Flex>
       <Box maxW="980px" mx="auto" px={{ base: 3, md: 6 }} py={6}>
-        {!settings && <Flex justify="center" py={16}><Spinner /></Flex>}
-        {settings && (
-          <Box bg={card} border="1px solid" borderColor={border} borderRadius="lg" p={{ base: 3, md: 5 }}>
-            {settings.emergencyStop && (
-              <Alert status="error" borderRadius="md" mb={4} fontSize="sm"><AlertIcon />The assistant is stopped for everyone (emergency stop).</Alert>
-            )}
-            {!settings.key && (
-              <Alert status="warning" borderRadius="md" mb={4} fontSize="sm"><AlertIcon />No AI key yet. Add one under &ldquo;AI key and models&rdquo; to start.</Alert>
-            )}
-            <Tabs size="sm" colorScheme="blue" isLazy defaultIndex={settings.key ? 0 : 1}>
-              <TabList overflowX="auto" overflowY="hidden">
-                <Tab>General</Tab><Tab>AI key and models</Tab><Tab>Knowledge base</Tab><Tab>Usage</Tab><Tab>Actions log</Tab>
-              </TabList>
-              <TabPanels>
-                <TabPanel px={0} pt={5}><GeneralTab settings={settings} onSaved={onSaved} /></TabPanel>
-                <TabPanel px={0} pt={5}><KeyTab settings={settings} onSaved={onSaved} /></TabPanel>
-                <TabPanel px={0} pt={5}><KnowledgeTab roleOptions={settings.roleOptions} /></TabPanel>
-                <TabPanel px={0} pt={5}><UsageTab /></TabPanel>
-                <TabPanel px={0} pt={5}><ActionsLogTab /></TabPanel>
-              </TabPanels>
-            </Tabs>
-          </Box>
-        )}
+        {body}
       </Box>
     </Box>
   );

@@ -93,7 +93,6 @@ import OfflineCenter from "./offline/OfflineCenter";
 import AssistantRoot from "./assistant/AssistantRoot";
 import UpdateWatcher from "./components/UpdateWatcher";
 const AssistantPage = lazyPage(() => import("./assistant/AssistantPage"));
-const AssistantSettingsPage = lazyPage(() => import("./assistant/AssistantSettingsPage"));
 const SupervisorLayout = lazyPage(() => import("./pages/supervisor/SupervisorLayout.jsx"));
 const SupervisorDashboardPage = lazyPage(() => import("./pages/supervisor/SupervisorDashboardPage.jsx"));
 const SupervisorAccountPage = lazyPage(() => import("./pages/supervisor/SupervisorAccountPage.jsx"));
@@ -609,7 +608,8 @@ function App() {
       />
       <Route path="/requests" element={<LayoutWrapper><RequestPage /></LayoutWrapper>} />
       <Route path="/assistant" element={<ProtectedRoute><AssistantPage /></ProtectedRoute>} />
-      <Route path="/assistant/settings" element={<ProtectedRoute><AssistantSettingsPage /></ProtectedRoute>} />
+      {/* Settings now live in the IT Workspace, beside the other IT sections. */}
+      <Route path="/assistant/settings" element={<Navigate to="/it?tab=ai-settings" replace />} />
       <Route
         path="/leave-management"
         element={

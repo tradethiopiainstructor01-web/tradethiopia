@@ -110,7 +110,7 @@ export default function HistoryList({ onOpened, showNewButton = false }) {
         {loading && !loaded && <Flex justify="center" py={6}><Spinner size="sm" /></Flex>}
         {loaded && !history.length && (
           <Text fontSize="sm" color="gray.500" textAlign="center" py={8} px={4}>
-            {q ? 'No chats match your search.' : 'Your chats will appear here. Only you can see them.'}
+            {q ? 'No chats match your search.' : 'Your chats are saved here, so you can continue any of them later.'}
           </Text>
         )}
         {!!pinned.length && <Text fontSize="xs" fontWeight="600" color="gray.500" px={3} pt={2} pb={1}>Pinned</Text>}

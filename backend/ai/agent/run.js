@@ -94,7 +94,7 @@ const runAgent = async (p) => {
     if (pageRecord?.link) result.links.push({ label: pageRecord.key || pageRecord.name || 'Open record', href: pageRecord.link });
   }
 
-  const knowledgeTitles = (await AiKnowledge.find(audienceFilter(p.user)).select('title').sort({ updatedAt: -1 }).limit(30).lean())
+  const knowledgeTitles = (await AiKnowledge.find(audienceFilter(p.user)).select('title').sort({ source: -1, updatedAt: -1 }).limit(40).lean())
     .map((k) => k.title);
   const systemInstruction = buildSystemInstruction({ user: p.user, settings: p.settings, pageContext, pageRecord, pageNote, knowledgeTitles });
 

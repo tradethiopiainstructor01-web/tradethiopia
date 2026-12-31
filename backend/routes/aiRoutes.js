@@ -28,6 +28,12 @@ const AiAction = require('../models/AiAction');
 const actions = require('../ai/actions');
 const registry = require('../ai/tools');
 const { allTools, isAction } = registry;
+const retention = require('../ai/retention');
+const portalGuide = require('../ai/portalGuide');
+
+// Old chats are cleared in the background, within the manager's limits.
+retention.startCleanup(settingsStore.getSettings);
+portalGuide.startGuideSync();
 
 // Express 4 does not catch errors thrown by async handlers: send them to next().
 const safeRouter = () => {
@@ -258,7 +264,11 @@ router.post('/chat', async (req, res) => {
     if (!from) return res.status(400).json({ success: false, message: 'That message can no longer be changed.' });
     await AiMessage.deleteMany({ conversation: convo._id, user: req.user._id, createdAt: { $gte: from.createdAt } });
   }
-  if (!convo) convo = await AiConversation.create({ user: req.user._id, title: autoTitle(text) });
+  if (!convo) {
+    convo = await AiConversation.create({ user: req.user._id, title: autoTitle(text) });
+    // Keep each person's history within the limit (oldest unpinned chats go first).
+    retention.enforceUserCap(req.user._id, settings).catch((e) => console.error('[ai] chat cap failed:', e.message));
+  }
 
   const rawContext = sanitizeContext(req.body.context);
   const contextShared = rawContext && contextAllowed(rawContext, settings);
@@ -509,6 +519,16 @@ admin.put('/settings', async (req, res) => {
   if (Array.isArray(b.blockedOnFree)) patch.blockedOnFree = b.blockedOnFree.filter((m) => settingsStore.SENSITIVE_MODULES.includes(m));
   if (typeof b.extraGuidance === 'string') patch.extraGuidance = b.extraGuidance.slice(0, 2000);
   if (typeof b.actionsEnabled === 'boolean') patch.actionsEnabled = b.actionsEnabled;
+  if (b.chatRetentionDays !== undefined) {
+    const n = Number(b.chatRetentionDays);
+    if (!Number.isInteger(n) || (n !== 0 && (n < 7 || n > 3650))) return res.status(400).json({ success: false, message: 'Keep chats for 7 to 3650 days, or 0 to keep them all.' });
+    patch.chatRetentionDays = n;
+  }
+  if (b.maxChatsPerUser !== undefined) {
+    const n = Number(b.maxChatsPerUser);
+    if (!Number.isInteger(n) || n < 10 || n > 2000) return res.status(400).json({ success: false, message: 'Chats per person must be a whole number from 10 to 2000.' });
+    patch.maxChatsPerUser = n;
+  }
   if (Array.isArray(b.disabledTools)) {
     const known = new Set(allTools().filter(isAction).map((t) => t.name));
     patch.disabledTools = [...new Set(b.disabledTools.map(String))].filter((n) => known.has(n));
@@ -518,13 +538,37 @@ admin.put('/settings', async (req, res) => {
   res.json({ success: true, data: await settingsStore.publicSettings() });
 });
 
+// Tests a key; if a configured model is not available to it, picks good ones
+// automatically and tests again. Returns { test, modelsChanged }.
+const testAndFixModels = async (key, settings, byName) => {
+  let test = await provider.testKey(key, settings.models.default);
+  if (!test.available) return { test, modelsChanged: null };
+  const configured = [settings.models.default, settings.models.light, settings.models.backup];
+  if (configured.every((m) => test.available.includes(m))) return { test, modelsChanged: null };
+  const picked = provider.pickModels(test.available);
+  if (!picked) return { test: { ...test, ok: false, message: 'The key works, but it has no Gemini chat models available.' }, modelsChanged: null };
+  const models = {
+    default: test.available.includes(settings.models.default) ? settings.models.default : picked.default,
+    light: test.available.includes(settings.models.light) ? settings.models.light : picked.light,
+    backup: test.available.includes(settings.models.backup) ? settings.models.backup : picked.backup,
+  };
+  await settingsStore.updateSettings({ 'models.default': models.default, 'models.light': models.light, 'models.backup': models.backup }, byName);
+  if (models.default !== settings.models.default) test = await provider.testKey(key, models.default);
+  return { test: { ...test, message: `${test.message} Models were set to what this key offers: ${models.default}, ${models.light}, ${models.backup}.` }, modelsChanged: models };
+};
+
 admin.put('/key', async (req, res) => {
   const key = String(req.body?.key || '').trim();
   if (key.length < 20 || key.length > 200 || /\s/.test(key)) return res.status(400).json({ success: false, message: 'That does not look like a Gemini API key.' });
   const settings = await settingsStore.getSettings();
-  const test = await provider.testKey(key, settings.models.default);
+  const { test } = await testAndFixModels(key, settings, nameOf(req.user));
   if (!test.ok && test.kind === 'auth') return res.status(400).json({ success: false, message: test.message });
-  await settingsStore.saveApiKey({ key, label: req.body.label, googleProject: req.body.googleProject, tier: req.body.tier }, nameOf(req.user));
+  try {
+    await settingsStore.saveApiKey({ key, label: req.body.label, googleProject: req.body.googleProject, tier: req.body.tier }, nameOf(req.user));
+  } catch (error) {
+    console.error('[ai] key could not be stored:', error.message);
+    return res.status(500).json({ success: false, message: 'The key could not be encrypted on the server. Check that IT_VAULT_KEY or JWT_SECRET is set on the backend.' });
+  }
   await settingsStore.recordKeyTest(test.ok, test.message);
   audit(req, 'ai_key_set', 'AiSettings', { last4: key.slice(-4), tier: req.body.tier === 'paid' ? 'paid' : 'free', googleProject: String(req.body.googleProject || '').slice(0, 80) });
   res.json({ success: true, data: await settingsStore.publicSettings(), test: { ok: test.ok, message: test.message } });
@@ -546,9 +590,23 @@ admin.post('/key/test', async (req, res) => {
   const key = await settingsStore.getApiKey();
   if (!key.key) return res.status(400).json({ success: false, message: key.problem === 'vault' ? 'The saved key cannot be read on this server. Please enter it again.' : 'No key is set.' });
   const settings = await settingsStore.getSettings();
-  const test = await provider.testKey(key.key, settings.models.default);
+  const { test, modelsChanged } = await testAndFixModels(key.key, settings, nameOf(req.user));
   if (key.source === 'settings') await settingsStore.recordKeyTest(test.ok, test.message);
-  res.json({ success: true, data: test });
+  const { available, ...rest } = test;
+  res.json({ success: true, data: { ...rest, modelsChanged } });
+});
+
+// The chat models the current key may use, for the model pickers.
+admin.get('/models', async (req, res) => {
+  const key = await settingsStore.getApiKey();
+  if (!key.key) return res.json({ success: true, data: { models: [], recommended: null } });
+  try {
+    const models = await provider.listModels(key.key);
+    const chat = models.filter((m) => /^gemini-/.test(m) && !/(tts|image|transcribe|embedding|computer-use|robotics|live|audio)/i.test(m));
+    res.json({ success: true, data: { models: chat, recommended: provider.pickModels(models) } });
+  } catch (error) {
+    res.status(502).json({ success: false, message: 'Could not get the list of models from Google.' });
+  }
 });
 
 admin.delete('/key', async (req, res) => {
@@ -566,6 +624,17 @@ const cleanArticle = (b = {}) => ({
   enabled: b.enabled !== false,
 });
 
+// The automatic portal guide: last sync, and "Sync now".
+admin.get('/knowledge/sync', async (req, res) => {
+  res.json({ success: true, data: await portalGuide.getStatus() });
+});
+
+admin.post('/knowledge/sync', async (req, res) => {
+  const r = await portalGuide.syncPortalGuide({ force: true });
+  audit(req, 'ai_knowledge_sync', 'AiKnowledge', { ok: r.ok, count: r.count || 0 });
+  res.status(r.ok ? 200 : 502).json({ success: r.ok, message: r.message, data: await portalGuide.getStatus() });
+});
+
 admin.get('/knowledge', async (req, res) => {
   const list = await AiKnowledge.find({}).sort({ updatedAt: -1 }).limit(500).lean();
   res.json({ success: true, data: list });
@@ -581,6 +650,14 @@ admin.post('/knowledge', async (req, res) => {
 
 admin.put('/knowledge/:id', async (req, res) => {
   if (!isId(req.params.id)) return res.status(404).json({ success: false, message: 'Article not found.' });
+  const existing = await AiKnowledge.findById(req.params.id).select('source title').lean();
+  if (!existing) return res.status(404).json({ success: false, message: 'Article not found.' });
+  // Automatic articles come from the website build: only on/off can change.
+  if (existing.source === 'auto') {
+    const doc = await AiKnowledge.findByIdAndUpdate(req.params.id, { enabled: req.body?.enabled !== false }, { new: true });
+    audit(req, 'ai_knowledge_toggle', 'AiKnowledge', { title: existing.title, enabled: doc.enabled }, doc._id);
+    return res.json({ success: true, data: doc });
+  }
   const a = cleanArticle(req.body);
   if (!a.title || !a.body.trim()) return res.status(400).json({ success: false, message: 'Give the article a title and some text.' });
   const doc = await AiKnowledge.findByIdAndUpdate(req.params.id, { ...a, updatedBy: req.user._id, updatedByName: nameOf(req.user) }, { new: true });
@@ -591,6 +668,9 @@ admin.put('/knowledge/:id', async (req, res) => {
 
 admin.delete('/knowledge/:id', async (req, res) => {
   if (!isId(req.params.id)) return res.status(404).json({ success: false, message: 'Article not found.' });
+  const existing = await AiKnowledge.findById(req.params.id).select('source').lean();
+  if (!existing) return res.status(404).json({ success: false, message: 'Article not found.' });
+  if (existing.source === 'auto') return res.status(400).json({ success: false, message: 'This article comes from the portal itself and is rebuilt on every update. Turn it off instead.' });
   const doc = await AiKnowledge.findByIdAndDelete(req.params.id);
   if (!doc) return res.status(404).json({ success: false, message: 'Article not found.' });
   audit(req, 'ai_knowledge_delete', 'AiKnowledge', { title: doc.title }, doc._id);
@@ -632,6 +712,76 @@ admin.get('/usage', async (req, res) => {
       recentErrors,
     },
   });
+});
+
+// ---------- chat history: everyone's chats (read-only) and storage ----------
+
+const PERSON_FIELDS = 'fullName username role department';
+
+admin.get('/chats', async (req, res) => {
+  const filter = {};
+  const q = String(req.query.q || '').trim().slice(0, 80);
+  if (isId(req.query.user)) filter.user = req.query.user;
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    const people = await User.find({ $or: [{ fullName: rx }, { username: rx }] }).select('_id').limit(50).lean();
+    filter.$or = [{ title: rx }, { searchText: rx }, { user: { $in: people.map((p) => p._id) } }];
+  }
+  const page = Math.max(Number(req.query.page) || 1, 1);
+  const size = 30;
+  const [list, total] = await Promise.all([
+    AiConversation.find(filter).sort({ lastMessageAt: -1 }).skip((page - 1) * size).limit(size).populate('user', PERSON_FIELDS).lean(),
+    AiConversation.countDocuments(filter),
+  ]);
+  res.json({
+    success: true,
+    data: {
+      total,
+      page,
+      pages: Math.max(Math.ceil(total / size), 1),
+      items: list.map((c) => ({
+        _id: c._id, title: c.title, pinned: c.pinned, lastMessageAt: c.lastMessageAt, messageCount: c.messageCount,
+        person: c.user ? { _id: c.user._id, name: nameOf(c.user), role: c.user.role || '', department: c.user.department || '' } : null,
+      })),
+    },
+  });
+});
+
+// One person's chat, read-only. Every look is written to the audit log.
+admin.get('/chats/:id', async (req, res) => {
+  const convo = isId(req.params.id) ? await AiConversation.findById(req.params.id).populate('user', PERSON_FIELDS).lean() : null;
+  if (!convo) return res.status(404).json({ success: false, message: 'Chat not found.' });
+  const messages = await AiMessage.find({ conversation: convo._id }).sort({ createdAt: 1 }).limit(500).lean();
+  const acts = await AiAction.find({ conversation: convo._id }).sort({ createdAt: 1 }).lean();
+  audit(req, 'ai_chat_viewed', 'AiConversation', { owner: convo.user?._id, title: convo.title }, convo._id);
+  res.json({
+    success: true,
+    data: {
+      conversation: { _id: convo._id, title: convo.title, lastMessageAt: convo.lastMessageAt, person: convo.user ? { name: nameOf(convo.user), role: convo.user.role || '' } : null },
+      messages: messages.map((m) => ({
+        _id: m._id, role: m.role, text: m.text, steps: m.steps, status: m.status, feedback: m.feedback,
+        context: m.context ? { label: m.context.label } : null, createdAt: m.createdAt,
+        actions: acts.filter((a) => String(a.message) === String(m._id)).map(actions.card),
+      })),
+    },
+  });
+});
+
+admin.get('/storage', async (req, res) => {
+  const summary = await retention.storageSummary();
+  const people = await User.find({ _id: { $in: summary.topUsers.map((t) => t._id) } }).select(PERSON_FIELDS).lean();
+  const byId = new Map(people.map((p) => [String(p._id), p]));
+  res.json({
+    success: true,
+    data: { ...summary, topUsers: summary.topUsers.map((t) => ({ name: nameOf(byId.get(String(t._id))) || '—', chats: t.chats, messages: t.messages })) },
+  });
+});
+
+// Run the clean-up now (it also runs by itself every few hours).
+admin.post('/storage/cleanup', async (req, res) => {
+  const result = await retention.sweep(await settingsStore.getSettings());
+  audit(req, 'ai_history_cleanup', 'AiConversation', result);
+  res.json({ success: true, data: { ...result, ...(await retention.storageSummary()), topUsers: undefined } });
 });
 
 // Everything the assistant changed or proposed, newest first (the manager's audit view).

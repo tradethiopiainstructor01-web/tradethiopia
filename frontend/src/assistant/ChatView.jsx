@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Box, Button, CloseButton, Flex, HStack, IconButton, Progress, Spinner, Stack, Text, Textarea, Tooltip, useColorModeValue,
 } from '@chakra-ui/react';
-import { FiArrowUp, FiEye, FiEyeOff, FiSquare } from 'react-icons/fi';
+import { FiArrowUp, FiEye, FiEyeOff, FiMessageSquare, FiSquare } from 'react-icons/fi';
 import { useAssistantStore } from './assistantStore';
 import { usePageContext } from './pageContext';
 import { suggestionsFor } from './suggestions';
@@ -31,15 +31,46 @@ function Unavailable({ status }) {
   );
 }
 
+// The last few chats, so the person can pick up where they left off.
+function RecentChats() {
+  const history = useAssistantStore((s) => s.history);
+  const loaded = useAssistantStore((s) => s.historyLoaded);
+  const loadHistory = useAssistantStore((s) => s.loadHistory);
+  const openChat = useAssistantStore((s) => s.openChat);
+  const setView = useAssistantStore((s) => s.setView);
+  const hover = useColorModeValue('gray.50', 'whiteAlpha.100');
+  useEffect(() => { if (!loaded) loadHistory(''); }, [loaded, loadHistory]);
+  const recent = history.slice(0, 3);
+  if (!recent.length) return null;
+  return (
+    <Box>
+      <Flex justify="space-between" align="center" mb={1}>
+        <Text fontSize="xs" fontWeight="600" color="gray.500">Continue a chat</Text>
+        {history.length > 3 && <Button size="xs" variant="link" fontWeight="500" onClick={() => setView('history')}>All chats</Button>}
+      </Flex>
+      <Stack spacing={0}>
+        {recent.map((c) => (
+          <HStack key={c._id} as="button" type="button" spacing={2} px={2} py="6px" borderRadius="md" textAlign="left" _hover={{ bg: hover }}
+            onClick={() => openChat(c._id)}>
+            <Box as={FiMessageSquare} color="gray.400" flexShrink={0} aria-hidden />
+            <Text fontSize="sm" noOfLines={1}>{c.title}</Text>
+          </HStack>
+        ))}
+      </Stack>
+    </Box>
+  );
+}
+
 function Welcome({ name, suggestions, onPick }) {
   return (
     <Stack spacing={4} px={1} py={6}>
       <Box>
         <Text fontSize="lg" fontWeight="600">{name ? `Hello, ${name}` : 'Hello'}</Text>
         <Text fontSize="sm" color="gray.500" mt={1}>
-          Ask about your work, tasks, projects and requests. I can read, search and summarise. I only see what you can see in the portal.
+          Ask about your work, tasks, projects and requests. I can read, search and summarise, and prepare changes for you to confirm. I only see what you can see in the portal.
         </Text>
       </Box>
+      <RecentChats />
       <Stack spacing={2}>
         {suggestions.map((s) => (
           <Button key={s} onClick={() => onPick(s)} variant="outline" size="sm" justifyContent="flex-start" fontWeight="400" whiteSpace="normal" textAlign="left" h="auto" py={2}>
@@ -47,7 +78,9 @@ function Welcome({ name, suggestions, onPick }) {
           </Button>
         ))}
       </Stack>
-      <Text fontSize="xs" color="gray.400">Answers can be wrong. Check important details before acting on them.</Text>
+      <Text fontSize="xs" color="gray.400">
+        Answers can be wrong. Check important details before acting on them. Your chats are saved so you can continue them later; the IT Manager can review assistant chats.
+      </Text>
     </Stack>
   );
 }

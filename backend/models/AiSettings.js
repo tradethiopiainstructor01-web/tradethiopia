@@ -15,6 +15,10 @@ const aiSettingsSchema = new mongoose.Schema({
   // Actions (Phase 2): the master switch for changes, and single action tools turned off.
   actionsEnabled: { type: Boolean, default: undefined },
   disabledTools: { type: [String], default: undefined },
+  // Chat history: chats not used for this many days are removed (0 = keep), and
+  // each person keeps at most this many (oldest unpinned go first). Pinned chats stay.
+  chatRetentionDays: { type: Number, default: undefined },
+  maxChatsPerUser: { type: Number, default: undefined },
   models: {
     default: { type: String, default: '' },
     light: { type: String, default: '' },
@@ -39,6 +43,15 @@ const aiSettingsSchema = new mongoose.Schema({
   // Short extra guidance from the manager added to the assistant's instructions.
   extraGuidance: { type: String, default: '', maxlength: 2000 },
   updatedByName: { type: String, default: '' },
+  // Last sync of the portal guide into the knowledge base.
+  guideSync: {
+    at: { type: Date },
+    ok: { type: Boolean },
+    buildId: { type: String, default: '' },
+    builtAt: { type: Date },
+    count: { type: Number, default: 0 },
+    message: { type: String, default: '' },
+  },
 }, { timestamps: true });
 
 module.exports = mongoose.models.AiSettings || mongoose.model('AiSettings', aiSettingsSchema);
