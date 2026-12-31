@@ -202,6 +202,20 @@ fn portal_url() -> String {
     portal()
 }
 
+// The portal has saved itself for offline use in this window (its service worker is active),
+// so it can be opened without internet.
+const OFFLINE_READY: &str = "portal-offline-ready";
+
+#[tauri::command]
+fn portal_offline_ready(app: AppHandle) {
+    first_time(&app, OFFLINE_READY);
+}
+
+#[tauri::command]
+fn offline_ready(app: AppHandle) -> bool {
+    app.path().app_data_dir().map(|dir| dir.join(OFFLINE_READY).exists()).unwrap_or(false)
+}
+
 /// From the portal: a new notification for the signed-in person.
 #[tauri::command]
 fn desktop_notify(app: AppHandle, title: String, body: String, url: Option<String>, urgent: Option<bool>) {
@@ -298,7 +312,7 @@ pub fn run() {
                 .build(),
         )
         .manage(Alerts::default())
-        .invoke_handler(tauri::generate_handler![portal_url, desktop_notify, alert_data, alert_action])
+        .invoke_handler(tauri::generate_handler![portal_url, portal_offline_ready, offline_ready, desktop_notify, alert_data, alert_action])
         .setup(|app| {
             let handle = app.handle().clone();
             // Starts with Windows from the first run; the tray menu turns that off.

@@ -47,3 +47,7 @@ jobs:
         working-directory: frontend
         run: |
           npm run build
+      - name: Offline sync rules
+        working-directory: frontend
+        run: |
+          npm run test:offline

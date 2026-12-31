@@ -67,6 +67,8 @@ import {
   FiX,
 } from 'react-icons/fi';
 import axios from 'axios';
+import { isNetworkFailure, offlineRule } from '../../../offline/rules.mjs';
+import { enqueue, SYNCED } from '../../../offline/outbox';
 import { useUserStore } from '../../../store/user';
 import { useITWorkspace } from '../ITWorkspaceContext';
 import IssueTypeIcon from './IssueTypeIcon';
@@ -288,6 +290,20 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
     }).catch(() => {});
   }, [task?._id, token]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A change made offline reached the server: show the saved version.
+  useEffect(() => {
+    if (!task?._id) return undefined;
+    const synced = (event) => {
+      const saved = event.detail;
+      if (idOf(saved?._id) !== idOf(task._id)) return;
+      setTask(saved);
+      ws.patchTask?.(saved);
+      onChanged?.(saved);
+    };
+    window.addEventListener(SYNCED, synced);
+    return () => window.removeEventListener(SYNCED, synced);
+  }, [task?._id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!task) return null;
 
   const myName = displayName(currentUser || {});
@@ -320,7 +336,30 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
    * server reply (or a revert on error) follows. Only the newest request's
    * reply is applied, so quick successive clicks can't undo each other.
    */
+  // Offline, a person's own work waits on this computer and is sent when the network is back
+  // (src/offline). Comments and work logs show at once, marked "Waiting to sync".
+  const queueOffline = async (method, url, body, rule, optimistic) => {
+    const item = await enqueue({ method, path: url, body, base: task.updatedAt, rule, title: task.taskName || key || 'IT task' });
+    const now = new Date().toISOString();
+    let local = optimistic ? { ...task, ...optimistic } : task;
+    if (rule.kind === 'comment') {
+      local = { ...local, comments: [...(local.comments || []), { _id: item.id, body: body.body, authorName: myName, createdAt: now, pending: true }] };
+    } else if (rule.kind === 'worklog') {
+      local = { ...local, workLogs: [...(local.workLogs || []), { _id: item.id, user: currentUser?._id, userName: myName, hours: Number(body.hours) || 0, note: body.note, loggedAt: body.loggedAt || now, pending: true }] };
+    }
+    setTask(local);
+    ws.patchTask?.(local);
+    toast({ title: 'Saved on this computer', description: 'You are offline. It will be sent as soon as you are back online.', status: 'info', duration: 3000 });
+    return local;
+  };
+
   const request = async (method, url, body, successMsg, optimistic) => {
+    const rule = offlineRule(method, url, body);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (rule.ok) return queueOffline(method, url, body, rule, optimistic);
+      toast({ title: 'You are offline', description: 'This needs the internet. Try again when you are connected.', status: 'warning' });
+      return null;
+    }
     const reqId = ++latestReq.current;
     const before = task;
     if (optimistic) {
@@ -337,11 +376,15 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
       if (successMsg) toast({ title: successMsg, status: 'success', duration: 1500 });
       return data?.data || true;
     } catch (err) {
+      // The network dropped: keep the person's work instead of losing it.
+      if (isNetworkFailure(err) && rule.ok) return queueOffline(method, url, body, rule, optimistic);
       if (optimistic && reqId === latestReq.current) {
         setTask(before);
         ws.patchTask?.(before);
       }
-      toast({ title: 'Could not save', description: err?.response?.data?.message || err.message, status: 'error' });
+      toast(isNetworkFailure(err)
+        ? { title: 'No connection', description: 'This needs the internet. Try again when you are connected.', status: 'warning' }
+        : { title: 'Could not save', description: err?.response?.data?.message || err.message, status: 'error' });
       return null;
     } finally {
       if (!optimistic) setSaving(false);
@@ -830,6 +873,7 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
                               <HStack spacing={2}>
                                 <Text fontSize="13px" fontWeight="700">{c.authorName || 'Someone'}</Text>
                                 <Text fontSize="xs" color={muted}>{timeAgo(c.createdAt)}</Text>
+                                {c.pending && <Badge colorScheme="orange" fontSize="10px">Waiting to sync</Badge>}
                               </HStack>
                               <Text fontSize="13px" whiteSpace="pre-wrap">{c.body}</Text>
                             </Box>
@@ -849,10 +893,11 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
                                 <Text fontSize="13px" fontWeight="700">{log.userName}</Text>
                                 <Text fontSize="13px">logged <b>{formatHours(log.hours)}</b></Text>
                                 <Text fontSize="xs" color={muted}>{formatDate(log.loggedAt)}</Text>
+                                {log.pending && <Badge colorScheme="orange" fontSize="10px">Waiting to sync</Badge>}
                               </HStack>
                               {log.note && <Text fontSize="13px" color={muted}>{log.note}</Text>}
                             </Box>
-                            {(idOf(log.user) === idOf(currentUser?._id) || permissions?.canDeleteTasks) && (
+                            {!log.pending && (idOf(log.user) === idOf(currentUser?._id) || permissions?.canDeleteTasks) && (
                               <IconButton
                                 icon={<FiTrash2 />}
                                 size="xs"

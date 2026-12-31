@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { getDepartmentFromRole, getUserDepartment } from "../utils/department";
 import axiosInstance from "../services/axiosInstance";
 import { clearAuthSession, getAuthItem, removeAuthItem, setAuthItem } from "../utils/authStorage";
+import { claimSavedData, forgetSavedData } from "../offline/savedData";
 
 export const normalizeRole = (value = "") => {
     const text = value ? value.toString() : "";
@@ -153,6 +154,8 @@ export const useUserStore = create((set, get) => ({
                 department: computedDepartment || user.department || "",
             };
             set({ currentUser: sanitizedUser });
+            // Data saved for offline use belongs to one person only.
+            void claimSavedData(user._id);
             setAuthItem("userToken", user.token || getAuthItem("userToken"));
             setAuthItem("userRole", normalizedRole);
             setAuthItem("userRoleRaw", displayRole);
@@ -184,6 +187,7 @@ export const useUserStore = create((set, get) => ({
         } else {
             set({ currentUser: null });
             clearAuthSession();
+            void forgetSavedData();
         }
     },
 
@@ -191,6 +195,7 @@ export const useUserStore = create((set, get) => ({
     clearUser: () => {
         set({ currentUser: null }); // Clear user state
         clearAuthSession();
+        void forgetSavedData(); // the next person on this computer never sees it
     },
 
     deleteUser: async (uid) => {

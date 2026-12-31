@@ -30,6 +30,12 @@ router.use(optionalAuth);
 // reports and audit log were readable, and tasks editable, by anyone.
 router.use((req, res, next) => (req.user ? next() : res.status(401).json({ success: false, message: 'Please log in.' })));
 
+// Work done while offline arrives once, and never silently overwrites someone else's change.
+const { idempotency, guardOfflineBase } = require('../middleware/offlineSync');
+const ITTask = require('../models/ITTask');
+const currentTask = async (req) => (require('mongoose').isValidObjectId(req.params.id) ? ITTask.findById(req.params.id).lean() : null);
+router.use(idempotency);
+
 const ROLE_KEY = (role) => String(role || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const IT_TEAM = ['admin', 'itmanager', 'itadmin', 'it', 'itstaff', 'itteamleader', 'itleader', 'itofficer'];
 const onlyRoles = (roles, message) => (req, res, next) => (
@@ -94,7 +100,7 @@ router.get('/:id', itController.getTaskById);
 router.post('/', itController.createTask);
 router.post('/:id/comments', itController.addTaskComment);
 router.post('/:id/approve', itController.approveTask);
-router.post('/:id/workflow', itController.updateWorkflow);
+router.post('/:id/workflow', guardOfflineBase(currentTask), itController.updateWorkflow);
 router.post('/:id/external/review', itController.reviewExternalProject);
 router.post('/:id/external/staff-response', itController.respondToExternalProject);
 router.post('/:id/feedback', itController.submitFeedback);
@@ -110,7 +116,7 @@ router.post('/:id/delegate', itIssueController.delegateTask);
 router.post('/:id/review', itIssueController.reviewTask);
 router.post('/:id/kudos', itIssueController.addKudos);
 router.delete('/:id/kudos/:kudosId', itIssueController.removeKudos);
-router.put('/:id', itController.updateTask);
+router.put('/:id', guardOfflineBase(currentTask), itController.updateTask);
 router.delete('/:id', itController.deleteTask);
 
 module.exports = router;

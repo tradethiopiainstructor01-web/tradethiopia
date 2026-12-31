@@ -32,6 +32,12 @@ export default function DesktopBridge() {
     }
   }, [desktop, currentUser?.token, currentUser?.role, pathname, navigate]);
 
+  // Once the portal is saved for offline use, the app may open it without internet.
+  useEffect(() => {
+    if (!desktop || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.ready.then(() => invoke('portal_offline_ready')).catch(() => {});
+  }, [desktop]);
+
   // "Open" on a desktop alert brings the person to the page it is about.
   useEffect(() => {
     if (!desktop) return undefined;
