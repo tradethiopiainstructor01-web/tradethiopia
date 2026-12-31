@@ -89,6 +89,9 @@ import PageLoader from "./components/PageLoader";
 import DesktopBridge from "./desktop/DesktopBridge";
 import DesktopInstallPrompt from "./desktop/DesktopInstallPrompt";
 import OfflineCenter from "./offline/OfflineCenter";
+import AssistantRoot from "./assistant/AssistantRoot";
+const AssistantPage = lazyPage(() => import("./assistant/AssistantPage"));
+const AssistantSettingsPage = lazyPage(() => import("./assistant/AssistantSettingsPage"));
 const SupervisorLayout = lazyPage(() => import("./pages/supervisor/SupervisorLayout.jsx"));
 const SupervisorDashboardPage = lazyPage(() => import("./pages/supervisor/SupervisorDashboardPage.jsx"));
 const SupervisorAccountPage = lazyPage(() => import("./pages/supervisor/SupervisorAccountPage.jsx"));
@@ -193,6 +196,7 @@ function App() {
   return (
     <Suspense fallback={<PageLoader />}>
     <DesktopBridge />
+    <AssistantRoot />
     <DesktopInstallPrompt />
     <OfflineCenter />
     <Routes>
@@ -600,6 +604,8 @@ function App() {
         }
       />
       <Route path="/requests" element={<LayoutWrapper><RequestPage /></LayoutWrapper>} />
+      <Route path="/assistant" element={<ProtectedRoute><AssistantPage /></ProtectedRoute>} />
+      <Route path="/assistant/settings" element={<ProtectedRoute><AssistantSettingsPage /></ProtectedRoute>} />
       <Route
         path="/leave-management"
         element={
