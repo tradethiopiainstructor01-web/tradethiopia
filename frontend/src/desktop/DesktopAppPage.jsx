@@ -8,6 +8,7 @@ import axios from '../services/axiosInstance';
 import { useUserStore } from '../store/user';
 import { getRoleDashboardPath } from '../utils/dashboardAccess';
 import InstallSteps from './InstallSteps';
+import UbuntuInstallGuide from './UbuntuInstallGuide';
 import { detectDesktopOs, FILES } from './desktopOs.mjs';
 import { isDesktopApp } from './isDesktopApp';
 
@@ -142,6 +143,15 @@ export default function DesktopAppPage() {
                     </Flex>
                   ))}
                 </VStack>
+              </Box>
+            </>
+          )}
+
+          {!isDesktopApp() && downloads?.deb && (
+            <>
+              <Divider borderColor={border} />
+              <Box px={{ base: 5, md: 8 }} py={5}>
+                <UbuntuInstallGuide startOpen={os === 'linux'} />
               </Box>
             </>
           )}
