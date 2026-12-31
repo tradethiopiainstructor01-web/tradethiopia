@@ -38,6 +38,22 @@ export default function AssistantRoot() {
     if (token) loadStatus();
   }, [token, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Access can change at any time (the IT Manager opens or closes it): check again
+  // every minute while the page is visible, and when the window comes back into focus.
+  useEffect(() => {
+    if (!token) return undefined;
+    let last = Date.now();
+    const recheck = () => {
+      if (document.hidden || Date.now() - last < 20 * 1000) return;
+      last = Date.now();
+      loadStatus();
+    };
+    const timer = setInterval(recheck, 60 * 1000);
+    window.addEventListener('focus', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    return () => { clearInterval(timer); window.removeEventListener('focus', recheck); document.removeEventListener('visibilitychange', recheck); };
+  }, [token, loadStatus]);
+
   // Alt+A opens and closes (Ctrl+K is the portal's search).
   useEffect(() => {
     if (!canUse) return undefined;
