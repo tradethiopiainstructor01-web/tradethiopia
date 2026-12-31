@@ -15,6 +15,7 @@ The IT workspace is at **/it**. The left sidebar switches sections without leavi
 - **My performance** – your own scores and history.
 - **Team**, **Team performance**, **Department KPIs**, **Reports** – for team leads and the IT Manager.
 - **Employee Requests** – your own HR requests.
+- **Login page** – choose the design of the login page (IT Manager only).
 - **AI assistant** – assistant settings (IT Manager only).
 
 ## How a task moves

@@ -68,6 +68,7 @@ import CheckUpdatesMenuItem from '../../updates/CheckUpdatesMenuItem';
 
 // The assistant's settings live in the IT Workspace, loaded only when opened.
 const AssistantSettings = React.lazy(() => import('../../assistant/AssistantSettingsPage'));
+const LoginDesignSettings = React.lazy(() => import('../../login/LoginDesignSettings'));
 
 const SECTION_TITLES = {
   'fresh-start': 'Fresh start',
@@ -86,13 +87,14 @@ const SECTION_TITLES = {
   profile: 'Profile',
   'employee-requests': 'Employee Requests',
   'ai-settings': 'AI assistant',
+  'login-design': 'Login page',
   'alert-check': 'Alert check',
 };
 
 // IT Officers get their own dashboard and only these sections.
 const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'templates', 'performance', 'reviews', 'profile', 'employee-requests'];
 // The Team Leader's workspace leaves out manager-only pages.
-const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports', 'fresh-start', 'ai-settings'];
+const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports', 'fresh-start', 'ai-settings', 'login-design'];
 const OFFICER_TITLES = { dashboard: 'My dashboard', requests: 'My requests', performance: 'My performance', reviews: 'My performance' };
 
 export default function ITDashboard() {
@@ -461,6 +463,12 @@ export default function ITDashboard() {
         return (
           <React.Suspense fallback={<Flex justify="center" py={16}><Spinner /></Flex>}>
             <AssistantSettings embedded />
+          </React.Suspense>
+        );
+      case 'login-design':
+        return (
+          <React.Suspense fallback={<Flex justify="center" py={16}><Spinner /></Flex>}>
+            <LoginDesignSettings />
           </React.Suspense>
         );
       case 'dashboard':

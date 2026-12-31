@@ -9,6 +9,8 @@ export default defineConfig({
   plugins: [react(), portalGuide()],
   // When this copy was built, shown on the About & updates page.
   define: { 'import.meta.env.VITE_PORTAL_BUILT_AT': JSON.stringify(new Date().toISOString()) },
+  // The 3D library keeps its own file, so a portal update does not download it again.
+  build: { rollupOptions: { output: { manualChunks: (id) => (/node_modules[\\/]three[\\/]/.test(id) ? 'three' : undefined) } } },
   // ES workers allow code-splitting (the eCommerce workbook worker loads xlsx).
   worker: { format: 'es' },
   resolve: {
