@@ -24,6 +24,7 @@ const PORTAL_HOSTS: [&str; 3] = [
 ];
 // Every window must use the same WebView2 options. Tauri's defaults, plus sound without a click
 // so a task alert can chime.
+#[cfg_attr(not(windows), allow(dead_code))]
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 const MAX_ALERTS: usize = 20;
 const TOAST_W: f64 = 372.0;
@@ -97,15 +98,23 @@ impl Alerts {
 
 // ---------- windows ----------
 
+/// WebView2 (Windows) options; WebKitGTK on Ubuntu has none to set.
+fn with_browser_args<'a, R: tauri::Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(BROWSER_ARGS);
+    builder
+}
+
 fn build_main(app: &AppHandle, visible: bool) -> tauri::Result<WebviewWindow> {
     let handle = app.clone();
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    with_browser_args(WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into())))
         .title("Trade Ethiopia")
         .inner_size(1280.0, 800.0)
         .min_inner_size(960.0, 600.0)
         .center()
         .visible(visible)
-        .additional_browser_args(BROWSER_ARGS)
         .on_navigation(move |url| {
             if is_allowed(url) {
                 return true;
@@ -161,7 +170,7 @@ fn show_alert(app: &AppHandle, kind: &'static str, alert: Alert) {
         return;
     }
     let (w, h) = if urgent { (URGENT_W, URGENT_H) } else { (TOAST_W, TOAST_H) };
-    let built = WebviewWindowBuilder::new(app, kind, WebviewUrl::App("alert.html".into()))
+    let built = with_browser_args(WebviewWindowBuilder::new(app, kind, WebviewUrl::App("alert.html".into())))
         .title(if urgent { "Urgent task" } else { "Trade Ethiopia" })
         .inner_size(w, h)
         .resizable(false)
@@ -174,7 +183,6 @@ fn show_alert(app: &AppHandle, kind: &'static str, alert: Alert) {
         .focused(urgent)
         .shadow(true)
         .visible(false)
-        .additional_browser_args(BROWSER_ARGS)
         .build();
     let Ok(window) = built else { return };
     if let Ok(Some(monitor)) = window.primary_monitor() {
@@ -265,7 +273,8 @@ fn first_time(app: &AppHandle, name: &str) -> bool {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Trade Ethiopia", true, None::<&str>)?;
     let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
-    let autostart = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, autostart_on, None::<&str>)?;
+    let autostart_label = if cfg!(windows) { "Start with Windows" } else { "Start when I sign in" };
+    let autostart = CheckMenuItem::with_id(app, "autostart", autostart_label, true, autostart_on, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Trade Ethiopia", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&open, &autostart, &separator, &quit])?;

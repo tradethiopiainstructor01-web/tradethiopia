@@ -68,25 +68,41 @@ const emitDesktopNotifications = async (docs = []) => {
 };
 
 // Where the website sends people to get the app: the newest GitHub release (free hosting).
-// Until an installer has been published, nobody is invited.
+// One file per operating system; the website picks the one for the person's computer.
+// Until a file has been published, nobody on that system is invited.
 const RELEASE_API = 'https://api.github.com/repos/tradethiopiainstructor01-web/tradethiopia/releases/latest';
-const ASSET_NAME = 'TradeEthiopia-Setup.exe';
+const ASSETS = {
+  windows: 'TradeEthiopia-Setup.exe',
+  deb: 'TradeEthiopia-amd64.deb', // Ubuntu, Debian, Mint
+  appimage: 'TradeEthiopia-x86_64.AppImage', // other Linux versions
+};
+const NONE = { windows: '', deb: '', appimage: '' };
 const CHECK_MS = 3600 * 1000;
-let release = { url: '', at: 0 };
+let release = { downloads: NONE, at: 0 };
 let checking = null;
 
-const findDownloadUrl = async () => {
-  if (process.env.DESKTOP_DOWNLOAD_URL) return process.env.DESKTOP_DOWNLOAD_URL;
-  if (Date.now() - release.at < CHECK_MS) return release.url;
-  checking = checking || require('axios').get(RELEASE_API, { timeout: 8000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'trade-ethiopia-portal' } })
-    .then(({ data }) => (data?.assets || []).find((a) => a.name === ASSET_NAME)?.browser_download_url || '')
-    .catch((error) => (error.response?.status === 404 ? '' : release.url)) // keep the last answer when GitHub is unreachable
-    .then((url) => { release = { url, at: Date.now() }; return url; })
-    .finally(() => { checking = null; });
-  return checking;
+const fromRelease = (assets = []) => Object.fromEntries(Object.entries(ASSETS).map(([os, name]) => [
+  os, assets.find((a) => a.name === name)?.browser_download_url || '',
+]));
+
+const findDownloads = async () => {
+  if (Date.now() - release.at >= CHECK_MS) {
+    checking = checking || require('axios').get(RELEASE_API, { timeout: 8000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'trade-ethiopia-portal' } })
+      .then(({ data }) => fromRelease(data?.assets))
+      .catch((error) => (error.response?.status === 404 ? NONE : release.downloads)) // keep the last answer when GitHub is unreachable
+      .then((downloads) => { release = { downloads, at: Date.now() }; return downloads; })
+      .finally(() => { checking = null; });
+    await checking;
+  }
+  // A host of your own can replace the Windows installer.
+  return process.env.DESKTOP_DOWNLOAD_URL ? { ...release.downloads, windows: process.env.DESKTOP_DOWNLOAD_URL } : release.downloads;
 };
 
-/** For the website's invitation: has this person used the desktop app, and is there one to download? */
-const desktopStatus = async (user) => ({ installed: Boolean(user?.desktopAppSeenAt), downloadUrl: await findDownloadUrl() });
+/** For the website's invitation: has this person used the desktop app, and what is there to download? */
+const desktopStatus = async (user) => {
+  const downloads = await findDownloads();
+  // downloadUrl: the Windows installer, for pages loaded before this change.
+  return { installed: Boolean(user?.desktopAppSeenAt), downloads, downloadUrl: downloads.windows };
+};
 
 module.exports = { setDesktopServer, desktopStatus, registerDesktop, emitDesktopNotifications, isUrgentPriority, room };
