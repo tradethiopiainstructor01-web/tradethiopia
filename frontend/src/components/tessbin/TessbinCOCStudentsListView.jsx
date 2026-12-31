@@ -81,6 +81,9 @@ import TessbinCocRegisterStudent from './TessbinCocRegisterStudent';
 import TessbinStudentA4Dossier from './TessbinStudentA4Dossier';
 import TessbinStudentListA4Report from './TessbinStudentListA4Report';
 
+// Teams come from the server (backend/utils/registrarTeams.js).
+const REGISTRAR_LABELS = { ME: 'Me', TESBINN: 'TESBINN', Sales: 'Sales', 'Customer Service': 'Customer Service', Other: 'Others' };
+
 export default function TessbinCOCStudentsListView({ canRegister = false, isRegisterOpen = false, onRegisterOpen, onRegisterClose }) {
   const toast = useToast();
   const [students, setStudents] = useState([]);
@@ -111,7 +114,8 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
   // Puts a newly registered student at the top (without keeping the receipt image in the list).
   const addRegisteredStudent = (student) => {
     const id = student._id || student.id;
-    setStudents((previous) => [{ ...student, cocPaymentScreenshot: '' }, ...previous.filter((record) => (record._id || record.id) !== id)]);
+    const registrarTeam = /tessbin/i.test(currentUser?.role || '') ? 'TESBINN' : 'Other';
+    setStudents((previous) => [{ ...student, registrarTeam, cocPaymentScreenshot: '' }, ...previous.filter((record) => (record._id || record.id) !== id)]);
     onRegisterClose();
   };
 
@@ -123,9 +127,17 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
   const [shiftFilter, setShiftFilter] = useState('ALL');
   const [cocStatusFilter, setCocStatusFilter] = useState('ALL');
   const [completionFilter, setCompletionFilter] = useState('ALL'); // 'ALL', 'COMPLETED', 'IN_PROGRESS'
-  const [registrarFilter, setRegistrarFilter] = useState('ALL'); // 'ALL', 'ME'
+  const [registrarFilter, setRegistrarFilter] = useState('ALL'); // 'ALL', 'ME' or a team name
   const currentUser = useUserStore((state) => state.currentUser);
-  const registeredByMeCount = useMemo(() => students.filter((student) => isRegisteredBy(student, currentUser)).length, [students, currentUser]);
+  const registrarCounts = useMemo(() => {
+    const counts = { ME: 0 };
+    students.forEach((student) => {
+      if (isRegisteredBy(student, currentUser)) counts.ME += 1;
+      const team = student.registrarTeam || 'Other';
+      counts[team] = (counts[team] || 0) + 1;
+    });
+    return counts;
+  }, [students, currentUser]);
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' = latest to oldest (Default)
 
   // Pagination
@@ -332,8 +344,10 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
         if (completionFilter === 'IN_PROGRESS' && isCompleted) return false;
       }
 
-      // 7. Registered by the logged-in user
-      if (registrarFilter === 'ME' && !isRegisteredBy(student, currentUser)) return false;
+      // 7. Registered by the logged-in user, or by a team
+      if (registrarFilter === 'ME') {
+        if (!isRegisteredBy(student, currentUser)) return false;
+      } else if (registrarFilter !== 'ALL' && (student.registrarTeam || 'Other') !== registrarFilter) return false;
 
       return true;
     }).sort((a, b) => {
@@ -824,7 +838,9 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
                   aria-label="Registered by"
                 >
                   <option value="ALL">Registered by: All</option>
-                  <option value="ME">Registered by me ({registeredByMeCount})</option>
+                  {Object.entries(REGISTRAR_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>{label} ({registrarCounts[value] || 0})</option>
+                  ))}
                 </Select>
               </Box>
 
@@ -892,9 +908,9 @@ export default function TessbinCOCStudentsListView({ canRegister = false, isRegi
                     <TagCloseButton onClick={() => setDepartmentFilter('ALL')} />
                   </Tag>
                 )}
-                {registrarFilter === 'ME' && (
+                {registrarFilter !== 'ALL' && (
                   <Tag size="sm" colorScheme="teal" borderRadius="full">
-                    <TagLabel>Registered by me</TagLabel>
+                    <TagLabel>Registered by: {REGISTRAR_LABELS[registrarFilter]}</TagLabel>
                     <TagCloseButton onClick={() => setRegistrarFilter('ALL')} />
                   </Tag>
                 )}
