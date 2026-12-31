@@ -878,10 +878,10 @@ const getStudentRegistrationById = async (req, res) => {
 // Fields the Tessbin admin may set when registering a COC student. Everything else
 // (payment approval, class completion, sales follow-up...) keeps its default.
 const TESSBIN_REGISTRATION_FIELDS = [
-  'clientLocalId', 'fullName', 'gender', 'phone', 'email', 'learningDepartment', 'preferredTimeSlot',
+  'clientLocalId', 'firstName', 'lastName', 'grandfatherName', 'gender', 'phone', 'email', 'learningDepartment', 'preferredTimeSlot',
   'program', 'readinessStatus', 'enrollmentDate', 'trainingEndDate', 'examDate', 'status', 'notes',
   'nationalIdFrontImage', 'nationalIdBackImage', 'passportPhoto', 'educationFile', 'educationFileName',
-  'cocPaymentStatus', 'cocPaymentBank', 'cocPaymentScreenshot',
+  'cocPaymentBank', 'cocPaymentScreenshot',
   'paymentOption', 'paymentBank', 'fsNumber', 'paymentScreenshot',
 ];
 // These are checked by the image and document rules, not by text length.
@@ -898,10 +898,15 @@ const readTessbinRegistration = (source) => {
     if (typeof value !== 'string' || (!TESSBIN_REGISTRATION_FILES.has(field) && value.length > maxLength)) return { error: 'Enter valid student details.' };
     body[field] = value.trim();
   }
-  if (!body.fullName || !body.phone || !body.learningDepartment || !normalizeGender(body.gender)) {
-    return { error: 'Full name, gender, phone number and department are required.' };
+  const nameParts = [body.firstName, body.lastName, body.grandfatherName];
+  if (nameParts.some((part) => !part) || !body.phone || !body.email || !body.learningDepartment || !normalizeGender(body.gender)) {
+    return { error: 'First name, last name, grandfather name, gender, phone number, email and department are required.' };
   }
+  if (!body.cocPaymentBank || !body.cocPaymentScreenshot) return { error: 'The COC payment bank and payment slip are required.' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return { error: 'Enter a valid email address.' };
   if ((body.phone.match(/\d/g) || []).length < 9) return { error: 'Enter a valid phone number.' };
+  body.fullName = nameParts.join(' ').replace(/\s+/g, ' ');
+  body.cocPaymentStatus = 'Paid'; // the slip and bank are always supplied
   return { body };
 };
 

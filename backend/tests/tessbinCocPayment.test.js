@@ -99,13 +99,17 @@ test('completion endpoint rejects invalid values, extra fields, unrelated users 
   assert.equal(baristaCompletion.body.data.classCompleted, true);
 });
 
-const newStudent = { fullName: ' Abebe Kebede Alemu ', gender: 'Male', phone: '0911223344', learningDepartment: 'Barista', cocPaymentStatus: 'Paid', cocPaymentBank: 'CBE' };
+const slip = `data:image/jpeg;base64,${Buffer.from('slip').toString('base64')}`;
+const newStudent = {
+  firstName: ' Abebe ', lastName: 'Kebede', grandfatherName: 'Alemu', gender: 'Male', phone: '0911223344', email: 'abebe@example.com',
+  learningDepartment: 'Barista', cocPaymentBank: 'CBE', cocPaymentScreenshot: slip,
+};
 
 test('Tessbin admin registers a COC student and cannot set other fields', async () => {
   for (const role of ['tessbinadmin', 'Tessbin Admin', 'tessbin_admin']) {
     const { call, created } = setup();
     const result = await call('createStudentRegistration', {
-      ...newStudent, studentId: 'MINE', paymentStatus: 'Paid', classCompleted: true, registeredBy: 'Someone else', syncToSalesFollowup: true,
+      ...newStudent, fullName: 'Other name', cocPaymentStatus: 'Unpaid', studentId: 'MINE', paymentStatus: 'Paid', classCompleted: true, registeredBy: 'Someone else', syncToSalesFollowup: true,
     }, role);
     assert.equal(result.status, 201, result.body.error);
     assert.equal(created.length, 1);
@@ -143,10 +147,10 @@ test('Tessbin admin can add training details and documents, which are validated'
 test('COC registration needs the admin role and complete, valid details', async () => {
   const { call, created } = setup();
   assert.equal((await call('createStudentRegistration', newStudent, 'tessbin')).status, 403);
-  for (const field of ['fullName', 'gender', 'phone', 'learningDepartment']) {
+  for (const field of ['firstName', 'lastName', 'grandfatherName', 'gender', 'phone', 'email', 'learningDepartment', 'cocPaymentBank', 'cocPaymentScreenshot']) {
     assert.equal((await call('createStudentRegistration', { ...newStudent, [field]: '' })).status, 400, field);
   }
-  for (const change of [{ phone: '123' }, { clientLocalId: { $ne: null } }, { cocPaymentScreenshot: 'not an image' }]) {
+  for (const change of [{ phone: '123' }, { email: 'not-an-email' }, { clientLocalId: { $ne: null } }, { cocPaymentScreenshot: 'not an image' }]) {
     assert.equal((await call('createStudentRegistration', { ...newStudent, ...change })).status, 400);
   }
   assert.equal(created.length, 0);
