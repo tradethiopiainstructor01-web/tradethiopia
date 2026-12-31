@@ -36,7 +36,7 @@ export default function PushNotifications({ banner = false }) {
     try {
       setState(await action(currentUser));
     } catch (error) {
-      toast({ status: 'error', title: 'Could not change notifications', description: error?.response?.data?.message || 'Check your connection and try again.', duration: 5000 });
+      toast({ status: 'error', title: 'Could not change notifications', description: error?.response?.data?.message || (error?.response ? 'The server could not save this device.' : error?.name === 'NotAllowedError' ? 'This browser refused. Allow notifications for this site, then try again.' : 'Check your connection and try again.'), duration: 5000 });
     } finally {
       setBusy(false);
     }

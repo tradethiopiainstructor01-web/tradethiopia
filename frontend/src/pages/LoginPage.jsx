@@ -3,7 +3,6 @@ import {
     Box,
     Button,
     Checkbox,
-    Divider,
     Flex,
     FormControl,
     HStack,
@@ -17,8 +16,6 @@ import {
 } from '@chakra-ui/react';
 import Particles from 'react-tsparticles';
 import { useNavigate } from 'react-router-dom';
-import { FaMicrosoft } from 'react-icons/fa';
-import { FcGoogle } from 'react-icons/fc';
 import { FiEye, FiEyeOff } from 'react-icons/fi';
 import { useUserStore, normalizeRole } from '../store/user'; // Update the path if necessary
 import axiosInstance from '../services/axiosInstance';
@@ -330,22 +327,8 @@ const handleLogin = async (event) => {
                             Sign In
                         </Button>
                         </form>
-                        <HStack my={3.5}>
-                            <Divider borderColor="rgba(255,255,255,0.18)" />
-                            <Text color="rgba(255,255,255,0.72)" fontSize="12px" fontWeight="700" whiteSpace="nowrap">or continue with</Text>
-                            <Divider borderColor="rgba(255,255,255,0.18)" />
-                        </HStack>
-                        <HStack justify="center" spacing={5}>
-                            <Button w="48px" h="48px" minW="48px" p={0} borderRadius="full" bg="white" borderWidth="1px" borderColor="rgba(255,255,255,0.35)" boxShadow="0 8px 20px rgba(0,0,0,0.18)" fontSize="24px" _hover={{ transform: 'translateY(-2px)' }} transition="transform 0.2s ease">
-                                <FcGoogle />
-                            </Button>
-                            <Button w="48px" h="48px" minW="48px" p={0} borderRadius="full" bg="white" borderWidth="1px" borderColor="rgba(255,255,255,0.35)" boxShadow="0 8px 20px rgba(0,0,0,0.18)" fontSize="19px" _hover={{ transform: 'translateY(-2px)' }} transition="transform 0.2s ease">
-                                <FaMicrosoft color="#00A4EF" />
-                            </Button>
-                        </HStack>
-
-                        <Text textAlign="center" mt={3.5} pb={1} fontSize="12px" color="rgba(255,255,255,0.78)" fontWeight="700">
-                            Don&apos;t have an account? <Box as="span" color="#D99A00" fontWeight="900" cursor="pointer" _hover={{ textDecoration: 'underline' }}>Sign Up</Box>
+                        <Text textAlign="center" mt={4} pb={1} fontSize="12px" color="rgba(255,255,255,0.78)" fontWeight="700">
+                            Accounts are created by HR. Need one? Ask HR.
                         </Text>
                     </Flex>
 

@@ -2,7 +2,7 @@
 const webpush = require('web-push');
 const PushKey = require('../models/PushKey');
 const PushSubscription = require('../models/PushSubscription');
-const { encrypt, decrypt } = require('./itVault');
+const { encrypt, decrypt, keyFingerprint } = require('./itVault');
 
 const SUBJECT = 'https://www.tradeethiopian.com';
 const MAX_DEVICES = 10;
@@ -17,18 +17,27 @@ const isPushEndpoint = (value) => {
   } catch { return false; }
 };
 
+const tryDecrypt = (value) => { try { return decrypt(value); } catch { return null; } };
+
+// Servers that share the database (live, the Vercel backend, local dev) may hold
+// different vault keys. Each vault key gets its own key pair, so one server can never
+// lock another out by saving a key pair that the other cannot decrypt.
 let cached = null;
 const getKeys = async () => {
   if (cached) return cached;
-  let row = await PushKey.findOne({ name: 'vapid' }).lean();
+  const name = `vapid:${keyFingerprint()}`;
+  let row = await PushKey.findOne({ name }).lean();
   if (!row) {
-    const fresh = webpush.generateVAPIDKeys();
+    // Keep the first key pair (named 'vapid') when this server can read it, so devices stay connected.
+    const legacy = await PushKey.findOne({ name: 'vapid' }).lean();
+    const legacyPrivate = legacy && tryDecrypt(legacy.privateKeyEnc);
+    const pair = legacyPrivate ? { publicKey: legacy.publicKey, privateKey: legacyPrivate } : webpush.generateVAPIDKeys();
     try {
       await PushKey.init(); // the unique index must exist, so two servers cannot both create a key
-      row = (await PushKey.create({ name: 'vapid', publicKey: fresh.publicKey, privateKeyEnc: encrypt(fresh.privateKey) })).toObject();
+      row = (await PushKey.create({ name, publicKey: pair.publicKey, privateKeyEnc: encrypt(pair.privateKey) })).toObject();
     } catch (error) {
       if (error.code !== 11000) throw error;
-      row = await PushKey.findOne({ name: 'vapid' }).lean(); // another server was first
+      row = await PushKey.findOne({ name }).lean(); // another server was first
     }
   }
   cached = { publicKey: row.publicKey, privateKey: decrypt(row.privateKeyEnc) };

@@ -19,12 +19,24 @@ const keyBytes = (base64url) => {
   return Uint8Array.from(window.atob(base64), (c) => c.charCodeAt(0));
 };
 
+const sameKey = (buffer, bytes) => {
+  if (!buffer) return true; // the browser does not say; keep the subscription
+  const a = new Uint8Array(buffer);
+  return a.length === bytes.length && a.every((v, i) => v === bytes[i]);
+};
+
 const connect = async (token, welcome) => {
   await navigator.serviceWorker.register('/push-sw.js');
   const reg = await navigator.serviceWorker.ready;
   const { data } = await axios.get(`${API()}/key`, auth(token));
-  const sub = (await reg.pushManager.getSubscription())
-    || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(data.publicKey) });
+  const key = keyBytes(data.publicKey);
+  let sub = await reg.pushManager.getSubscription();
+  // A subscription made for an older server key would never receive anything: replace it.
+  if (sub && !sameKey(sub.options?.applicationServerKey, key)) {
+    await sub.unsubscribe();
+    sub = null;
+  }
+  sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   await axios.post(`${API()}/subscribe`, { subscription: sub.toJSON(), welcome }, auth(token));
 };
 

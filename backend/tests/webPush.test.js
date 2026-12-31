@@ -11,10 +11,11 @@ const { isPushEndpoint, subscribe, pushNotifications, getKeys } = require('../se
 let devices = [];
 let sent = [];
 let answer = async () => {};
+let rows = {};
 let stored = null;
 PushKey.init = async () => {};
-PushKey.findOne = () => ({ lean: async () => stored });
-PushKey.create = async (row) => { stored = row; return { toObject: () => row }; };
+PushKey.findOne = ({ name }) => ({ lean: async () => rows[name] || null });
+PushKey.create = async (row) => { rows[row.name] = row; stored = row; return { toObject: () => row }; };
 PushSubscription.find = ({ user }) => ({ lean: async () => devices.filter((d) => d.user === String(user)) });
 PushSubscription.deleteOne = async ({ _id }) => { devices = devices.filter((d) => d._id !== _id); };
 webpush.sendNotification = async (sub, payload) => { sent.push([sub.endpoint, JSON.parse(payload)]); return answer(sub); };
@@ -47,4 +48,24 @@ test('a removed browser is forgotten; a temporary failure is not', async () => {
 test('the private key is stored encrypted', async () => {
   const keys = await getKeys();
   assert.ok(keys.privateKey && !JSON.stringify(stored).includes(keys.privateKey));
+});
+
+test('a key pair saved by a server with a different vault key does not break this one', async () => {
+  // Another server (other IT_VAULT_KEY) saved the first key pair; this server cannot decrypt it.
+  const vault = require('../services/itVault');
+  process.env.IT_VAULT_KEY = 'another-server';
+  rows = { vapid: { name: 'vapid', publicKey: 'other-public', privateKeyEnc: vault.encrypt('other-private') } };
+  process.env.IT_VAULT_KEY = 'test-only';
+  delete require.cache[require.resolve('../services/webPush')];
+  const keys = await require('../services/webPush').getKeys();
+  assert.notEqual(keys.publicKey, 'other-public');
+  assert.ok(keys.privateKey);
+  assert.equal(rows.vapid.publicKey, 'other-public', 'the other server keeps its key pair');
+});
+
+test('the first key pair is kept when this server can read it', async () => {
+  const vault = require('../services/itVault');
+  rows = { vapid: { name: 'vapid', publicKey: 'shared-public', privateKeyEnc: vault.encrypt('shared-private') } };
+  delete require.cache[require.resolve('../services/webPush')];
+  assert.deepEqual(await require('../services/webPush').getKeys(), { publicKey: 'shared-public', privateKey: 'shared-private' });
 });
