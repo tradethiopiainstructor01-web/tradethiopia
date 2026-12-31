@@ -33,6 +33,7 @@ import { useEffect, useState, useMemo } from "react";
 import axios from "axios";
 import ChatLauncher from "./chat/ChatLauncher";
 import NotificationBall from "./notifications/NotificationBall";
+import CheckUpdatesMenuItem from '../updates/CheckUpdatesMenuItem';
 
 /* ─── route → breadcrumb name map ─── */
 const routeNameMap = {
@@ -232,6 +233,7 @@ const NavbarPage = ({ sidebarWidth = "0px" }) => {
                             >
                                 My Profile
                             </MenuItem>
+                            <CheckUpdatesMenuItem borderRadius="lg" fontSize="sm" mt={1} />
                             <MenuItem 
                                 icon={<Icon as={FiLogOut} boxSize={4} />} 
                                 borderRadius="lg" 

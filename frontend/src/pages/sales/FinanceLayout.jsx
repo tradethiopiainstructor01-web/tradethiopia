@@ -54,6 +54,7 @@ import { keyframes } from '@emotion/react';
 import apiClient from '../../utils/apiClient';
 import { getLatestRequestTimestamp, getRequestCreatedAt, markTeamRequestsAsRead, getTeamRequestsLastSeenAt } from '../../utils/teamRequestHelpers';
 import { getNotifications } from '../../services/notificationService';
+import CheckUpdatesMenuItem from '../../updates/CheckUpdatesMenuItem';
 
 const bellPulse = keyframes`
   0% {
@@ -571,6 +572,7 @@ const FinanceLayout = ({ children }) => {
                       <Text fontSize="xs" color="gray.500">{currentUser?.role || "Role not available"}</Text>
                     </Box>
                     <MenuDivider />
+                    <CheckUpdatesMenuItem />
                     <MenuItem onClick={handleLogout}>Logout</MenuItem>
                   </MenuList>
                 </Menu>

@@ -43,6 +43,7 @@ import {
 import { getNotifications } from "../../services/notificationService";
 import { useUserStore } from "../../store/user";
 import { isReportLeader } from "../../utils/departmentReports";
+import CheckUpdatesMenuItem from '../../updates/CheckUpdatesMenuItem';
 
 const normalizeRoleValue = (value = "") =>
   value.toString().trim().toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -594,6 +595,7 @@ const SSidebar = ({ isCollapsed: collapsedProp, toggleCollapse: toggleProp, acti
                   </Box>
                   <Divider my={1} borderColor="rgba(255, 255, 255, 0.08)" />
                   <MenuItem as={RouterLink} to="/employee-info" icon={<FiUser />} bg="transparent" _hover={{ bg: "rgba(255,255,255,0.08)", color: "#95d5b2" }}>Profile</MenuItem>
+                  <CheckUpdatesMenuItem bg="transparent" _hover={{ bg: "rgba(255,255,255,0.08)", color: "#95d5b2" }} />
                   <MenuItem onClick={handleLogout} color="#f87171" icon={<FiLogOut />} bg="transparent" _hover={{ bg: "rgba(239, 68, 68, 0.15)", color: "#ef4444" }}>Sign out</MenuItem>
                 </MenuList>
               </Portal>

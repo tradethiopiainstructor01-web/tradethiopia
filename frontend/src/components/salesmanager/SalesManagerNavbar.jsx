@@ -43,6 +43,7 @@ import {
   FiCheck
 } from 'react-icons/fi';
 import ChatLauncher from '../chat/ChatLauncher';
+import CheckUpdatesMenuItem from '../../updates/CheckUpdatesMenuItem';
 
 const SalesManagerNavbar = ({ onMenuClick, onToggleSidebar, isSidebarCollapsed }) => {
   const navigate = useNavigate();
@@ -472,6 +473,7 @@ const SalesManagerNavbar = ({ onMenuClick, onToggleSidebar, isSidebarCollapsed }
               <MenuItem icon={<FiHelpCircle size={16} />}>
                 Help & Support
               </MenuItem>
+              <CheckUpdatesMenuItem iconSize={16} />
               <Divider my={1} />
               <MenuItem 
                 icon={<FiLogOut size={16} />}
