@@ -90,6 +90,7 @@ import DesktopBridge from "./desktop/DesktopBridge";
 import DesktopInstallPrompt from "./desktop/DesktopInstallPrompt";
 import OfflineCenter from "./offline/OfflineCenter";
 import AssistantRoot from "./assistant/AssistantRoot";
+import UpdateWatcher from "./components/UpdateWatcher";
 const AssistantPage = lazyPage(() => import("./assistant/AssistantPage"));
 const AssistantSettingsPage = lazyPage(() => import("./assistant/AssistantSettingsPage"));
 const SupervisorLayout = lazyPage(() => import("./pages/supervisor/SupervisorLayout.jsx"));
@@ -197,6 +198,7 @@ function App() {
     <Suspense fallback={<PageLoader />}>
     <DesktopBridge />
     <AssistantRoot />
+    <UpdateWatcher />
     <DesktopInstallPrompt />
     <OfflineCenter />
     <Routes>

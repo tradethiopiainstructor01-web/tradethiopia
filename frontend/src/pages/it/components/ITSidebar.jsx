@@ -32,6 +32,9 @@ import {
   FiUser,
   FiUsers,
 } from 'react-icons/fi';
+import { HiOutlineSparkles } from 'react-icons/hi';
+import { useNavigate } from 'react-router-dom';
+import { useAssistantStore } from '../../../assistant/assistantStore';
 
 /* ─── Classic Forest-Green Palette (exact match to HR Sidebar) ─── */
 const SIDEBAR_BG = '#1a2e22';
@@ -127,6 +130,9 @@ export default function ITSidebar({
       ? userPhoto
       : undefined;
   const displayName = currentUser?.fullName || currentUser?.username || 'IT Workspace';
+  const navigate = useNavigate();
+  // Only the IT Manager manages the AI assistant (the server decides who that is).
+  const isAssistantManager = useAssistantStore((s) => Boolean(s.status?.isManager));
 
   return (
     <Box
@@ -362,6 +368,16 @@ export default function ITSidebar({
           </>
         )}
           </>
+        )}
+
+        {isAssistantManager && (
+          <SidebarItem
+            label="AI assistant settings"
+            icon={HiOutlineSparkles}
+            isActive={false}
+            onClick={() => navigate('/assistant/settings')}
+            isCollapsed={isCollapsed}
+          />
         )}
 
         <SectionLabel label="Account" isCollapsed={isCollapsed} />
