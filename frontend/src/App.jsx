@@ -89,6 +89,8 @@ import PageLoader from "./components/PageLoader";
 import DesktopBridge from "./desktop/DesktopBridge";
 import DesktopInstallPrompt from "./desktop/DesktopInstallPrompt";
 import DesktopAppPage from "./desktop/DesktopAppPage";
+import AlertCheckPage from "./alertCheck/AlertCheckPage";
+import AlertReceivedPage from "./alertCheck/AlertReceivedPage";
 const UpdatesPage = lazyPage(() => import("./updates/UpdatesPage"));
 import OfflineCenter from "./offline/OfflineCenter";
 import AssistantRoot from "./assistant/AssistantRoot";
@@ -168,7 +170,7 @@ function LayoutWrapper({ children }) {
   const isHrOrAdmin = ['admin', 'hr', 'coo', 'ceo'].includes(normalizedRole);
 
   const noNavSidebarRoutes = [
-    "/", "/login", "/desktop-app", "/updates", "/secondpage", "/employee-info",
+    "/", "/login", "/desktop-app", "/alert-check", "/alert-received", "/updates", "/secondpage", "/employee-info",
     ...(isHrOrAdmin ? [] : ["/employee-file-upload"]),
     "/thirdpage", "/ttv", "/fourthpage", "/fifthpage", "/exam", "/sdashboard", "/sales", "/sales/dashboard", "/finance-dashboard", "/finance-dashboard/reports", "/finance-dashboard/sales-followup",
     "/finance-dashboard/inventory", "/finance-dashboard/orders", "/finance-dashboard/pricing", "/finance-dashboard/revenue", "/finance-dashboard/purchase",
@@ -206,6 +208,8 @@ function App() {
       <Route path="/" element={<WelcomePage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/desktop-app" element={<DesktopAppPage />} />
+      <Route path="/alert-check" element={<RoleProtectedRoute allowedRoles={["admin", "ceo", "coo", "hr", "IT Manager", "IT Team Leader"]}><AlertCheckPage /></RoleProtectedRoute>} />
+      <Route path="/alert-received/:id" element={<ProtectedRoute><AlertReceivedPage /></ProtectedRoute>} />
       <Route path="/updates" element={<UpdatesPage />} />
       <Route path="/InfoForm" element={<InfoForm />} />
       <Route path="/secondpage" element={<ApprovedOnboardingRoute><SecondPage /></ApprovedOnboardingRoute>} />

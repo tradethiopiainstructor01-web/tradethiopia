@@ -96,6 +96,7 @@ const io = socketIo(server, {
 });
 setSocketServer(io);
 require('./services/desktopEvents').setDesktopServer(io);
+require('./services/alertCheck').setAlertCheckServer(io);
 
 // Store connected users
 const connectedUsers = new Map();
