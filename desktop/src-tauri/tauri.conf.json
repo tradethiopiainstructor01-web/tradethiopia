@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Trade Ethiopia",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "identifier": "com.tradeethiopian.portal",
   "build": {
     "frontendDist": "../web"
@@ -15,25 +15,40 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis",
+      "deb",
+      "appimage"
+    ],
     "publisher": "Trade Ethiopia Group",
     "copyright": "© Trade Ethiopia Group",
     "category": "Business",
-    "shortDescription": "Trade Ethiopia portal",
-    "longDescription": "The Trade Ethiopia staff portal for Windows: starts with the computer, stays in the tray and shows new tasks at once.",
+    "shortDescription": "Trade Ethiopia staff portal",
+    "longDescription": "The Trade Ethiopia staff portal for the desktop: starts with the computer, stays in the tray and shows new tasks at once.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
+      "icons/icon.png",
       "icons/icon.ico"
     ],
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
       "nsis": {
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
         "headerImage": "installer/header.bmp",
         "sidebarImage": "installer/sidebar.bmp"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libayatana-appindicator3-1"
+        ],
+        "section": "utils"
       }
     }
   }

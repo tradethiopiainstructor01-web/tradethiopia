@@ -1,6 +1,6 @@
-# Trade Ethiopia desktop app (Windows)
+# Trade Ethiopia desktop app (Windows and Ubuntu)
 
-The staff portal in its own window, built with [Tauri](https://tauri.app). It is free, light (about 10 MB to install) and uses the Edge WebView2 that comes with Windows.
+The staff portal in its own window, built with [Tauri](https://tauri.app). It is free and light (about 2 MB to download). It uses the Edge WebView2 that comes with Windows, and WebKitGTK on Ubuntu.
 
 ## What it does
 - **Opens the portal.** Each person signs in with the account HR gave them and lands on their own dashboard. Portal updates appear at once, with no reinstall.
@@ -23,10 +23,19 @@ npm run dev        # run it without installing
 ```
 To test against a local portal, set `TE_PORTAL_URL=http://localhost:5173` before `npm run dev`.
 
-## How staff get it
-The website invites signed-in people on a Windows computer to install the app, with a card at the bottom right and a **Download for Windows** button. "Later" hides the card for 3 days. Once someone has signed in through the app, the website stops asking, in every browser.
+## Files
+| System | File | How to install |
+|---|---|---|
+| Windows 10/11 | `TradeEthiopia-Setup.exe` | Open it (SmartScreen: **More info → Run anyway**) |
+| Ubuntu 22.04+ / Debian / Mint | `TradeEthiopia-amd64.deb` | Open it in the App Center and choose **Install**, or `sudo apt install ./TradeEthiopia-amd64.deb` |
+| Other Linux (x86_64) | `TradeEthiopia-x86_64.AppImage` | Allow it to run as a program, then open it |
 
-The button downloads `TradeEthiopia-Setup.exe` from the newest GitHub release. The invitation appears only once such a release exists (the server checks GitHub at most once an hour), so it starts by itself after the first `desktop-v…` tag. To host the installer somewhere else, set `DESKTOP_DOWNLOAD_URL` on the backend.
+On Ubuntu the app runs through XWayland, so the popups can sit in the corner and the middle of the screen (Wayland does not let apps place their own windows).
+
+## How staff get it
+The website recognises the computer's operating system and offers the right file: the installer on Windows, the `.deb` on Ubuntu (with the AppImage as an alternative). It invites signed-in people to install the app, with a card at the bottom right. "Later" hides the card for 3 days. Once someone has signed in through the app, the website stops asking, in every browser.
+
+The button downloads from the newest GitHub release. On each system the invitation appears only once a file for it exists (the server checks GitHub at most once an hour), so it starts by itself after the first `desktop-v…` tag. To host the installer somewhere else, set `DESKTOP_DOWNLOAD_URL` on the backend.
 
 ## Logo
 `src-tauri/app-icon.png` is the source of every icon. After changing it, run `npm run icons`.

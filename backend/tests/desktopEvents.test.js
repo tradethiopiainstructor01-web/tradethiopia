@@ -80,7 +80,7 @@ test('signing in through the app is remembered, so the website stops inviting', 
   assert.deepEqual(seenWrites, [['newbie', true]], 'written once, not on every connection');
 });
 
-test('the website invites only once an installer is published', async () => {
+test('the website invites only once an installer for that system is published', async () => {
   const axios = require('axios');
   const realGet = axios.get;
   let calls = 0;
@@ -89,13 +89,18 @@ test('the website invites only once an installer is published', async () => {
   try {
     delete require.cache[require.resolve('../services/desktopEvents')];
     let { desktopStatus: status } = require('../services/desktopEvents');
-    assert.deepEqual(await status({ desktopAppSeenAt: null }), { installed: false, downloadUrl: '' }, 'no release yet');
+    assert.deepEqual(await status({ desktopAppSeenAt: null }), { installed: false, downloads: { windows: '', deb: '', appimage: '' }, downloadUrl: '' }, 'no release yet');
 
     delete require.cache[require.resolve('../services/desktopEvents')];
     ({ desktopStatus: status } = require('../services/desktopEvents'));
-    answer = async () => ({ data: { assets: [{ name: 'other.zip', browser_download_url: 'https://x/other.zip' }, { name: 'TradeEthiopia-Setup.exe', browser_download_url: 'https://github.com/r/releases/download/v1/TradeEthiopia-Setup.exe' }] } });
+    const url = (name) => `https://github.com/r/releases/download/v1/${name}`;
+    answer = async () => ({ data: { assets: ['other.zip', 'TradeEthiopia-Setup.exe', 'TradeEthiopia-amd64.deb', 'TradeEthiopia-x86_64.AppImage'].map((name) => ({ name, browser_download_url: url(name) })) } });
     const first = await status({ desktopAppSeenAt: new Date() });
-    assert.deepEqual(first, { installed: true, downloadUrl: 'https://github.com/r/releases/download/v1/TradeEthiopia-Setup.exe' });
+    assert.deepEqual(first, {
+      installed: true,
+      downloads: { windows: url('TradeEthiopia-Setup.exe'), deb: url('TradeEthiopia-amd64.deb'), appimage: url('TradeEthiopia-x86_64.AppImage') },
+      downloadUrl: url('TradeEthiopia-Setup.exe'),
+    }, 'one file per operating system');
     const before = calls;
     await status({});
     assert.equal(calls, before, 'GitHub is asked at most once an hour');
