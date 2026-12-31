@@ -112,11 +112,18 @@ const findDownloads = async () => {
   return process.env.DESKTOP_DOWNLOAD_URL ? { ...release.downloads, windows: process.env.DESKTOP_DOWNLOAD_URL } : release.downloads;
 };
 
-/** For the website's invitation: has this person used the desktop app, and what is there to download? */
+// The app checks in every time it connects (at most once an hour is saved), so a
+// running app always counts as installed. After this long without a check-in it is
+// treated as removed, and the website offers the download again.
+const INSTALLED_DAYS = 30;
+
+/** For the website's invitation: does this person have the desktop app, and what is there to download? */
 const desktopStatus = async (user) => {
   const downloads = await findDownloads();
+  const seen = user?.desktopAppSeenAt ? new Date(user.desktopAppSeenAt).getTime() : 0;
+  const installed = Boolean(seen) && Date.now() - seen < INSTALLED_DAYS * 86400000;
   // downloadUrl: the Windows installer, for pages loaded before this change.
-  return { installed: Boolean(user?.desktopAppSeenAt), downloads, downloadUrl: downloads.windows };
+  return { installed, downloads, downloadUrl: downloads.windows };
 };
 
 module.exports = { setDesktopServer, desktopStatus, findDownloads, registerDesktop, emitDesktopNotifications, recentForDesktop, isUrgentPriority, room };
