@@ -10,8 +10,8 @@ test('student list returns existing students without awaiting historical repairs
   let scheduled = 0;
   let pipeline;
   const dependencies = {
-    mongoose: {}, crypto: {},
-    '../models/StudentRegistration': { aggregate: async (stages) => {
+    mongoose: { Types: { ObjectId: Object.assign(function ObjectId(id) { this.id = id; }, { isValid: () => true }) } }, crypto: {}, '../utils/salesActivity': {},
+    '../models/StudentRegistration': { find: () => ({ select: () => ({ sort: () => ({ lean: async () => [{ _id: 's1' }] }) }) }), aggregate: async (stages) => {
       pipeline = stages;
       return [{ _id: 's1', fullName: 'Student', hasPassportPhoto: true }];
     } },

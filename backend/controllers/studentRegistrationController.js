@@ -638,14 +638,14 @@ const canAccessStudentRecord = (student, user) => {
 // attachment-free student list (see utils/listCache).
 const CACHEABLE_LIST_PARAMS = new Set(['workspace', 'sortOrder', 'sort', 'autoSync']);
 
-const loadListedStudents = (match = {}) => StudentRegistration.aggregate([
+const loadListedStudents = (match) => StudentRegistration.aggregate([
   { $match: match },
   ...require('../utils/studentListProjection').studentListProjection,
 ]);
 
 const studentListCache = createListCache({
   name: 'Student list',
-  load: () => loadListedStudents(),
+  loadIds: async () => (await StudentRegistration.find({}).select('_id').sort({ _id: 1 }).lean()).map(({ _id }) => _id),
   loadMany: (ids) => loadListedStudents({
     _id: { $in: ids.filter((id) => mongoose.Types.ObjectId.isValid(id)).map((id) => new mongoose.Types.ObjectId(id)) },
   }),

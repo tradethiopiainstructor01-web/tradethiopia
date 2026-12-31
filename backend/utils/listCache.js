@@ -25,19 +25,70 @@ const attachListEvents = (schema) => {
   return events;
 };
 
+// Snapshots live in the user's cache folder because /tmp is emptied on reboot.
+// Falls back to the temp folder where the home folder is not writable (Vercel).
+let snapshotFolder = null;
+const getSnapshotFolder = () => {
+  if (snapshotFolder) return snapshotFolder;
+  snapshotFolder = os.tmpdir();
+  if (!process.env.VERCEL) {
+    try {
+      const folder = path.join(os.homedir(), '.cache', 'tradethiopia');
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+      fs.accessSync(folder, fs.constants.W_OK);
+      snapshotFolder = folder;
+    } catch (_) { /* keep the temp folder */ }
+  }
+  return snapshotFolder;
+};
+
+const CHUNK_SIZE = 500;
+const CHUNK_WORKERS = 4;
+const CHUNK_ATTEMPTS = 5;
+
+const withRetry = async (task, retryDelayMs) => {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await task();
+    } catch (error) {
+      if (attempt >= CHUNK_ATTEMPTS) throw error;
+      await new Promise((resolve) => { setTimeout(resolve, retryDelayMs * attempt); });
+    }
+  }
+};
+
+// Reads a big list in small parts, so a dropped connection repeats one part only.
+const loadInChunks = async (loadIds, loadMany, retryDelayMs = 1000) => {
+  const ids = (await withRetry(loadIds, retryDelayMs)).map(String);
+  const chunks = [];
+  for (let start = 0; start < ids.length; start += CHUNK_SIZE) chunks.push(ids.slice(start, start + CHUNK_SIZE));
+  const results = new Array(chunks.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: CHUNK_WORKERS }, async () => {
+    while (next < chunks.length) {
+      const index = next;
+      next += 1;
+      results[index] = await withRetry(() => loadMany(chunks[index]), retryDelayMs);
+    }
+  }));
+  return results.flat();
+};
+
 // In-memory copy of a whole collection list. Reading thousands of records from
 // Atlas can take longer than a client timeout on slow links, so list requests are
 // answered from memory. Change events patch single records immediately; after the
 // TTL a stale copy is served while a background reload runs.
 //
-// With `snapshotName`, the list is also saved to the OS temp folder so a restart
+// With `snapshotName`, the list is also saved to disk so a restart
 // (nodemon reload, serverless cold start) serves the saved copy instantly while
 // the fresh list loads in the background.
-const createListCache = ({ name, load, loadMany, events, ttlMs = 2 * 60 * 1000, snapshotName }) => {
-  const state = { byId: null, loadedAt: 0, loading: null, dirtyIds: new Set(), patches: new Set(), mustReload: false };
+//
+// Give `loadIds` instead of `load` to read a big list in parts through `loadMany`.
+const createListCache = ({ name, load, loadIds, loadMany, events, ttlMs = 2 * 60 * 1000, snapshotName, retryDelayMs }) => {
+  const state = { byId: null, loadedAt: 0, loadTookMs: 0, loading: null, dirtyIds: new Set(), patches: new Set(), mustReload: false };
   // Keyed by database so different environments never share a snapshot.
   const snapshotFile = snapshotName && process.env.MONGO_URI
-    ? path.join(os.tmpdir(), `tradethiopia-${snapshotName}-${crypto.createHash('sha1').update(process.env.MONGO_URI).digest('hex').slice(0, 12)}.json`)
+    ? path.join(getSnapshotFolder(), `tradethiopia-${snapshotName}-${crypto.createHash('sha1').update(process.env.MONGO_URI).digest('hex').slice(0, 12)}.json`)
     : null;
   let snapshotRead = null;
   let snapshotTimer = null;
@@ -66,7 +117,7 @@ const createListCache = ({ name, load, loadMany, events, ttlMs = 2 * 60 * 1000, 
       if (!state.byId) return;
       const tempFile = `${snapshotFile}.${process.pid}.tmp`;
       try {
-        await fs.promises.writeFile(tempFile, JSON.stringify([...state.byId.values()]));
+        await fs.promises.writeFile(tempFile, JSON.stringify([...state.byId.values()]), { mode: 0o600 });
         await fs.promises.rename(tempFile, snapshotFile);
       } catch (error) {
         console.warn(`${name} snapshot could not be saved:`, error.message);
@@ -115,7 +166,9 @@ const createListCache = ({ name, load, loadMany, events, ttlMs = 2 * 60 * 1000, 
     state.dirtyIds.clear();
     state.mustReload = false;
     state.loading = (async () => {
-      const docs = await load();
+      const startedAt = Date.now();
+      const docs = await (loadIds ? loadInChunks(loadIds, loadMany, retryDelayMs) : load());
+      state.loadTookMs = Date.now() - startedAt;
       state.byId = new Map(docs.map((doc) => [String(doc._id), doc]));
       state.loadedAt = Date.now();
       const dirtyIds = [...state.dirtyIds];
@@ -135,7 +188,8 @@ const createListCache = ({ name, load, loadMany, events, ttlMs = 2 * 60 * 1000, 
     if (!state.byId) await readSnapshot();
     // Untraceable local writes must be visible on the next read, so wait for them.
     if (!state.byId || state.mustReload) return reload();
-    if (Date.now() - state.loadedAt > ttlMs) refreshInBackground();
+    // On a slow link, back-to-back reloads would fill the connection; space them out.
+    if (Date.now() - state.loadedAt > Math.max(ttlMs, state.loadTookMs * 3)) refreshInBackground();
     // Writes that just finished must be visible to the read that follows them.
     if (state.patches.size) await Promise.all([...state.patches]);
     return state.byId;
