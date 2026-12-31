@@ -253,3 +253,58 @@ test('when every model is out of quota the error says daily, so the person gets 
   provider.streamTurn = async function* fake() { throw new ProviderError('daily', 'quota'); }; // eslint-disable-line require-yield
   await assert.rejects(runAgent({ user: officer, authorization: 'Bearer t', settings: freeSettings, apiKey: 'k', history: [], text: 'hi', emit: () => {} }), (e) => e.kind === 'daily');
 });
+
+// ----- Gemini REST provider, with a fake fetch -----
+const realGemini = (() => { delete require.cache[require.resolve('../ai/providers/gemini')]; return require('../ai/providers/gemini'); })();
+
+const sseResponse = (frames) => {
+  const text = frames.map((f) => `data: ${JSON.stringify(f)}\r\n\r\n`).join('');
+  // Split in awkward places to prove frames are rebuilt correctly.
+  const chunks = [text.slice(0, 7), text.slice(7, 40), text.slice(40)].map((s) => Buffer.from(s));
+  return { ok: true, status: 200, body: (async function* gen() { for (const c of chunks) yield c; }()) };
+};
+
+test('provider: streams text, keeps function calls with their signatures, counts tokens; key in header only', async () => {
+  const seen = [];
+  global.fetch = async (url, init) => {
+    seen.push({ url, init });
+    return sseResponse([
+      { candidates: [{ content: { parts: [{ text: 'Hel' }] } }] },
+      { candidates: [{ content: { parts: [{ text: 'lo' }, { functionCall: { name: 'it_my_work', args: {} }, thoughtSignature: 'abc' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 3, thoughtsTokenCount: 2 } },
+    ]);
+  };
+  const events = [];
+  for await (const ev of realGemini.streamTurn({ apiKey: 'SECRET-KEY', model: 'gemini-3.8-flash', systemInstruction: 'rules', contents: [{ role: 'user', parts: [{ text: 'hi' }] }], functionDeclarations: [{ name: 'it_my_work', description: 'x', parametersJsonSchema: { type: 'object', properties: {} } }] })) events.push(ev);
+  assert.deepStrictEqual(events.filter((e) => e.type === 'text').map((e) => e.text), ['Hel', 'lo']);
+  const end = events.at(-1);
+  assert.strictEqual(end.calls[0].name, 'it_my_work');
+  assert.strictEqual(end.parts.find((p) => p.functionCall).thoughtSignature, 'abc');
+  assert.deepStrictEqual(end.usage, { tokensIn: 12, tokensOut: 5 });
+  assert.match(seen[0].url, /models\/gemini-3\.8-flash:streamGenerateContent\?alt=sse$/);
+  assert.ok(!seen[0].url.includes('SECRET-KEY'));
+  assert.strictEqual(seen[0].init.headers['x-goog-api-key'], 'SECRET-KEY');
+  const body = JSON.parse(seen[0].init.body);
+  assert.strictEqual(body.systemInstruction.parts[0].text, 'rules');
+  assert.strictEqual(body.tools[0].functionDeclarations[0].name, 'it_my_work');
+});
+
+test('provider: a 429 with a per-day quota is "daily"; per-minute is "rate" with its delay', async () => {
+  const fail = (status, body) => { global.fetch = async () => ({ ok: false, status, text: async () => JSON.stringify(body) }); };
+  const run = async () => { for await (const _ of realGemini.streamTurn({ apiKey: 'k', model: 'gemini-3.8-flash', contents: [] })) { /* nothing */ } };
+  fail(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } });
+  await assert.rejects(run, (e) => e.kind === 'daily');
+  fail(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', details: [{ violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] }, { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '21s' }] } });
+  await assert.rejects(run, (e) => e.kind === 'rate' && e.retryAfter === 21);
+  fail(400, { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } });
+  await assert.rejects(run, (e) => e.kind === 'auth');
+  global.fetch = async () => { throw new TypeError('fetch failed'); };
+  await assert.rejects(run, (e) => e.kind === 'unavailable');
+  await assert.rejects(async () => { for await (const _ of realGemini.streamTurn({ apiKey: 'k', model: '../../evil', contents: [] })) { /* nothing */ } }, (e) => e.kind === 'model');
+});
+
+test('provider: key test reports a refused key plainly', async () => {
+  global.fetch = async () => ({ ok: false, status: 400, text: async () => '{"error":{"message":"API key not valid."}}' });
+  const r = await realGemini.testKey('bad', 'gemini-3.8-flash');
+  assert.strictEqual(r.ok, false);
+  assert.match(r.message, /refused/);
+});
