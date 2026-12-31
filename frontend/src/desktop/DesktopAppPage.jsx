@@ -58,7 +58,7 @@ const STEPS = {
   ],
   deb: [
     { title: 'Download', text: <>Click <b>Download for Ubuntu</b>. The file is <b>{FILES.deb}</b>.</> },
-    { title: 'Install', text: <>Open it from Downloads and choose <b>Install</b>, or run <code>sudo apt install ./Downloads/{FILES.deb}</code>.</> },
+    { title: 'Install', text: <>Open your <b>Downloads</b> folder and <b>double-click</b> the file. The App Center opens: click <b>Install</b> and type your computer password. If it opens in Archive Manager instead, right-click the file and choose <b>Open With</b> → <b>App Center</b>.</> },
     { title: 'Sign in once', text: <>Open <b>Trade Ethiopia</b> from your apps and sign in. It starts when you sign in to Ubuntu.</> },
   ],
   appimage: [
@@ -337,6 +337,11 @@ export default function DesktopAppPage() {
           <HStack justify="center" mt={6} spacing={2} color="gray.500" fontSize="13px">
             <FiShield /><Text>Safe to install: it comes from Trade Ethiopia&apos;s own release page.</Text>
           </HStack>
+          {stepsFor === STEPS.deb && (
+            <Text textAlign="center" mt={2} fontSize="12px" color="gray.500">
+              Prefer the terminal? <code>sudo apt install ./Downloads/{FILES.deb}</code>
+            </Text>
+          )}
         </Box>
       )}
 
