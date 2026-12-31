@@ -187,7 +187,7 @@ export default function LoginPage() {
                     <Input ref={passwordRef} id="password" type={showPassword ? 'text' : 'password'} value={password}
                       onChange={(e) => { setPassword(e.target.value); setError(''); }} onFocus={() => setPasswordFocused(true)}
                       onBlur={() => { setPasswordFocused(false); setCapsLock(false); }} onKeyDown={checkCaps} onKeyUp={checkCaps}
-                      placeholder="Your password" autoComplete="current-password" {...field} />
+                      placeholder="Your password" autoComplete="current-password" sx={{ '&::-ms-reveal': { display: 'none' } }} {...field} />
                     <InputRightElement h="50px">
                       <IconButton aria-label={showPassword ? 'Hide password' : 'Show password'} icon={showPassword ? <FiEyeOff /> : <FiEye />}
                         variant="ghost" size="sm" color="#56647A" _hover={{ bg: '#E8EDF4' }} onMouseDown={(e) => e.preventDefault()} onClick={() => setShowPassword((v) => !v)} />
