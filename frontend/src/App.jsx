@@ -86,6 +86,8 @@ const LeaveManagementPage = lazyPage(() => import("./pages/LeaveManagementPage.j
 const AppLayout = lazyPage(() => import("./components/AppLayout"));
 import ErrorBoundary from "./components/ErrorBoundary";
 import PageLoader from "./components/PageLoader";
+import DesktopBridge from "./desktop/DesktopBridge";
+import DesktopInstallPrompt from "./desktop/DesktopInstallPrompt";
 const SupervisorLayout = lazyPage(() => import("./pages/supervisor/SupervisorLayout.jsx"));
 const SupervisorDashboardPage = lazyPage(() => import("./pages/supervisor/SupervisorDashboardPage.jsx"));
 const SupervisorAccountPage = lazyPage(() => import("./pages/supervisor/SupervisorAccountPage.jsx"));
@@ -189,6 +191,8 @@ function App() {
 
   return (
     <Suspense fallback={<PageLoader />}>
+    <DesktopBridge />
+    <DesktopInstallPrompt />
     <Routes>
       <Route path="/" element={<WelcomePage />} />
       <Route path="/login" element={<LoginPage />} />

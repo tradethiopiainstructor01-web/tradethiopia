@@ -187,6 +187,9 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    // Last time this person signed in through the Windows desktop app (the website stops
+    // inviting them to install it).
+    desktopAppSeenAt: { type: Date, default: null },
     // Recorded by HR: the last working day. A resigned account is also inactive.
     resignedAt: { type: Date, default: null },
     resignationNote: { type: String, default: '', maxlength: 500 },

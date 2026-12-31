@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "portal",
+  "description": "The Trade Ethiopia portal may only ask the app to show a notification.",
+  "windows": ["main"],
+  "remote": {
+    "urls": [
+      "https://www.tradeethiopian.com/*",
+      "https://tradeethiopian.com/*",
+      "https://tradethiopia-pied.vercel.app/*",
+      "http://localhost:*/*"
+    ]
+  },
+  "permissions": ["allow-desktop-notify"]
+}
