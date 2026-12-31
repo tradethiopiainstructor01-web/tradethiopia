@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useToast } from '@chakra-ui/react';
 
-// Reads a COC receipt image from a chosen file, Ctrl+V or the "Paste image" button.
+// Reads a receipt or document image from a chosen file, Ctrl+V or the "Paste image" button.
 export default function useCocReceipt({ onLoaded, disabled }) {
   const [reading, setReading] = useState(false);
   const toast = useToast();
@@ -20,7 +20,7 @@ export default function useCocReceipt({ onLoaded, disabled }) {
         reader.onerror = () => reject(new Error('Could not read the receipt. Please try again.'));
         reader.readAsDataURL(file);
       });
-      onLoaded(data);
+      await onLoaded(data);
     } catch (error) { showError(error.message); }
     finally { setReading(false); }
   };

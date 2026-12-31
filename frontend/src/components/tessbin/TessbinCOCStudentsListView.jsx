@@ -57,6 +57,7 @@ import {
   FiCheckCircle,
   FiCalendar,
   FiUserCheck,
+  FiUserPlus,
   FiClock,
   FiChevronLeft,
   FiChevronRight,
@@ -78,7 +79,7 @@ import TessbinCocRegisterStudent from './TessbinCocRegisterStudent';
 import TessbinStudentA4Dossier from './TessbinStudentA4Dossier';
 import TessbinStudentListA4Report from './TessbinStudentListA4Report';
 
-export default function TessbinCOCStudentsListView() {
+export default function TessbinCOCStudentsListView({ canRegister = false, isRegisterOpen = false, onRegisterOpen, onRegisterClose }) {
   const toast = useToast();
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -109,6 +110,7 @@ export default function TessbinCOCStudentsListView() {
   const addRegisteredStudent = (student) => {
     const id = student._id || student.id;
     setStudents((previous) => [{ ...student, cocPaymentScreenshot: '' }, ...previous.filter((record) => (record._id || record.id) !== id)]);
+    onRegisterClose();
   };
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -519,7 +521,11 @@ export default function TessbinCOCStudentsListView() {
           </HStack>
 
           <HStack spacing={2} alignSelf={{ base: 'stretch', md: 'auto' }} justify={{ base: 'flex-end', md: 'flex-start' }} wrap="wrap">
-            <TessbinCocRegisterStudent students={students} onRegistered={addRegisteredStudent} />
+            {canRegister && (
+              <Button size="sm" leftIcon={<FiUserPlus />} bg="#10B981" color="white" _hover={{ bg: '#059669' }} fontWeight="800" onClick={onRegisterOpen}>
+                Register COC student
+              </Button>
+            )}
             <Button
               size="sm"
               leftIcon={<FiPrinter />}
@@ -571,6 +577,10 @@ export default function TessbinCOCStudentsListView() {
           </HStack>
         </Flex>
       </Box>
+
+      {canRegister && isRegisterOpen && (
+        <TessbinCocRegisterStudent students={students} onRegistered={addRegisteredStudent} onClose={onRegisterClose} />
+      )}
 
       {/* KPI Stats Cards */}
       <SimpleGrid columns={{ base: 1, sm: 2, lg: 4 }} spacing={4} mb={6}>

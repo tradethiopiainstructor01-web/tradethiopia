@@ -68,6 +68,7 @@ import {
   FiTrendingUp,
   FiLogOut,
   FiUserCheck,
+  FiUserPlus,
 } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../services/axiosInstance';
@@ -109,6 +110,9 @@ const TessbinAdminDashboard = () => {
   const toast = useToast();
   const currentUser = useUserStore((state) => state.currentUser);
   const clearUser = useUserStore((state) => state.clearUser);
+
+  // The server lets the Tessbin admin (not plain Tessbin accounts) register students.
+  const canRegister = (currentUser?.role || '').toString().trim().toLowerCase() !== 'tessbin';
 
   // Active navigation tab
   const [activeTab, setActiveTab] = useState('overview');
@@ -430,6 +434,8 @@ const TessbinAdminDashboard = () => {
     { id: 'cs_registered_users', label: 'Student Register Lists', icon: FiUserCheck },
     { id: 'students_documents', label: 'Students documents', icon: FiFileText },
     { id: 'coc_students_list', label: 'COC Students List', icon: FiAward },
+    // Opens the registration form over the COC list.
+    ...(canRegister ? [{ id: 'coc_register', label: 'Register COC Student', icon: FiUserPlus }] : []),
     { id: 'data_analysis', label: 'Online Exam Results', icon: FiTrendingUp },
     { id: 'kpi_metrics', label: 'KPI Targets & Scorecard', icon: FiBarChart2 },
   ];
@@ -624,7 +630,7 @@ const TessbinAdminDashboard = () => {
                   {activeTab === 'overview' && 'Overall Data Analytics & Smart Intelligence'}
                   {activeTab === 'cs_registered_users' && 'Student Register Lists'}
                   {activeTab === 'students_documents' && 'Students documents'}
-                  {activeTab === 'coc_students_list' && 'COC Students List (Customer Service)'}
+                  {['coc_students_list', 'coc_register'].includes(activeTab) && 'COC Students List (Customer Service)'}
                   {(activeTab === 'data_analysis' || activeTab === 'data_analytics') && 'Online Exam Results & Performance Insights'}
                   {activeTab === 'coc_exams' && 'COC Examination Management'}
                   {activeTab === 'kpi_metrics' && 'Tessbin KPI Targets & Reports'}
@@ -632,7 +638,7 @@ const TessbinAdminDashboard = () => {
                 <Text fontSize="12px" color={mutedText} mt={0.5}>
                   {activeTab === 'overview' && 'Real-time multi-dimensional executive intelligence combining Student Registrations, COC Paid records, Online Exam Results & KPIs'}
                   {activeTab === 'cs_registered_users' && 'Live view of student registrations with multi-period Daily, Weekly, Monthly, and Yearly filters'}
-                  {activeTab === 'coc_students_list' && 'Register COC students and record their COC payments'}
+                  {['coc_students_list', 'coc_register'].includes(activeTab) && 'Register COC students and record their COC payments'}
                   {(activeTab === 'data_analysis' || activeTab === 'data_analytics') && 'Real-time online examination outcomes, qualification rates, course test outcomes, and performance insights'}
                   {activeTab === 'coc_exams' && 'National Certificate of Competency (COC) evaluation tracking'}
                   {activeTab === 'kpi_metrics' && 'Set targets, save drafts, and submit weekly, monthly, and quarterly results'}
@@ -759,10 +765,15 @@ const TessbinAdminDashboard = () => {
           )}
 
           {/* ========================================================================= */}
-          {/* TAB: COC STUDENTS LIST (ONLY COC PAID FROM CUSTOMER SERVICE - READ ONLY) */}
+          {/* TAB: COC STUDENTS LIST AND REGISTRATION */}
           {/* ========================================================================= */}
-          {activeTab === 'coc_students_list' && (
-            <TessbinCOCStudentsListView />
+          {['coc_students_list', 'coc_register'].includes(activeTab) && (
+            <TessbinCOCStudentsListView
+              canRegister={canRegister}
+              isRegisterOpen={activeTab === 'coc_register'}
+              onRegisterOpen={() => setActiveTab('coc_register')}
+              onRegisterClose={() => setActiveTab('coc_students_list')}
+            />
           )}
 
           {/* ========================================================================= */}

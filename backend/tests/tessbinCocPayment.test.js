@@ -119,6 +119,27 @@ test('Tessbin admin registers a COC student and cannot set other fields', async 
   }
 });
 
+test('Tessbin admin can add training details and documents, which are validated', async () => {
+  const image = `data:image/jpeg;base64,${Buffer.from('image').toString('base64')}`;
+  const full = {
+    ...newStudent, program: 'Barista', readinessStatus: 'Ready', examDate: '2027-01-15', status: 'Pending', notes: 'n'.repeat(500),
+    nationalIdFrontImage: image, nationalIdBackImage: image, passportPhoto: image, cocPaymentScreenshot: image,
+    educationFile: '', educationFileName: '', paymentOption: 'Half Payment', paymentBank: 'CBE', fsNumber: 'FS1', paymentScreenshot: image,
+  };
+  const { call, created } = setup();
+  const result = await call('createStudentRegistration', full);
+  assert.equal(result.status, 201, result.body.error);
+  for (const field of ['program', 'readinessStatus', 'status', 'notes', 'nationalIdFrontImage', 'nationalIdBackImage', 'passportPhoto', 'cocPaymentScreenshot', 'paymentOption', 'paymentBank', 'fsNumber', 'paymentScreenshot']) {
+    assert.equal(created[0][field], full[field], field);
+  }
+  assert.equal(created[0].examDate.toISOString().slice(0, 10), '2027-01-15');
+  assert.equal(created[0].paymentStatus, 'Waiting');
+  for (const change of [{ passportPhoto: 'x' }, { paymentScreenshot: 'x' }, { educationFile: 'x', educationFileName: 'a.pdf' }, { notes: 'n'.repeat(2001) }]) {
+    assert.equal((await call('createStudentRegistration', { ...full, ...change })).status, 400);
+  }
+  assert.equal(created.length, 1);
+});
+
 test('COC registration needs the admin role and complete, valid details', async () => {
   const { call, created } = setup();
   assert.equal((await call('createStudentRegistration', newStudent, 'tessbin')).status, 403);

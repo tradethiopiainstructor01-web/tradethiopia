@@ -7,6 +7,9 @@ const requestConfig = { timeout: 30000 };
 // first load after a restart reads the whole collection, so allow it more time.
 const listRequestConfig = { timeout: 120000 };
 
+// A registration can carry several documents; slow connections need time to send them.
+const uploadRequestConfig = { timeout: 120000 };
+
 export const getStudentRegistrations = async (params = {}, { signal } = {}) => {
   const response = await axiosInstance.get("/student-registrations", {
     ...listRequestConfig,
@@ -22,7 +25,7 @@ export const getStudentRegistrationById = async (id) => {
 };
 
 export const createStudentRegistration = async (payload) => {
-  const response = await axiosInstance.post("/student-registrations", payload, requestConfig);
+  const response = await axiosInstance.post("/student-registrations", payload, uploadRequestConfig);
   return unwrap(response);
 };
 
