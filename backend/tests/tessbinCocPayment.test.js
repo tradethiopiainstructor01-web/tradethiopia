@@ -14,28 +14,35 @@ function setup() {
       return { select: async () => ({ ...stored, ...update.$set }) };
     },
   };
+  const created = [];
+  model.findOne = () => ({ sort: () => ({ select: () => ({ lean: async () => null }) }), then: (resolve) => resolve(null) });
+  model.exists = async () => null;
+  model.create = async (payload) => { created.push(payload); return { _id: 'new-student', ...payload }; };
   const context = { module: { exports: {} }, Buffer, console, require: (name) => {
     if (name === '../models/StudentRegistration') return model;
+    if (name === '../models/TrainingFollowup') return { findOne: async () => null, create: async () => ({}) };
+    if (name === '../utils/salesActivity') return { logRegistrationSlipChange: () => {} };
+    if (name === 'crypto') return require('node:crypto');
     return name === '../utils/listCache' ? { createListCache: () => ({}) } : {};
   } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../controllers/studentRegistrationController.js'), 'utf8'), context);
   const call = async (handler, body, role = 'tessbinadmin') => {
     const result = { status: 200 };
     const response = { status(code) { result.status = code; return this; }, json(data) { result.body = data; } };
-    await context.module.exports[handler]({ body, params: { id: stored._id }, user: { role, fullName: 'Tessbin staff', email: 'tessbin@example.com' } }, response);
+    await context.module.exports[handler]({ body, params: { id: stored._id }, user: { _id: 'staff1', role, fullName: 'Tessbin staff', email: 'tessbin@example.com' } }, response);
     return result;
   };
-  return { call, writes, stored };
+  return { call, writes, stored, created };
 }
 
-test('Tessbin cannot edit other student fields or create, delete, or sync registrations', async () => {
+test('Tessbin cannot edit other student fields, delete, or sync registrations', async () => {
   const { call, writes } = setup();
   for (const role of ['tessbinadmin', 'Tessbin Admin', 'tessbin', 'tessbin_admin']) {
     for (const field of ['fullName', 'classCompleted', 'paymentStatus', 'educationFile']) {
       const result = await call('updateStudentRegistration', { [field]: 'changed', cocPaymentStatus: 'Paid' }, role);
       assert.equal(result.status, 403);
     }
-    for (const handler of ['createStudentRegistration', 'deleteStudentRegistration', 'handleSyncAllFollowupStudents']) {
+    for (const handler of ['deleteStudentRegistration', 'handleSyncAllFollowupStudents']) {
       assert.equal((await call(handler, {}, role)).status, 403);
     }
   }
@@ -90,4 +97,36 @@ test('completion endpoint rejects invalid values, extra fields, unrelated users 
   const baristaCompletion = await call('updateStudentCocCompletion', { classCompleted: true });
   assert.equal(baristaCompletion.status, 200);
   assert.equal(baristaCompletion.body.data.classCompleted, true);
+});
+
+const newStudent = { fullName: ' Abebe Kebede Alemu ', gender: 'Male', phone: '0911223344', learningDepartment: 'Barista', cocPaymentStatus: 'Paid', cocPaymentBank: 'CBE' };
+
+test('Tessbin admin registers a COC student and cannot set other fields', async () => {
+  for (const role of ['tessbinadmin', 'Tessbin Admin', 'tessbin_admin']) {
+    const { call, created } = setup();
+    const result = await call('createStudentRegistration', {
+      ...newStudent, studentId: 'MINE', paymentStatus: 'Paid', classCompleted: true, registeredBy: 'Someone else', syncToSalesFollowup: true,
+    }, role);
+    assert.equal(result.status, 201, result.body.error);
+    assert.equal(created.length, 1);
+    assert.equal(created[0].fullName, 'Abebe Kebede Alemu');
+    assert.equal(created[0].cocPaymentStatus, 'Paid');
+    assert.equal(created[0].cocPaymentBank, 'CBE');
+    assert.equal(created[0].registeredBy, 'Tessbin staff');
+    assert.notEqual(created[0].studentId, 'MINE');
+    assert.notEqual(created[0].paymentStatus, 'Paid');
+    assert.equal(created[0].classCompleted, false);
+  }
+});
+
+test('COC registration needs the admin role and complete, valid details', async () => {
+  const { call, created } = setup();
+  assert.equal((await call('createStudentRegistration', newStudent, 'tessbin')).status, 403);
+  for (const field of ['fullName', 'gender', 'phone', 'learningDepartment']) {
+    assert.equal((await call('createStudentRegistration', { ...newStudent, [field]: '' })).status, 400, field);
+  }
+  for (const change of [{ phone: '123' }, { clientLocalId: { $ne: null } }, { cocPaymentScreenshot: 'not an image' }]) {
+    assert.equal((await call('createStudentRegistration', { ...newStudent, ...change })).status, 400);
+  }
+  assert.equal(created.length, 0);
 });

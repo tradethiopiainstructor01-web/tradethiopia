@@ -74,6 +74,7 @@ import {
 } from '../../services/studentRegistrationService';
 import StudentEducationDocument from './StudentEducationDocument';
 import TessbinCocPaymentEditor from './TessbinCocPaymentEditor';
+import TessbinCocRegisterStudent from './TessbinCocRegisterStudent';
 import TessbinStudentA4Dossier from './TessbinStudentA4Dossier';
 import TessbinStudentListA4Report from './TessbinStudentListA4Report';
 
@@ -102,6 +103,12 @@ export default function TessbinCOCStudentsListView() {
   // Shows a saved COC payment in the list without reloading it.
   const applyCocPayment = (updated) => {
     setStudents((previous) => previous.map((record) => (record._id || record.id) === (updated._id || updated.id) ? { ...record, cocPaymentStatus: updated.cocPaymentStatus, cocPaymentBank: updated.cocPaymentBank, hasCocPaymentScreenshot: updated.hasCocPaymentScreenshot } : record));
+  };
+
+  // Puts a newly registered student at the top (without keeping the receipt image in the list).
+  const addRegisteredStudent = (student) => {
+    const id = student._id || student.id;
+    setStudents((previous) => [{ ...student, cocPaymentScreenshot: '' }, ...previous.filter((record) => (record._id || record.id) !== id)]);
   };
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -504,20 +511,15 @@ export default function TessbinCOCStudentsListView() {
                 <Heading size="md" fontWeight="900" letterSpacing="tight">
                   COC Students List
                 </Heading>
-                <Badge colorScheme="green" bg="#10B981" color="white" fontSize="11px" px={2.5} py={0.5} borderRadius="full" fontWeight="800">
-                  COC PAID ONLY
-                </Badge>
-                <Badge colorScheme="purple" bg="rgba(255,255,255,0.25)" color="white" fontSize="11px" px={2.5} py={0.5} borderRadius="full" fontWeight="800">
-                  READ-ONLY
-                </Badge>
               </HStack>
               <Text fontSize="12px" color="whiteAlpha.900" mt={1}>
-                Shows all registered students. Use <b>Submit payment</b> in the COC Status column to mark a student's COC fee as <b>PAID</b> and add the bank and receipt.
+                Shows all registered students. Use <b>Register COC student</b> to add a new one, and <b>Submit payment</b> in the COC Status column to mark a student's COC fee as <b>PAID</b> and add the bank and receipt.
               </Text>
             </Box>
           </HStack>
 
           <HStack spacing={2} alignSelf={{ base: 'stretch', md: 'auto' }} justify={{ base: 'flex-end', md: 'flex-start' }} wrap="wrap">
+            <TessbinCocRegisterStudent students={students} onRegistered={addRegisteredStudent} />
             <Button
               size="sm"
               leftIcon={<FiPrinter />}
