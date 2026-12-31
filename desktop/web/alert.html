@@ -123,7 +123,8 @@
     bar.style.animation = 'none';
     void bar.offsetWidth;
     bar.style.animation = `drain ${SHOW_MS}ms linear forwards`;
-    timer = setTimeout(() => act(false), SHOW_MS);
+    // Went away unread: it stays in the Windows notification centre.
+    timer = setTimeout(() => invoke('alert_action', { kind, open: false, faded: true }), SHOW_MS);
   };
   const pauseTimer = () => {
     clearTimeout(timer);

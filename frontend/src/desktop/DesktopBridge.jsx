@@ -75,6 +75,7 @@ export default function DesktopBridge() {
         if (shown.size > SHOWN_LIMIT) shown.delete(shown.values().next().value);
       }
       invoke('desktop_notify', {
+        id,
         title: titleFor(n),
         body: String(n.text || ''),
         url: isPortalPath(n.link) ? n.link : (n.taskGiven ? '/it?tab=mywork' : ''),

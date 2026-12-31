@@ -82,8 +82,11 @@ fn is_portal_path(path: &str) -> bool {
     path.starts_with('/') && !path.starts_with("//")
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Default)]
 struct Alert {
+    /// The portal notification's id ("" for the app's own cards); names its copy in the
+    /// Windows notification centre.
+    id: String,
     title: String,
     body: String,
     url: String,
@@ -234,14 +237,24 @@ fn offline_ready(app: AppHandle) -> bool {
     app.path().app_data_dir().map(|dir| dir.join(OFFLINE_READY).exists()).unwrap_or(false)
 }
 
-/// From the portal: a new notification for the signed-in person.
+/// From the portal: a new notification for the signed-in person. It pops up as the app's own
+/// card (or the urgent notice) and is also kept in the Windows notification centre.
 #[tauri::command]
-fn desktop_notify(app: AppHandle, title: String, body: String, url: Option<String>, urgent: Option<bool>) {
+fn desktop_notify(
+    app: AppHandle,
+    title: String,
+    body: String,
+    url: Option<String>,
+    urgent: Option<bool>,
+    id: Option<String>,
+) {
     let alert = Alert {
+        id: id.map(|i| i.chars().filter(|c| c.is_ascii_alphanumeric()).take(40).collect()).unwrap_or_default(),
         title: clip(&title, 80),
         body: clip(&body, 300),
         url: url.filter(|u| is_portal_path(u)).unwrap_or_default(),
     };
+    action_center::keep(&app, &alert);
     show_alert(&app, if urgent.unwrap_or(false) { "urgent" } else { "toast" }, alert);
 }
 
@@ -251,11 +264,17 @@ fn alert_data(state: tauri::State<'_, Alerts>, kind: String) -> Vec<Alert> {
 }
 
 /// From a popup: a click on the card (or "Open task") opens that page in the portal;
-/// "Dismiss" just closes it. The newest one is the one on screen.
+/// "Dismiss" just closes it. The newest one is the one on screen. `faded` is a card that went
+/// away by itself: it was not read, so it stays in the Windows notification centre.
 #[tauri::command]
-fn alert_action(app: AppHandle, kind: String, open: bool) {
+fn alert_action(app: AppHandle, kind: String, open: bool, faded: Option<bool>) {
     let kind: &'static str = if kind == "urgent" { "urgent" } else { "toast" };
     let shown = app.state::<Alerts>().list(kind).lock().unwrap().drain(..).last();
+    if !faded.unwrap_or(false) {
+        if let Some(alert) = &shown {
+            action_center::forget(&app, alert);
+        }
+    }
     if let Some(window) = app.get_webview_window(kind) {
         let _ = window.close();
     }
@@ -269,6 +288,86 @@ fn alert_action(app: AppHandle, kind: String, open: bool) {
             open_in_portal(&app, &alert.url);
         }
     }
+}
+
+// ---------- Windows notification centre ----------
+// Each portal notification is also kept, without a second banner (the app's card is the
+// banner), in the Windows notification centre, so nothing is lost when a card fades or many
+// arrive at once. A click there opens that page: the link uses the app's own
+// tradeethiopia:// address, which brings the running app forward with the page to open.
+
+const LINK_SCHEME: &str = "tradeethiopia";
+
+/// The portal page from a tradeethiopia://open?path=/... link the app was started with.
+fn path_from_args(args: &[String]) -> Option<String> {
+    args.iter().find_map(|arg| {
+        let url = Url::parse(arg).ok()?;
+        if url.scheme() != LINK_SCHEME {
+            return None;
+        }
+        url.query_pairs().find(|(k, _)| k == "path").map(|(_, v)| v.into_owned()).filter(|p| is_portal_path(p))
+    })
+}
+
+#[cfg(windows)]
+mod action_center {
+    use super::{Alert, LINK_SCHEME};
+    use tauri::{AppHandle, Url};
+    use windows::core::HSTRING;
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+
+    const GROUP: &str = "portal";
+
+    fn xml_escape(text: &str) -> String {
+        text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+    }
+
+    fn app_id(app: &AppHandle) -> HSTRING {
+        HSTRING::from(app.config().identifier.as_str())
+    }
+
+    pub fn keep(app: &AppHandle, alert: &Alert) {
+        let _ = try_keep(app, alert);
+    }
+
+    fn try_keep(app: &AppHandle, alert: &Alert) -> windows::core::Result<()> {
+        let mut link = Url::parse(&format!("{LINK_SCHEME}://open")).expect("valid link");
+        link.query_pairs_mut().append_pair("path", if alert.url.is_empty() { "/" } else { alert.url.as_str() });
+        let xml = format!(
+            r#"<toast activationType="protocol" launch="{}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual><audio silent="true"/></toast>"#,
+            xml_escape(link.as_str()),
+            xml_escape(&alert.title),
+            xml_escape(&alert.body),
+        );
+        let doc = XmlDocument::new()?;
+        doc.LoadXml(&HSTRING::from(xml.as_str()))?;
+        let toast = ToastNotification::CreateToastNotification(&doc)?;
+        toast.SetSuppressPopup(true)?;
+        if !alert.id.is_empty() {
+            toast.SetTag(&HSTRING::from(alert.id.as_str()))?;
+            toast.SetGroup(&HSTRING::from(GROUP))?;
+        }
+        ToastNotificationManager::CreateToastNotifierWithId(&app_id(app))?.Show(&toast)
+    }
+
+    /// Read in the app: take it out of the notification centre.
+    pub fn forget(app: &AppHandle, alert: &Alert) {
+        if alert.id.is_empty() {
+            return;
+        }
+        if let Ok(history) = ToastNotificationManager::History() {
+            let _ = history.RemoveGroupedTagWithId(&HSTRING::from(alert.id.as_str()), &HSTRING::from(GROUP), &app_id(app));
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod action_center {
+    use super::Alert;
+    use tauri::AppHandle;
+    pub fn keep(_app: &AppHandle, _alert: &Alert) {}
+    pub fn forget(_app: &AppHandle, _alert: &Alert) {}
 }
 
 // ---------- updates ----------
@@ -348,6 +447,7 @@ fn check_for_update(app: &AppHandle, asked: bool) {
                 title: format!("Update ready: version {version}"),
                 body: "Click to restart Trade Ethiopia and update. Anything waiting to sync is kept.".into(),
                 url: UPDATE_URL.into(),
+                ..Default::default()
             },
         );
     }
@@ -456,7 +556,14 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         // Opening the app again brings the running one forward.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        // A click in the Windows notification centre arrives the same way, with the page to open.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            show_main(app);
+            if let Some(path) = path_from_args(&args) {
+                open_in_portal(app, &path);
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -475,6 +582,12 @@ pub fn run() {
             // Starts with Windows from the first run; the tray menu turns that off.
             if first_time(&handle, "autostart-set") {
                 let _ = handle.autolaunch().enable();
+            }
+            // The tradeethiopia:// address, for clicks in the Windows notification centre.
+            #[cfg(windows)]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let _ = handle.deep_link().register_all();
             }
             let started_with_windows = std::env::args().any(|a| a == "--minimized");
             build_main(&handle, !started_with_windows)?;
