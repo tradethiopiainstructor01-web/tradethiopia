@@ -32,8 +32,10 @@ import {
   FiPlus,
   FiUser,
   FiUsers,
+  FiBell,
 } from 'react-icons/fi';
 import { HiOutlineSparkles } from 'react-icons/hi';
+import { useNavigate } from 'react-router-dom';
 import { useAssistantStore } from '../../../assistant/assistantStore';
 
 /* ─── Classic Forest-Green Palette (exact match to HR Sidebar) ─── */
@@ -120,6 +122,7 @@ export default function ITSidebar({
   isLeader = false,
   canCreateProject = true,
 }) {
+  const navigate = useNavigate();
   const userPhoto = currentUser?.photoUrl || currentUser?.photo || currentUser?.photoURL;
   const safePhoto =
     userPhoto &&
@@ -361,6 +364,13 @@ export default function ITSidebar({
           icon={FiRefreshCw}
           isActive={activeSection === 'fresh-start'}
           onClick={() => setActiveSection('fresh-start')}
+          isCollapsed={isCollapsed}
+        />
+        <SidebarItem
+          label="Alert check"
+          icon={FiBell}
+          isActive={false}
+          onClick={() => navigate('/alert-check')}
           isCollapsed={isCollapsed}
         />
 

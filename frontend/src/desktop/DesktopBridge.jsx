@@ -22,6 +22,7 @@ const isPortalPath = (path) => typeof path === 'string' && path.startsWith('/') 
 
 const TITLES = { documents: 'Document update', requests: 'New request', tasks: 'Task update', onboarding: 'Onboarding update' };
 const titleFor = (n) => {
+  if (n.check) return 'New notification';
   if (n.urgent) return 'Urgent task for you';
   if (n.taskGiven) return 'New task for you';
   const key = Object.keys(TITLES).find((k) => String(n.category || n.type || '').toLowerCase().includes(k.slice(0, -1)));
@@ -74,13 +75,16 @@ export default function DesktopBridge() {
         shown.add(id);
         if (shown.size > SHOWN_LIMIT) shown.delete(shown.values().next().value);
       }
-      invoke('desktop_notify', {
+      const notify = window.__TAURI__.core.invoke('desktop_notify', {
         id,
         title: titleFor(n),
         body: String(n.text || ''),
         url: isPortalPath(n.link) ? n.link : (n.taskGiven ? '/it?tab=mywork' : ''),
         urgent: Boolean(n.urgent),
       });
+      // "Send test alert": tell the sender the card is on screen. An app that freezes or
+      // fails here never answers, so the sender sees it was not shown.
+      notify.then(() => { if (n.check && id) axios.post(`/notifications/alert-check/${id}/shown`).catch(() => {}); }).catch(() => {});
     };
 
     let checking = false;
