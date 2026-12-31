@@ -16,6 +16,17 @@ const DOCUMENT_FIELDS = ['passportPhoto', 'nationalIdFrontImage', 'nationalIdBac
 const STORED_DOCUMENT = '__stored_document__';
 const isDocumentUpload = (value) => typeof value === 'string' && value !== '' && value !== STORED_DOCUMENT;
 
+// A new record (a walk-in, a request, a candidate, a finance draft) cannot clash with anyone's
+// work, and the server checks it as usual when it arrives (duplicates, budget, open period).
+// Passwords are never kept on the computer: such a request needs the internet.
+const hasPassword = (formData) => {
+  try {
+    const data = typeof formData === 'string' ? JSON.parse(formData) : formData;
+    return Boolean(data && String(data.laptopPassword || '').trim());
+  } catch { return true; }
+};
+const FINANCE_DRAFTS = 'invoices|bills|expenses|journalEntries|payments|customers|vendors';
+
 const ID = '([a-f0-9]{24})';
 const RULES = [
   { re: new RegExp(`^/api/it/${ID}$`, 'i'), method: 'PUT', kind: 'update', resource: 'it', conflictChecked: true,
@@ -33,12 +44,26 @@ const RULES = [
   { re: new RegExp(`^/api/sales-?customers/${ID}$`, 'i'), method: 'PUT', kind: 'salesUpdate', resource: 'sales', conflictChecked: true,
     allow: (body) => Object.keys(body).length > 0 && body.followupStatus !== 'Completed' && body.saleDate === undefined
       && !DOCUMENT_FIELDS.some((f) => isDocumentUpload(body[f])) },
+  // Reception: register a walk-in.
+  { re: /^\/api\/sales-?customers$/i, method: 'POST', kind: 'receptionLead', resource: 'reception', newRecord: true,
+    allow: (body) => body.source === 'Reception' && !DOCUMENT_FIELDS.some((f) => isDocumentUpload(body[f])) },
+  // HR: anyone's own request (no attachments: those are sent as files), and recruitment.
+  { re: /^\/api\/employee-requests$/i, method: 'POST', kind: 'employeeRequest', resource: 'hr', newRecord: true,
+    allow: (body) => Boolean(body.category) && !hasPassword(body.formData) },
+  { re: /^\/api\/candidate-pool$/i, method: 'POST', kind: 'candidateAdd', resource: 'hr', newRecord: true },
+  { re: new RegExp(`^/api/candidate-pool/${ID}$`, 'i'), method: 'PUT', kind: 'candidateUpdate', resource: 'hr', conflictChecked: true,
+    allow: (body) => body.hiredStatus !== 'hired' }, // hiring creates an account: online only
+  // Finance: new drafts only; approving, posting and paying need the internet.
+  { re: new RegExp(`^/api/finance-erp/(?:${FINANCE_DRAFTS})$`), method: 'POST', kind: 'financeDraft', resource: 'finance', newRecord: true,
+    allow: (body) => body.status === undefined || body.status === '' || body.status === 'draft' },
 ];
 
 const LABELS = {
   update: 'Task change', workflow: 'Moved task', comment: 'Comment', worklog: 'Work logged',
   followupNote: 'Customer note', followupLog: 'Call or message logged', followupAttempt: 'Attempt counted',
   followupCalled: 'Marked as called', salesUpdate: 'Customer change',
+  receptionLead: 'Walk-in customer', employeeRequest: 'Employee request', candidateAdd: 'New candidate',
+  candidateUpdate: 'Candidate change', financeDraft: 'Finance record',
 };
 
 /**
@@ -53,7 +78,7 @@ export const offlineRule = (method, path, body = {}) => {
     const match = rule.re.exec(clean);
     if (!match || rule.method !== verb) continue;
     if (rule.allow && !rule.allow(data)) return { ok: false };
-    const recordId = match[1];
+    const recordId = rule.newRecord ? null : match[1];
     // taskId: the IT screens (and changes queued by older versions) look for it.
     return { ok: true, kind: rule.kind, resource: rule.resource, recordId, taskId: recordId, conflictChecked: Boolean(rule.conflictChecked) };
   }

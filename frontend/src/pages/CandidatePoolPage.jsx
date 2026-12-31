@@ -36,6 +36,7 @@ import {
 } from '@chakra-ui/react';
 import { AddIcon, DeleteIcon, DownloadIcon, EditIcon, RepeatIcon } from '@chakra-ui/icons';
 import axiosInstance from '../services/axiosInstance';
+import { sendOrQueue, QUEUED_TOAST } from '../offline/send';
 
 const emptyForm = {
   department: 'HR',
@@ -279,15 +280,16 @@ const CandidatePoolPage = () => {
   const handleSubmit = async (event) => {
     event.preventDefault();
     try {
-      if (editingId) {
-        await axiosInstance.put(`/candidate-pool/${editingId}`, form);
-        toast({ title: 'Candidate updated', status: 'success' });
-      } else {
-        await axiosInstance.post('/candidate-pool', form);
-        toast({ title: 'Candidate added', status: 'success' });
-      }
+      const { queued } = await sendOrQueue({
+        method: editingId ? 'put' : 'post',
+        url: editingId ? `/candidate-pool/${editingId}` : '/candidate-pool',
+        body: form,
+        base: editingId ? form.updatedAt : undefined,
+        title: form.fullName || form.positionAppliedFor || 'Candidate',
+      });
+      toast(queued ? QUEUED_TOAST : { title: editingId ? 'Candidate updated' : 'Candidate added', status: 'success' });
       resetForm();
-      fetchRecords();
+      if (!queued) fetchRecords();
     } catch (error) {
       toast({ title: 'Save failed', description: error.response?.data?.message || error.message, status: 'error' });
     }
@@ -315,13 +317,15 @@ const CandidatePoolPage = () => {
   const handleRejectCandidate = async (record) => {
     if (!window.confirm('Reject this candidate?')) return;
     try {
-      await axiosInstance.put(`/candidate-pool/${record._id}`, {
-        ...record,
-        hiredStatus: 'rejected',
-        currentStage: 'Rejected',
+      const { queued } = await sendOrQueue({
+        method: 'put',
+        url: `/candidate-pool/${record._id}`,
+        body: { ...record, hiredStatus: 'rejected', currentStage: 'Rejected' },
+        base: record.updatedAt,
+        title: record.fullName || 'Candidate',
       });
-      toast({ title: 'Candidate rejected', status: 'success' });
-      fetchRecords();
+      toast(queued ? QUEUED_TOAST : { title: 'Candidate rejected', status: 'success' });
+      if (!queued) fetchRecords();
     } catch (error) {
       toast({ title: 'Reject failed', description: error.response?.data?.message || error.message, status: 'error' });
     }

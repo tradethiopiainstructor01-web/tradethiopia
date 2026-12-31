@@ -10,6 +10,8 @@ const {
 const controller = require('../controllers/financeErpController');
 
 router.use(protect);
+// A draft created offline is created once, even if it is sent twice.
+router.use(require('../middleware/offlineSync').idempotency);
 
 router.get('/dashboard', requireFinancePermission('finance:read'), controller.getDashboard);
 router.get('/reports', requireFinancePermission('finance:reports'), controller.getReports);

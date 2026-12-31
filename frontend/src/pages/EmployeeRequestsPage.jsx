@@ -76,6 +76,7 @@ import {
 } from 'react-icons/fi';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import axiosInstance from '../services/axiosInstance';
+import { sendOrQueue, QUEUED_TOAST } from '../offline/send';
 import { normalizeRole, useUserStore } from '../store/user';
 
 const CATEGORIES = [
@@ -490,27 +491,42 @@ const EmployeeRequestsPage = ({ embedded = false }) => {
 
     setSubmitting(true);
     try {
-      const payload = new FormData();
-      payload.append('category', category);
-      payload.append('subcategory', subcategory);
-      payload.append('formData', JSON.stringify(form));
-      for (const file of attachments) {
-        payload.append('attachments', file);
+      let response;
+      if (attachments.length) {
+        // Files are sent with the request, so this needs the internet.
+        const payload = new FormData();
+        payload.append('category', category);
+        payload.append('subcategory', subcategory);
+        payload.append('formData', JSON.stringify(form));
+        for (const file of attachments) {
+          payload.append('attachments', file);
+        }
+        response = await axiosInstance.post('/employee-requests', payload, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      } else {
+        // Without files it may wait on this computer while offline (never with a password).
+        const sent = await sendOrQueue({
+          method: 'post',
+          url: '/employee-requests',
+          body: { category, subcategory, formData: JSON.stringify(form) },
+          title: `${category}${subcategory ? ` · ${subcategory}` : ''}`,
+          optimistic: () => ({ queued: true }),
+        });
+        response = sent.queued ? null : { data: sent.data };
       }
 
-      const response = await axiosInstance.post('/employee-requests', payload, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-
-      toast({
+      toast(response ? {
         title: 'Request submitted successfully',
         description: `Reference: ${response.data.data?.requestNumber}. Routed to line manager for review.`,
         status: 'success',
-      });
+      } : QUEUED_TOAST);
       setForm(initialForm());
       setAttachments([]);
-      await load();
-      setTabIndex(1);
+      if (response) {
+        await load();
+        setTabIndex(1);
+      }
     } catch (error) {
       toast({
         title: 'Unable to submit request',

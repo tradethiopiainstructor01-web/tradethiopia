@@ -19,7 +19,8 @@ const {
 // All routes are protected
 router.route('/')
   .get(protect, getCustomers)
-  .post(protect, createCustomer);
+  // A walk-in registered offline at Reception is created once, even if it is sent twice.
+  .post(protect, (req, res, next) => require('../middleware/offlineSync').idempotency(req, res, next), createCustomer);
 
 router.route('/stats')
   .get(protect, getSalesStats);

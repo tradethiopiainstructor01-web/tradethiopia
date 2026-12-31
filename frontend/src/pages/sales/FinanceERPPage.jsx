@@ -63,13 +63,13 @@ import {
   YAxis
 } from 'recharts';
 import {
-  createFinanceErpResource,
   getFinanceErpDashboard,
   getFinanceErpReports,
   getFinanceErpResource,
   runFinanceCommand,
   runFinanceWorkflow
 } from '../../services/financeService';
+import { sendOrQueue, QUEUED_TOAST } from '../../offline/send';
 import { useLocation } from 'react-router-dom';
 import { useUserStore } from '../../store/user';
 
@@ -565,7 +565,18 @@ const FinanceERPPage = () => {
         };
         await runFinanceWorkflow(workflow, workflowPayloads[workflow]);
       } else if (resource) {
-        await createFinanceErpResource(resource, form);
+        // A new draft may wait on this computer while offline; the server checks it on arrival.
+        const { queued } = await sendOrQueue({
+          method: 'post',
+          url: `/finance-erp/${resource}`,
+          body: form,
+          title: form.reference || form.description || form.name || resource,
+        });
+        if (queued) {
+          drawer.onClose();
+          toast(QUEUED_TOAST);
+          return;
+        }
       }
       drawer.onClose();
       load();
