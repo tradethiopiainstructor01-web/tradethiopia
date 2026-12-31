@@ -51,6 +51,22 @@ router.get("/desktop/recent", protect, async (req, res) => {
   }
 });
 
+// "Send test alert": managers check that alerts reach people, and see what happened to each.
+const ALERT_CHECKERS = ['admin', 'CEO', 'COO', 'HR', 'IT Manager', 'IT Team Leader'];
+const checkRoute = (action) => async (req, res) => {
+  try {
+    res.json({ success: true, ...(await action(req)) });
+  } catch (error) {
+    if (!error.status) console.error("alert check", error);
+    res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "Could not complete the alert check." });
+  }
+};
+router.get("/alert-check/people", protect, authorize(...ALERT_CHECKERS), checkRoute(async () => ({ people: await require("../services/alertCheck").listPeople() })));
+router.get("/alert-check/recent", protect, authorize(...ALERT_CHECKERS), checkRoute(async () => ({ checks: await require("../services/alertCheck").recentChecks() })));
+router.post("/alert-check", protect, authorize(...ALERT_CHECKERS), checkRoute(async (req) => require("../services/alertCheck").sendChecks(req.user, req.body?.userIds, { urgent: req.body?.urgent === true })));
+// The person who received it reports that it was on screen, or that they opened it.
+router.post("/alert-check/:id/:stage", protect, checkRoute(async (req) => ({ check: await require("../services/alertCheck").recordReceipt(req.user._id, req.params.id, req.params.stage) })));
+
 router.get("/", protect, getNotifications);
 router.put("/mark-all-read", protect, markAllAsRead);
 router.put("/:id", protect, markAsRead);

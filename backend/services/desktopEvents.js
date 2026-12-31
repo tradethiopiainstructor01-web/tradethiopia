@@ -55,6 +55,8 @@ const shape = (n, urgent) => ({
   category: n.category || 'general',
   link: typeof n.link === 'string' && n.link.startsWith('/') ? n.link : '',
   taskGiven: isAssignment(n),
+  // A "Send test alert" check: the app reports back when the card is on screen.
+  check: Boolean(n.metadata?.alertCheck),
   urgent,
   createdAt: n.createdAt || new Date(),
 });
