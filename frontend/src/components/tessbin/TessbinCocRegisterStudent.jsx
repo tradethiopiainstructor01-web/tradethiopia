@@ -3,6 +3,7 @@ import { Box, Button, FormControl, FormLabel, Heading, HStack, Input, Modal, Mod
 import { createStudentRegistration } from '../../services/studentRegistrationService';
 import ETHIOPIAN_BANKS from '../../utils/ethiopianBanks';
 import shrinkImage from '../../utils/shrinkImage';
+import { NAME_PART_FIELDS, joinPersonName } from '../../utils/personName';
 import { TESSBIN_DEPARTMENTS } from '../../utils/tessbinDepartments';
 import { DEFAULT_TRAINING_TITLES, TRAINING_TO_DEPARTMENT_MAP } from '../../utils/trainingTitles';
 import CocPaymentFields from './CocPaymentFields';
@@ -29,11 +30,11 @@ const today = () => {
 // lost connection returns the first registration instead of adding a second one.
 const newForm = () => ({
   clientLocalId: `coc-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-  fullName: '', gender: '', phone: '', email: '',
+  firstName: '', lastName: '', grandfatherName: '', gender: '', phone: '', email: '',
   learningDepartment: '', program: '', preferredTimeSlot: 'Morning', readinessStatus: 'Not assessed',
   enrollmentDate: today(), trainingEndDate: '', examDate: '', status: 'Active',
   nationalIdFrontImage: '', nationalIdBackImage: '', passportPhoto: '', educationFile: '', educationFileName: '',
-  cocPaymentStatus: 'Unpaid', cocPaymentBank: '', cocPaymentScreenshot: '',
+  cocPaymentStatus: 'Paid', cocPaymentBank: '', cocPaymentScreenshot: '',
   paymentOption: 'Full Payment', paymentBank: '', fsNumber: '', paymentScreenshot: '',
   notes: '',
 });
@@ -91,9 +92,11 @@ export default function TessbinCocRegisterStudent({ students, onRegistered, onCl
   const save = async (event) => {
     event.preventDefault();
     if (busy) return;
-    if (!form.fullName.trim()) { showError('Enter the full name.'); return; }
+    if (NAME_PART_FIELDS.some((name) => !form[name].trim())) { showError('Enter the first name, last name and grandfather name.'); return; }
     if (phoneKey(form.phone).length < 9) { showError('Enter a valid phone number.'); return; }
-    const existing = students.find((student) => clean(student.fullName) === clean(form.fullName)
+    if (!form.cocPaymentScreenshot) { showError('Add the COC payment slip.'); return; }
+    const fullName = joinPersonName(form);
+    const existing = students.find((student) => clean(student.fullName) === clean(fullName)
       && phoneKey(student.phone) === phoneKey(form.phone)
       && clean(student.learningDepartment) === clean(form.learningDepartment));
     if (existing) {
@@ -121,10 +124,12 @@ export default function TessbinCocRegisterStudent({ students, onRegistered, onCl
           <VStack as="form" id={FORM_ID} onSubmit={save} spacing={7} align="stretch">
             <Section title="Student">
               <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                <FormControl isRequired><FormLabel>Full name</FormLabel><Input {...field('fullName')} maxLength={200} placeholder="First, father and grandfather name" /></FormControl>
+                <FormControl isRequired><FormLabel>First name</FormLabel><Input {...field('firstName')} maxLength={60} /></FormControl>
+                <FormControl isRequired><FormLabel>Last name</FormLabel><Input {...field('lastName')} maxLength={60} /></FormControl>
+                <FormControl isRequired><FormLabel>Grandfather name</FormLabel><Input {...field('grandfatherName')} maxLength={60} /></FormControl>
                 <FormControl isRequired><FormLabel>Gender</FormLabel><Select {...field('gender')} placeholder="Select gender">{options(['Female', 'Male'])}</Select></FormControl>
                 <FormControl isRequired><FormLabel>Phone number</FormLabel><Input type="tel" {...field('phone')} maxLength={30} placeholder="09..." /></FormControl>
-                <FormControl><FormLabel>Email (optional)</FormLabel><Input type="email" {...field('email')} maxLength={200} /></FormControl>
+                <FormControl isRequired><FormLabel>Email</FormLabel><Input type="email" {...field('email')} maxLength={200} /></FormControl>
               </SimpleGrid>
             </Section>
 
@@ -143,7 +148,7 @@ export default function TessbinCocRegisterStudent({ students, onRegistered, onCl
 
             <Section title="COC payment">
               <VStack spacing={4} align="stretch" tabIndex={0} onPaste={receipt.pasteReceipt} _focus={{ outline: 'none' }}>
-                <CocPaymentFields form={form} setForm={setForm} receipt={receipt} disabled={saving} />
+                <CocPaymentFields form={form} setForm={setForm} receipt={receipt} disabled={saving} showStatus={false} />
               </VStack>
             </Section>
 

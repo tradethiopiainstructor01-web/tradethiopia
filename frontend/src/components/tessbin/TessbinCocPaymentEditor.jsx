@@ -25,6 +25,10 @@ export default function TessbinCocPaymentEditor({ student, onSaved, compact = fa
   const { reading } = receipt;
   const close = () => { if (!saving && !reading) setForm(null); };
   const save = async () => {
+    if (form.cocPaymentStatus === 'Paid' && (!form.cocPaymentBank || !form.cocPaymentScreenshot)) {
+      showError(new Error('Select the bank and add the payment slip.'));
+      return;
+    }
     setSaving(true);
     try {
       const updated = await updateStudentCocPayment(student._id || student.id, form);
