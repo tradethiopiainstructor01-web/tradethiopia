@@ -41,6 +41,7 @@ import {
 } from "@chakra-ui/react";
 import { RepeatIcon, SearchIcon, EditIcon, DeleteIcon } from "@chakra-ui/icons";
 import { updateCustomer, deleteCustomer } from "../../../services/customerService";
+import { QUEUED_TOAST } from "../../../offline/send";
 
 const statusColor = (status = "") => {
   const s = String(status || "").toLowerCase();
@@ -169,8 +170,8 @@ const SalesFollowupsTabPage = ({
 
     setIsSavingEdit(true);
     try {
-      await updateCustomer(targetId, editCustomer);
-      toast({
+      const saved = await updateCustomer(targetId, editCustomer);
+      toast(saved?.pendingSync ? QUEUED_TOAST : {
         title: "Follow-up updated",
         status: "success",
         duration: 2500,

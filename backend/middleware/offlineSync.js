@@ -5,6 +5,9 @@
 // 2. guardOfflineBase: a change made offline carries X-Offline-Base, the record's updatedAt
 //    the person saw. If someone else changed the record since, the change is refused (409)
 //    and the person decides, instead of silently overwriting the other person's work.
+// 3. offlineTimeOf: a change made offline carries X-Offline-At, the time it was really done
+//    (a note written at 9:00 and sent at 11:00 says 9:00). Only a time in the last 30 days is
+//    believed; anything else counts as now.
 // Permissions are checked as usual when the change arrives, with the person's current login.
 const IdempotencyRecord = require('../models/IdempotencyRecord');
 
@@ -52,6 +55,19 @@ const idempotency = async (req, res, next) => {
   return next();
 };
 
+const MAX_OFFLINE_MS = 30 * 24 * 60 * 60 * 1000;
+/** When a change was really made: X-Offline-At if believable, otherwise now. */
+const offlineTimeOf = (req, now = Date.now()) => {
+  const at = Date.parse(req.get?.('X-Offline-At') || '');
+  return !Number.isNaN(at) && at <= now && at >= now - MAX_OFFLINE_MS ? new Date(at) : new Date(now);
+};
+
+// Sent back with a whole record but never written by a person: not a clash.
+const BOOKKEEPING = new Set(['id', 'createdAt', 'updatedAt', 'version', 'pendingSync']);
+
+// Two values are the same if they serialize the same (dates, ids); empty counts as empty.
+const comparable = (value) => (value === undefined || value === null || value === '' ? null : JSON.stringify(value));
+
 /** `load(req)` returns the record as it is now (with updatedAt), or null. */
 const guardOfflineBase = (load) => async (req, res, next) => {
   const base = req.get('X-Offline-Base');
@@ -62,8 +78,13 @@ const guardOfflineBase = (load) => async (req, res, next) => {
     const current = await load(req);
     if (!current?.updatedAt) return next(); // the handler answers "not found" itself
     if (new Date(current.updatedAt).getTime() <= baseTime) return next();
-    // Show only what this change touches, as it is now.
-    const fields = Object.keys(req.body || {}).filter((k) => !k.startsWith('$'));
+    // Only fields this change writes with a value different from the one there now can clash.
+    // When none do, saving it changes nothing anyone else did.
+    const body = req.body || {};
+    const fields = Object.keys(body)
+      .filter((k) => !k.startsWith('$') && !k.startsWith('_') && !BOOKKEEPING.has(k))
+      .filter((k) => comparable(body[k]) !== comparable(current[k]));
+    if (!fields.length) return next();
     const now = Object.fromEntries(fields.map((k) => [k, current[k] === undefined ? null : current[k]]));
     return res.status(409).json({
       success: false,
@@ -76,4 +97,4 @@ const guardOfflineBase = (load) => async (req, res, next) => {
   }
 };
 
-module.exports = { idempotency, guardOfflineBase };
+module.exports = { idempotency, guardOfflineBase, offlineTimeOf };

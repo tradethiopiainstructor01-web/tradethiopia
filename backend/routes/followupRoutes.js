@@ -6,8 +6,12 @@ const { authorizeRoles } = require('../middleware/roles.js');
 
 const { managersOnly, canBulkEmail } = require('../middleware/recordAccess');
 
+const { idempotency } = require('../middleware/offlineSync');
+
 const router = express.Router();
 router.use(protect);
+// Notes and call logs made offline are sent once, even if the reply is lost and they are sent again.
+router.use(idempotency);
 
 // Get customer report for customer service users
 router.get("/report", followupController.getCustomerReport);

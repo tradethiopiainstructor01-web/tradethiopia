@@ -8,6 +8,8 @@ const DB = 'te-offline';
 const STORE = 'outbox';
 const CHANGED = 'te-outbox-changed';
 export const SYNCED = 'te-offline-synced';
+// Any saved change, with { resource, recordId, kind, record }: pages refresh what they show.
+export const SYNCED_ANY = 'te-offline-synced-any';
 
 const API = () => String(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '').replace(/\/api$/, '');
 
@@ -65,6 +67,8 @@ const send = (item) => axios({
   headers: {
     Authorization: `Bearer ${getAuthItem('userToken')}`,
     'Idempotency-Key': item.id,
+    // When it was really done, so a note written at 9:00 and sent at 11:00 says 9:00.
+    'X-Offline-At': new Date(item.createdAt).toISOString(),
     ...(item.base ? { 'X-Offline-Base': item.base } : {}),
     ...(item.force ? { 'X-Offline-Force': '1' } : {}),
   },
@@ -100,10 +104,16 @@ export const flush = () => {
       } else {
         await drop(item.id);
         sent += 1;
-        const task = res.data?.data?.updatedAt ? res.data.data : await latestVersion(item.taskId);
-        items = rebase(items.filter((i) => i.id !== item.id), item.taskId, task?.updatedAt);
-        await Promise.all(items.filter((i) => i.taskId === item.taskId && i.state === 'pending').map(save));
-        if (task?._id) window.dispatchEvent(new CustomEvent(SYNCED, { detail: task }));
+        const recordId = item.recordId || item.taskId;
+        const reply = res.data?.data ?? res.data;
+        const saved = reply?.updatedAt
+          ? reply
+          : ((item.resource || 'it') === 'it' ? await latestVersion(recordId) : null);
+        items = rebase(items.filter((i) => i.id !== item.id), recordId, saved?.updatedAt);
+        await Promise.all(items.filter((i) => (i.recordId || i.taskId) === recordId && i.state === 'pending').map(save));
+        // The IT task screen replaces what it shows with this, so only a whole saved task.
+        if ((item.resource || 'it') === 'it' && saved?._id) window.dispatchEvent(new CustomEvent(SYNCED, { detail: saved }));
+        window.dispatchEvent(new CustomEvent(SYNCED_ANY, { detail: { resource: item.resource || 'it', recordId, kind: item.kind, record: saved } }));
       }
     }
     return sent;

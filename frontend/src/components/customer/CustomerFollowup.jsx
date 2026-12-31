@@ -114,6 +114,7 @@ import {
   FiDollarSign,
 } from "react-icons/fi";
 import EditCustomerInfo from "./EditCustomerInfo";
+import { sendOrQueue, QUEUED_TOAST } from "../../offline/send";
 import {
   fetchTrainingFollowups,
   createTrainingFollowup,
@@ -2045,11 +2046,17 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const handleIncrementAttempt = async (type) => {
     if (!activityTarget) return;
     try {
-      const res = await axiosInstance.patch(`/followups/${activityTarget._id}/attempts`, { type });
-      const updated = res.data;
+      const countField = `${type}_count`;
+      const { data: updated, queued } = await sendOrQueue({
+        method: "patch",
+        url: `/followups/${activityTarget._id}/attempts`,
+        body: { type },
+        title: activityTarget.clientName || "Customer follow-up",
+        optimistic: () => ({ ...activityTarget, [countField]: (activityTarget[countField] || 0) + 1 }),
+      });
       updateLocalFollowup(activityTarget._id, () => updated);
       setActivityTarget(updated);
-      toast({
+      toast(queued ? QUEUED_TOAST : {
         title: `${type.charAt(0).toUpperCase() + type.slice(1)} attempt logged`,
         status: "success",
         duration: 2000,
@@ -2091,11 +2098,19 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const handleAddCommunication = async () => {
     if (!activityTarget || !activityChannel) return;
     try {
-      const res = await axiosInstance.post(`/followups/${activityTarget._id}/communications`, {
-        channel: activityChannel,
-        note: activityNote,
+      const { data: updated, queued } = await sendOrQueue({
+        method: "post",
+        url: `/followups/${activityTarget._id}/communications`,
+        body: { channel: activityChannel, note: activityNote },
+        title: activityTarget.clientName || "Customer follow-up",
+        optimistic: () => ({
+          ...activityTarget,
+          communications: [
+            ...(activityTarget.communications || activityTarget.communicationLogs || []),
+            { channel: activityChannel, note: activityNote, createdAt: new Date().toISOString(), pendingSync: true },
+          ],
+        }),
       });
-      const updated = res.data;
       const communications = updated.communicationLogs || updated.communications || [];
       const normalized = { ...updated, communications };
       updateLocalFollowup(activityTarget._id, () => normalized);
@@ -2105,7 +2120,8 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       );
       setActivityChannel("");
       setActivityNote("");
-      toast({
+      if (queued) toast(QUEUED_TOAST);
+      else toast({
         title: "Communication logged",
         status: "success",
         duration: 2000,
@@ -2287,27 +2303,32 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     }
 
     try {
-      const response = await axiosInstance.post(`/followups/${selectedClient._id}/notes`, { text: note });
-      if (response.status === 200 || response.status === 201) {
-        toast({
-          title: "Note added",
-          status: "success",
-          duration: 2000,
-          isClosable: true,
-        });
-        const notesArray = response.data || [];
-        setNote("");
-        // Optimistically update local selection and lists
-        setSelectedClient((prev) =>
-          prev && prev._id === selectedClient._id ? { ...prev, notes: notesArray } : prev
-        );
-        setActivityTarget((prev) =>
-          prev && prev._id === selectedClient._id ? { ...prev, notes: notesArray } : prev
-        );
-        updateLocalFollowup(selectedClient._id, (prev) => ({ ...prev, notes: notesArray }));
-      } else {
-        throw new Error(`Unexpected response status: ${response.status}`);
-      }
+      const { data: savedNotes, queued } = await sendOrQueue({
+        method: "post",
+        url: `/followups/${selectedClient._id}/notes`,
+        body: { text: note },
+        title: selectedClient.clientName || "Customer follow-up",
+        optimistic: () => [
+          ...(selectedClient.notes || []),
+          { text: note, createdAt: new Date().toISOString(), pendingSync: true },
+        ],
+      });
+      toast(queued ? QUEUED_TOAST : {
+        title: "Note added",
+        status: "success",
+        duration: 2000,
+        isClosable: true,
+      });
+      const notesArray = savedNotes || [];
+      setNote("");
+      // Optimistically update local selection and lists
+      setSelectedClient((prev) =>
+        prev && prev._id === selectedClient._id ? { ...prev, notes: notesArray } : prev
+      );
+      setActivityTarget((prev) =>
+        prev && prev._id === selectedClient._id ? { ...prev, notes: notesArray } : prev
+      );
+      updateLocalFollowup(selectedClient._id, (prev) => ({ ...prev, notes: notesArray }));
     } catch (err) {
       console.error("Failed to add note:", err);
       toast({
@@ -2322,9 +2343,15 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
 
   const handleUpdateLastCalled = async () => {
     try {
-      const response = await axiosInstance.patch(`/followups/${selectedClient._id}/lastCalled`);
-      const updatedTime = response.data.lastCalled;
-      alert("Last called time updated successfully.");
+      const { data: saved, queued } = await sendOrQueue({
+        method: "patch",
+        url: `/followups/${selectedClient._id}/lastCalled`,
+        title: selectedClient.clientName || "Customer follow-up",
+        optimistic: () => ({ lastCalled: new Date().toISOString() }),
+      });
+      const updatedTime = saved?.lastCalled;
+      if (queued) toast(QUEUED_TOAST);
+      else alert("Last called time updated successfully.");
       setSelectedClient((prev) => ({ ...prev, lastCalled: updatedTime }));
     } catch (err) {
       console.error(err);

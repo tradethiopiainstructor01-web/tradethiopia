@@ -7,27 +7,64 @@ export const OFFLINE_TASK_FIELDS = new Set([
   'taskName', 'description', 'subtasks', 'labels', 'estimateHours', 'storyPoints', 'workCategory', 'issueType',
 ]);
 
-const TASK = /^\/api\/it\/([a-f0-9]{24})(?:\/(comments|worklog|workflow))?$/i;
-const LABELS = { update: 'Task change', workflow: 'Moved task', comment: 'Comment', worklog: 'Work logged' };
+// Customer follow-ups (Customer Service): adding to the record's history is always safe,
+// because nothing anyone else wrote is replaced. Sales follow-ups: a customer's details may be
+// changed offline, checked against colleagues' changes, but completing a sale (payment slip,
+// commission, Finance) and uploading documents need the internet.
+const ATTEMPT_TYPES = new Set(['call', 'message', 'email']);
+const DOCUMENT_FIELDS = ['passportPhoto', 'nationalIdFrontImage', 'nationalIdBackImage', 'paymentScreenshot'];
+const STORED_DOCUMENT = '__stored_document__';
+const isDocumentUpload = (value) => typeof value === 'string' && value !== '' && value !== STORED_DOCUMENT;
+
+const ID = '([a-f0-9]{24})';
+const RULES = [
+  { re: new RegExp(`^/api/it/${ID}$`, 'i'), method: 'PUT', kind: 'update', resource: 'it', conflictChecked: true,
+    allow: (body) => { const f = Object.keys(body); return f.length > 0 && f.every((k) => OFFLINE_TASK_FIELDS.has(k)); } },
+  { re: new RegExp(`^/api/it/${ID}/workflow$`, 'i'), method: 'POST', kind: 'workflow', resource: 'it', conflictChecked: true },
+  { re: new RegExp(`^/api/it/${ID}/comments$`, 'i'), method: 'POST', kind: 'comment', resource: 'it' },
+  { re: new RegExp(`^/api/it/${ID}/worklog$`, 'i'), method: 'POST', kind: 'worklog', resource: 'it' },
+  { re: new RegExp(`^/api/followups/${ID}/notes$`, 'i'), method: 'POST', kind: 'followupNote', resource: 'followup',
+    allow: (body) => String(body.text || '').trim() !== '' },
+  { re: new RegExp(`^/api/followups/${ID}/communications$`, 'i'), method: 'POST', kind: 'followupLog', resource: 'followup',
+    allow: (body) => String(body.channel || '').trim() !== '' },
+  { re: new RegExp(`^/api/followups/${ID}/attempts$`, 'i'), method: 'PATCH', kind: 'followupAttempt', resource: 'followup',
+    allow: (body) => ATTEMPT_TYPES.has(body.type) },
+  { re: new RegExp(`^/api/followups/${ID}/lastCalled$`, 'i'), method: 'PATCH', kind: 'followupCalled', resource: 'followup' },
+  { re: new RegExp(`^/api/sales-?customers/${ID}$`, 'i'), method: 'PUT', kind: 'salesUpdate', resource: 'sales', conflictChecked: true,
+    allow: (body) => Object.keys(body).length > 0 && body.followupStatus !== 'Completed' && body.saleDate === undefined
+      && !DOCUMENT_FIELDS.some((f) => isDocumentUpload(body[f])) },
+];
+
+const LABELS = {
+  update: 'Task change', workflow: 'Moved task', comment: 'Comment', worklog: 'Work logged',
+  followupNote: 'Customer note', followupLog: 'Call or message logged', followupAttempt: 'Attempt counted',
+  followupCalled: 'Marked as called', salesUpdate: 'Customer change',
+};
 
 /**
  * Whether a change may wait in the queue. `path` is relative to the API host, e.g. /api/it/<id>/comments.
- * Returns { ok: true, kind, taskId, conflictChecked } or { ok: false }.
+ * Returns { ok: true, kind, resource, recordId, taskId, conflictChecked } or { ok: false }.
  */
 export const offlineRule = (method, path, body = {}) => {
-  const match = TASK.exec(String(path || '').split('?')[0]);
-  if (!match) return { ok: false };
-  const [, taskId, action] = match;
+  const clean = String(path || '').split('?')[0];
   const verb = String(method || '').toUpperCase();
-  if (verb === 'PUT' && !action) {
-    const fields = Object.keys(body || {});
-    if (!fields.length || !fields.every((f) => OFFLINE_TASK_FIELDS.has(f))) return { ok: false };
-    return { ok: true, kind: 'update', taskId, conflictChecked: true };
+  const data = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  for (const rule of RULES) {
+    const match = rule.re.exec(clean);
+    if (!match || rule.method !== verb) continue;
+    if (rule.allow && !rule.allow(data)) return { ok: false };
+    const recordId = match[1];
+    // taskId: the IT screens (and changes queued by older versions) look for it.
+    return { ok: true, kind: rule.kind, resource: rule.resource, recordId, taskId: recordId, conflictChecked: Boolean(rule.conflictChecked) };
   }
-  if (verb === 'POST' && action === 'workflow') return { ok: true, kind: 'workflow', taskId, conflictChecked: true };
-  if (verb === 'POST' && action === 'comments') return { ok: true, kind: 'comment', taskId, conflictChecked: false };
-  if (verb === 'POST' && action === 'worklog') return { ok: true, kind: 'worklog', taskId, conflictChecked: false };
   return { ok: false };
+};
+
+/** The API path for a request made with the shared client (whose base already ends in /api). */
+export const apiPath = (url) => {
+  const path = String(url || '').replace(/^https?:\/\/[^/]+/i, '');
+  const withSlash = path.startsWith('/') ? path : `/${path}`;
+  return /^\/api(\/|$)/.test(withSlash) ? withSlash : `/api${withSlash}`;
 };
 
 export const labelFor = (kind) => LABELS[kind] || 'Change';
@@ -45,9 +82,11 @@ export const outcome = (status, body) => {
   return 'rejected'; // not allowed any more, task gone, invalid: the person is told
 };
 
-/** After a change to a task is saved, later queued changes to it build on the saved version. */
-export const rebase = (items, taskId, updatedAt) => items.map((item) => (
-  item.taskId === taskId && item.state === 'pending' && item.conflictChecked && updatedAt
+const recordOf = (item) => item.recordId || item.taskId;
+
+/** After a change to a record is saved, later queued changes to it build on the saved version. */
+export const rebase = (items, recordId, updatedAt) => items.map((item) => (
+  recordOf(item) === recordId && item.state === 'pending' && item.conflictChecked && updatedAt
     ? { ...item, base: updatedAt }
     : item
 ));
@@ -66,6 +105,8 @@ export const newItem = ({ method, path, body, userId, base, rule, title = '', no
   path,
   body,
   taskId: rule.taskId,
+  recordId: rule.recordId || rule.taskId,
+  resource: rule.resource || 'it',
   kind: rule.kind,
   conflictChecked: rule.conflictChecked,
   base: rule.conflictChecked ? base || null : null,

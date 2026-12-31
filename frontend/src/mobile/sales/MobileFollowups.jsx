@@ -64,6 +64,7 @@ import {
   FiUsers
 } from 'react-icons/fi';
 import { getAllCustomers, getInitialCustomers, createCustomer, updateCustomer, deleteCustomer, sendCustomerEmail, sendCustomerSms } from '../../services/customerService';
+import { QUEUED_TOAST } from '../../offline/send';
 import { todayInEthiopia, earliestSaleDate, saleDateProblem } from '../../utils/saleDate';
 import { fetchExternalCourses } from '../../services/api';
 import { applyCustomerChange, getMissingSalesFields, splitPersonName } from '../../utils/personName';
@@ -985,7 +986,7 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
 
     setSavingDetail(true);
     try {
-      const updated = await updateCustomer(customerId, payload);
+      const updated = await updateCustomer(customerId, payload, { base: selectedCustomer.updatedAt });
       const mapped = {
         ...selectedCustomer,
         ...updated,
@@ -1000,7 +1001,7 @@ const MobileFollowups = ({ openAddSignal = 0, initialSection = 'trainings' }) =>
       }));
       setSelectedCustomer(mapped);
       setDetailEditMode(false);
-      toast({ title: 'Customer updated', status: 'success', duration: 2200 });
+      toast(updated.pendingSync ? QUEUED_TOAST : { title: 'Customer updated', status: 'success', duration: 2200 });
       detailDisclosure.onClose();
     } catch (error) {
       toast({
