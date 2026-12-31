@@ -5,6 +5,7 @@ import NotificationToast from './components/NotificationToast'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 import { startOfflineSupport } from './offline/savedData'
+import { startErrorReporting } from './utils/errorReporter'
 
 // Page files that fail to load are retried once by utils/lazyPage.js.
 window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('te-reloaded-after-deploy'), 10000))
@@ -69,6 +70,7 @@ const theme = extendTheme({
 });
 
 startOfflineSupport();
+startErrorReporting();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

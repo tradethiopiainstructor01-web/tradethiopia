@@ -31,6 +31,7 @@ import {
   FiPlus,
   FiUser,
   FiUsers,
+  FiList,
   FiBell,
 } from 'react-icons/fi';
 import { HiOutlineSparkles } from 'react-icons/hi';
@@ -361,6 +362,13 @@ export default function ITSidebar({
           icon={FiRefreshCw}
           isActive={activeSection === 'fresh-start'}
           onClick={() => setActiveSection('fresh-start')}
+          isCollapsed={isCollapsed}
+        />
+        <SidebarItem
+          label="System logs"
+          icon={FiList}
+          isActive={activeSection === 'system-logs'}
+          onClick={() => setActiveSection('system-logs')}
           isCollapsed={isCollapsed}
         />
           </>

@@ -1,5 +1,6 @@
 import React from "react";
 import { Box, Button, Code, Heading, Text, VStack } from "@chakra-ui/react";
+import { reportError } from "../utils/errorReporter";
 
 /**
  * ErrorBoundary — catches React render errors and shows them on-screen
@@ -19,6 +20,7 @@ class ErrorBoundary extends React.Component {
   componentDidCatch(error, errorInfo) {
     this.setState({ errorInfo });
     console.error("ErrorBoundary caught:", error, errorInfo);
+    reportError(error, { componentStack: errorInfo?.componentStack });
   }
 
   render() {
