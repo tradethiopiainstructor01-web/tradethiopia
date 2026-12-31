@@ -379,7 +379,7 @@ export default function NotificationBall({ extraNotifications = [], iconColor })
 
   useEffect(() => {
     if (!currentUser?._id) return undefined;
-    const socket = io(socketBaseUrl, { transports: ['websocket', 'polling'] });
+    const socket = io(socketBaseUrl, { transports: ['polling', 'websocket'] });
     socket.on('connect', () => {
       socket.emit('registerUser', currentUser._id);
     });

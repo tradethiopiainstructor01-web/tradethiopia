@@ -67,6 +67,20 @@ const emitDesktopNotifications = async (docs = []) => {
   }));
 };
 
+/**
+ * The desktop app's safety net: this person's unread notifications newer than `since`, so
+ * nothing is missed while the live connection was down (sleep, no internet, a server restart).
+ * Only the signed-in person's own notifications, at most 20, newest first.
+ */
+const RECENT_LIMIT = 20;
+const recentForDesktop = async (userId, since) => {
+  const after = new Date(since);
+  const filter = { user: userId, read: false };
+  if (since && !Number.isNaN(after.getTime())) filter.createdAt = { $gt: after };
+  const docs = await require('../models/Notification').find(filter).sort({ createdAt: -1 }).limit(RECENT_LIMIT).lean();
+  return Promise.all(docs.map(async (n) => shape(n, await isUrgent(n))));
+};
+
 // Where the website sends people to get the app: the newest GitHub release (free hosting).
 // One file per operating system; the website picks the one for the person's computer.
 // Until a file has been published, nobody on that system is invited.
@@ -105,4 +119,4 @@ const desktopStatus = async (user) => {
   return { installed: Boolean(user?.desktopAppSeenAt), downloads, downloadUrl: downloads.windows };
 };
 
-module.exports = { setDesktopServer, desktopStatus, registerDesktop, emitDesktopNotifications, isUrgentPriority, room };
+module.exports = { setDesktopServer, desktopStatus, registerDesktop, emitDesktopNotifications, recentForDesktop, isUrgentPriority, room };

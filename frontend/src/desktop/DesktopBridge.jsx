@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
+import axios from '../services/axiosInstance';
 import { useUserStore } from '../store/user';
 import { getRoleDashboardPath } from '../utils/dashboardAccess';
 import { isDesktopApp } from './isDesktopApp';
@@ -9,6 +10,14 @@ import { isDesktopApp } from './isDesktopApp';
 
 const invoke = (command, args) => window.__TAURI__.core.invoke(command, args).catch(() => {});
 const socketBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+// The live server does not accept WebSockets, so start on long-polling (works everywhere) and
+// move up to a WebSocket only where one is allowed. Starting on a WebSocket never connected there.
+const SOCKET_OPTIONS = { transports: ['polling', 'websocket'] };
+// The safety net also asks the server this often, in case the live connection missed something.
+const CATCH_UP_MS = 30 * 1000;
+const SHOWN_LIMIT = 200;
+const FIRST_LOOK_BACK_MS = 10 * 60 * 1000;
+const cursorKey = (id) => `te-desktop-cursor:${id}`;
 const isPortalPath = (path) => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//');
 
 const TITLES = { documents: 'Document update', requests: 'New request', tasks: 'Task update', onboarding: 'Onboarding update' };
@@ -48,20 +57,67 @@ export default function DesktopBridge() {
 
   // Every new notification for this person reaches the desktop at once. Only an urgent or
   // high-priority task given to them covers the screen; everything else is a normal notification.
+  // Two ways in, so nothing is lost: the live connection, and a regular check for unread ones
+  // newer than the last one shown (after sleep, lost internet or a server restart).
   useEffect(() => {
-    if (!desktop || !currentUser?.token) return undefined;
-    const socket = io(socketBaseUrl, { transports: ['websocket', 'polling'] });
-    socket.on('connect', () => socket.emit('desktop:register', currentUser.token, () => {}));
-    socket.on('desktop:notification', (n) => {
+    const userId = currentUser?._id;
+    if (!desktop || !currentUser?.token || !userId) return undefined;
+    let active = true;
+    const shown = new Set();
+    // First time on this computer: only the last few minutes, not every old unread one.
+    let cursor = localStorage.getItem(cursorKey(userId)) || new Date(Date.now() - FIRST_LOOK_BACK_MS).toISOString();
+
+    const show = (n) => {
+      const id = String(n.id || '');
+      if (!active || (id && shown.has(id))) return;
+      if (id) {
+        shown.add(id);
+        if (shown.size > SHOWN_LIMIT) shown.delete(shown.values().next().value);
+      }
       invoke('desktop_notify', {
         title: titleFor(n),
         body: String(n.text || ''),
         url: isPortalPath(n.link) ? n.link : (n.taskGiven ? '/it?tab=mywork' : ''),
         urgent: Boolean(n.urgent),
       });
+    };
+
+    let checking = false;
+    const catchUp = async () => {
+      if (checking || !navigator.onLine) return;
+      checking = true;
+      try {
+        const { data } = await axios.get('/notifications/desktop/recent', { params: { since: cursor } });
+        const list = (data?.notifications || []).slice().reverse(); // oldest first
+        if (!active) return;
+        list.forEach(show);
+        // Only this check moves the marker, so a live message cannot skip one missed before it.
+        const newest = list[list.length - 1];
+        if (newest?.createdAt) {
+          cursor = new Date(newest.createdAt).toISOString();
+          localStorage.setItem(cursorKey(userId), cursor);
+        }
+      } catch { /* try again on the next check */ } finally {
+        checking = false;
+      }
+    };
+
+    const socket = io(socketBaseUrl, SOCKET_OPTIONS);
+    socket.on('connect', () => {
+      socket.emit('desktop:register', currentUser.token, () => {});
+      catchUp();
     });
-    return () => socket.close();
-  }, [desktop, currentUser?.token]);
+    socket.on('desktop:notification', show);
+    const timer = setInterval(catchUp, CATCH_UP_MS);
+    window.addEventListener('online', catchUp);
+    catchUp();
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('online', catchUp);
+      socket.close();
+    };
+  }, [desktop, currentUser?.token, currentUser?._id]);
 
   return null;
 }
