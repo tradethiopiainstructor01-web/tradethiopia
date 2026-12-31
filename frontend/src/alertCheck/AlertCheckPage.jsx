@@ -2,14 +2,11 @@
 // sent → on their screen → opened. For managers who need to know alerts reach their staff.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Badge, Box, Button, Checkbox, Flex, HStack, Input, InputGroup, InputLeftElement, Link, Select, Spinner, Switch,
+  Badge, Box, Button, Checkbox, Flex, HStack, Input, InputGroup, InputLeftElement, Select, Spinner, Switch,
   Table, Tbody, Td, Text, Th, Thead, Tooltip, Tr, useColorModeValue, useToast,
 } from '@chakra-ui/react';
-import { FiArrowLeft, FiBell, FiSearch } from 'react-icons/fi';
-import { Link as RouterLink } from 'react-router-dom';
+import { FiBell, FiSearch } from 'react-icons/fi';
 import axios from '../services/axiosInstance';
-import { useUserStore } from '../store/user';
-import { getRoleDashboardPath } from '../utils/dashboardAccess';
 
 const NAVY = '#0B2545';
 const GOLD = '#C3922C';
@@ -47,9 +44,9 @@ function AppState({ person }) {
   return <Text fontSize="13px" color="gray.500">No desktop app</Text>;
 }
 
+// A section of the IT dashboard (/it?tab=alert-check).
 export default function AlertCheckPage() {
   const toast = useToast();
-  const currentUser = useUserStore((s) => s.currentUser);
   const [people, setPeople] = useState(null);
   const [checks, setChecks] = useState([]);
   const [selected, setSelected] = useState(() => new Set());
@@ -59,7 +56,6 @@ export default function AlertCheckPage() {
   const [sending, setSending] = useState('');
   const [now, setNow] = useState(Date.now());
 
-  const pageBg = useColorModeValue('#F5F7FA', 'gray.900');
   const cardBg = useColorModeValue('white', 'gray.800');
   const border = useColorModeValue('gray.200', 'gray.700');
   const title = useColorModeValue(NAVY, 'white');
@@ -90,11 +86,11 @@ export default function AlertCheckPage() {
     setSending(key);
     try {
       const { data } = await axios.post('/notifications/alert-check', { userIds: ids, urgent });
-      toast({ status: 'success', title: data?.sent === 1 ? 'Test alert sent' : `Test alert sent to ${data?.sent} people`, description: 'Watch below to see it reach them.', duration: 3000 });
+      toast({ status: 'success', title: data?.sent === 1 ? 'Test alert sent' : `Test alert sent to ${data?.sent} people`, description: 'Watch below to see it reach them.' });
       if (key === 'selected') setSelected(new Set());
       loadChecks();
     } catch (error) {
-      toast({ status: 'error', title: error.response?.data?.message || 'Could not send the test alert', duration: 3000 });
+      toast({ status: 'error', title: error.response?.data?.message || 'Could not send the test alert' });
     } finally {
       setSending('');
     }
@@ -111,26 +107,17 @@ export default function AlertCheckPage() {
   const card = { bg: cardBg, borderWidth: '1px', borderColor: border, borderRadius: '10px', boxShadow: '0 8px 24px rgba(15,23,42,0.06)' };
 
   return (
-    <Box minH="100vh" bg={pageBg} py={{ base: 6, md: 10 }} px={4}>
-      <Box maxW="1100px" mx="auto">
-        <Link as={RouterLink} to={getRoleDashboardPath(currentUser?.role)} fontSize="13px" color={subtle} display="inline-flex" alignItems="center" gap={1} mb={4}>
-          <FiArrowLeft /> Back to my dashboard
-        </Link>
-        <Flex align="center" gap={3} mb={1}>
-          <Flex w="40px" h="40px" borderRadius="10px" bg="rgba(195,146,44,0.12)" color={GOLD} align="center" justify="center" fontSize="20px"><FiBell /></Flex>
-          <Box>
-            <Text fontSize="22px" fontWeight="700" color={title}>Alert check</Text>
-            <Text fontSize="13px" color={subtle}>Send a real “New notification” and see whether it reaches each person.</Text>
-          </Box>
-        </Flex>
+    <Box>
+      <Box>
+        <Text fontSize="14px" color={subtle}>Send a real “New notification” and see whether it reaches each person.</Text>
         {people && (
-          <Text fontSize="13px" color={subtle} mt={3}>
+          <Text fontSize="13px" color={subtle} mt={1}>
             Desktop app: <b>{running}</b> running now · <b>{installed}</b> installed · {people.length} people
           </Text>
         )}
 
         {/* ---------- Sent alerts ---------- */}
-        <Box {...card} mt={6}>
+        <Box {...card} mt={4}>
           <Flex px={5} py={4} justify="space-between" align="center" borderBottomWidth="1px" borderColor={border}>
             <Text fontWeight="700" color={title}>Sent alerts</Text>
             <Text fontSize="12px" color={subtle}>Last 7 days · updates by itself</Text>
