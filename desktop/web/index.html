@@ -57,7 +57,7 @@
     <div class="status" id="status" role="status">Connecting…</div>
     <div class="offline-box" role="alert">
       <h2>No internet connection</h2>
-      <p>The portal will open by itself as soon as the connection is back. Check your Wi-Fi or network cable.</p>
+      <p>The portal will open by itself as soon as the connection is back. Check your Wi-Fi or network cable. After you have used the portal online once, it also opens without internet.</p>
       <button id="retry" type="button">Try again</button>
     </div>
   </main>
@@ -86,6 +86,12 @@
     portal = portal || await invoke('portal_url');
     if (await reachable()) {
       statusEl.textContent = 'Opening your dashboard…';
+      window.location.replace(`${portal}/login`);
+      return;
+    }
+    // No internet, but the portal was saved on this computer: open it offline.
+    if (await invoke('offline_ready').catch(() => false)) {
+      statusEl.textContent = 'Offline — opening your saved portal…';
       window.location.replace(`${portal}/login`);
       return;
     }

@@ -4,6 +4,8 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "portal_url",
+            "portal_offline_ready",
+            "offline_ready",
             "desktop_notify",
             "alert_data",
             "alert_action",

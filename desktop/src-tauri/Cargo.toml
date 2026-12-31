@@ -1,6 +1,6 @@
 [package]
 name = "trade-ethiopia-desktop"
-version = "1.0.0"
+version = "1.0.1"
 description = "Trade Ethiopia portal for Windows"
 authors = ["Trade Ethiopia Group"]
 edition = "2021"

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { ChakraProvider, Box, Flex, Text, CloseButton, extendTheme } from '@chakra-ui/react'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
+import { startOfflineSupport } from './offline/savedData'
 
 // Page files that fail to load are retried once by utils/lazyPage.js.
 window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('te-reloaded-after-deploy'), 10000))
@@ -150,6 +151,8 @@ const CustomToast = ({ title, description, status, onClose, isClosable }) => {
     </Box>
   );
 };
+
+startOfflineSupport();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

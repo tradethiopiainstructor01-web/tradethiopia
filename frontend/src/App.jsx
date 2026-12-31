@@ -88,6 +88,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import PageLoader from "./components/PageLoader";
 import DesktopBridge from "./desktop/DesktopBridge";
 import DesktopInstallPrompt from "./desktop/DesktopInstallPrompt";
+import OfflineCenter from "./offline/OfflineCenter";
 const SupervisorLayout = lazyPage(() => import("./pages/supervisor/SupervisorLayout.jsx"));
 const SupervisorDashboardPage = lazyPage(() => import("./pages/supervisor/SupervisorDashboardPage.jsx"));
 const SupervisorAccountPage = lazyPage(() => import("./pages/supervisor/SupervisorAccountPage.jsx"));
@@ -193,6 +194,7 @@ function App() {
     <Suspense fallback={<PageLoader />}>
     <DesktopBridge />
     <DesktopInstallPrompt />
+    <OfflineCenter />
     <Routes>
       <Route path="/" element={<WelcomePage />} />
       <Route path="/login" element={<LoginPage />} />
