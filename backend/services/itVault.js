@@ -32,4 +32,8 @@ const decrypt = (payload) => {
   return Buffer.concat([decipher.update(Buffer.from(dataB64, 'base64')), decipher.final()]).toString('utf8');
 };
 
-module.exports = { encrypt, decrypt };
+// A short, one-way name for the current key, so data sealed by one server's key
+// can be told apart from another's (servers that share the database may differ).
+const keyFingerprint = () => crypto.createHash('sha256').update('it-vault-fp:').update(getKey()).digest('hex').slice(0, 16);
+
+module.exports = { encrypt, decrypt, keyFingerprint };
