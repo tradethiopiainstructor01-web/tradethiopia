@@ -37,6 +37,7 @@ import RecurringDutiesView from './components/RecurringDutiesView';
 import TemplatesView from './components/TemplatesView';
 import EmployeeRequestsPage from '../EmployeeRequestsPage';
 import AlertCheckPage from '../../alertCheck/AlertCheckPage';
+import SystemLogsView from '../../systemLogs/SystemLogsView';
 import ITProfilePanel from './components/ITProfilePanel';
 import NewTaskModal from './components/NewTaskModal';
 import ProjectFormModal from './components/ProjectFormModal';
@@ -89,12 +90,13 @@ const SECTION_TITLES = {
   'ai-settings': 'AI assistant',
   'login-design': 'Login page',
   'alert-check': 'Alert check',
+  'system-logs': 'System logs',
 };
 
 // IT Officers get their own dashboard and only these sections.
 const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'templates', 'performance', 'reviews', 'profile', 'employee-requests'];
 // The Team Leader's workspace leaves out manager-only pages.
-const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports', 'fresh-start', 'ai-settings', 'login-design'];
+const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports', 'fresh-start', 'ai-settings', 'login-design', 'system-logs'];
 const OFFICER_TITLES = { dashboard: 'My dashboard', requests: 'My requests', performance: 'My performance', reviews: 'My performance' };
 
 export default function ITDashboard() {
@@ -459,6 +461,8 @@ export default function ITDashboard() {
         return <EmployeeRequestsPage />;
       case 'alert-check':
         return <AlertCheckPage />;
+      case 'system-logs':
+        return <SystemLogsView />;
       case 'ai-settings':
         return (
           <React.Suspense fallback={<Flex justify="center" py={16}><Spinner /></Flex>}>

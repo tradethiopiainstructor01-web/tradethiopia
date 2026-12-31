@@ -211,6 +211,20 @@ app.options('*', cors(corsOptions));
 // Keep the raw body so GitHub webhook signatures can be verified.
 app.use(express.json({ limit: '10mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(bodyParser.json({ limit: '10mb' }));
+// System logs: errors, slow requests, sign-ins and changes (IT dashboard → System logs).
+const systemLogs = require('./services/systemLogs');
+app.use(systemLogs.requestLogger);
+// A crash is saved to the logs first, then the server stops as Node would without these
+// handlers (App Runner starts it again), so a broken server never keeps running.
+const logCrashAndStop = (kind) => (err) => {
+  console.error(`${kind}:`, err);
+  systemLogs.recordCrash(kind, err);
+  const stop = () => process.exit(1);
+  setTimeout(stop, 3000).unref();
+  systemLogs.flush().finally(stop);
+};
+process.on('unhandledRejection', logCrashAndStop('Unhandled rejection'));
+process.on('uncaughtException', logCrashAndStop('Uncaught exception'));
 // Removed static uploads directory since we're using Appwrite for file storage
 // app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
@@ -394,11 +408,13 @@ app.use('/api/tessbin', require('./routes/tessbinRoutes'));
 // AI assistant. Its tools call the routes above inside this server, as the signed-in person.
 app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/portal-settings', require('./routes/portalSettingsRoutes'));
+app.use('/api/logs', require('./routes/systemLogRoutes'));
 require('./ai/tools/portalCall').attachApp(app);
 
 // Global error handler
 app.use((err, req, res, next) => {
   console.error('Unhandled error:', err);
+  systemLogs.noteError(res, err);
   const statusCode = res.statusCode >= 400 ? res.statusCode : 500;
   res.status(statusCode).json({
     success: false,

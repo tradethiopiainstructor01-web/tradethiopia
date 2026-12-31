@@ -2,5 +2,6 @@
 require('./generalTools');
 require('./itTools');
 require('./itActionTools');
+require('./systemTools');
 
 module.exports = require('./registry');
