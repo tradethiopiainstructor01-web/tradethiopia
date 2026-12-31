@@ -18,6 +18,9 @@ const FIELD_NAMES = {
   callStatus: 'Call status', followupStatus: 'Follow-up stage', schedulePreference: 'Schedule', note: 'Note',
   supervisorComment: 'Supervisor comment', courseName: 'Course', coursePrice: 'Price', productInterest: 'Interest',
   paymentOption: 'Payment option', paymentBank: 'Bank', contactTitle: 'Contact title', gender: 'Gender', date: 'Date',
+  // Social Media KPI report and ENISRA follow-ups
+  metrics: 'Targets and results', summaryNotes: 'Notes', companyName: 'Company', jobSeekerName: 'Job seeker',
+  positionsOffered: 'Positions', salaryRange: 'Salary range', packageType: 'Package',
   // Candidates
   fullName: 'Name', currentStage: 'Stage', hiredStatus: 'Decision', positionAppliedFor: 'Position', department: 'Department',
 };
@@ -52,6 +55,10 @@ const useOnline = () => {
 
 function Item({ item, busy, act }) {
   let fields = Object.keys(item.body || {});
+  if (item.kind === 'ensraUpdate' || item.kind === 'socialKpi') {
+    // Whole records: while waiting, the title says enough; on a clash, what differs.
+    fields = item.state === 'conflict' ? Object.keys(item.current || {}) : [];
+  }
   if (item.kind === 'candidateUpdate') {
     fields = item.state === 'conflict' ? Object.keys(item.current || {}) : ['currentStage', 'hiredStatus'].filter((f) => item.body?.[f]);
   }
@@ -85,7 +92,8 @@ function Item({ item, busy, act }) {
           New {String(item.path || '').split('/').pop()}{item.body?.amount ? ` · ${item.body.amount}` : ''}
         </Text>
       )}
-      {(item.kind === 'update' || item.kind === 'workflow' || item.kind === 'salesUpdate' || item.kind === 'candidateUpdate') && (
+      {item.kind === 'ensraAdd' && <Text fontSize="13px">{item.body?.companyName || item.body?.jobSeekerName}</Text>}
+      {['update', 'workflow', 'salesUpdate', 'candidateUpdate', 'ensraUpdate', 'socialKpi'].includes(item.kind) && (
         <VStack align="stretch" spacing={1} mt={1}>
           {fields.map((f) => (
             <Box key={f} fontSize="12.5px">

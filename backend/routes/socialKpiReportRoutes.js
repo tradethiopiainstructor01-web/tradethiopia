@@ -3,6 +3,18 @@ const { protect } = require('../middleware/auth');
 const Report = require('../models/SocialKpiReport');
 const { defaults, validateReport } = require('../utils/socialKpiReport');
 const { notifyKpiSubmission } = require('../services/kpiSubmissionNotificationService');
+const { idempotency, guardOfflineBase } = require('../middleware/offlineSync');
+
+// One report per period, shared by the team: a report written offline is checked against one
+// a colleague sent for the same period meanwhile (the app sends the epoch when it saw none).
+const currentReport = (req) => {
+  try {
+    const { startDate, endDate } = validateReport(req.body);
+    return Report.findOne({ startDate, endDate }).lean();
+  } catch {
+    return null; // the handler answers the invalid report itself
+  }
+};
 
 router.use(protect);
 router.use((req, res, next) => {
@@ -30,7 +42,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', idempotency, guardOfflineBase(currentReport), async (req, res) => {
   let payload;
   try { payload = validateReport(req.body); }
   catch (error) { return res.status(400).json({ message: error.message }); }

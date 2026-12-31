@@ -144,3 +144,24 @@ test('Finance: new drafts offline; approving, posting and paying need the intern
   assert.equal(offlineRule('POST', `/api/finance-erp/bills/${ID}/pay`, { amount: 5 }).ok, false);
   assert.equal(offlineRule('PUT', `/api/finance-erp/invoices/${ID}`, { amount: 5 }).ok, false);
 });
+
+test('Social Media: the KPI report for a period, checked against a colleague\'s', () => {
+  const report = offlineRule('POST', '/api/social-kpi-reports', { periodType: 'weekly', periodKey: '2027-W01', metrics: [] });
+  assert.equal(report.kind, 'socialKpi');
+  assert.equal(report.conflictChecked, true);
+  assert.equal(report.recordId, 'weekly:2027-W01', 'later reports for the same period build on it');
+  assert.equal(offlineRule('POST', '/api/social-kpi-reports', { metrics: [] }).ok, false);
+  // Account logins are never kept on the computer.
+  assert.equal(offlineRule('POST', '/api/social-account-credentials', { password: 'x' }).ok, false);
+  assert.equal(offlineRule('PUT', `/api/social-account-credentials/${ID}`, { password: 'x' }).ok, false);
+});
+
+test('ENISRA: add and change follow-ups offline; packages and sales need the internet', () => {
+  assert.equal(offlineRule('POST', '/api/ensra-followups', { companyName: 'Abay PLC' }).kind, 'ensraAdd');
+  const edit = offlineRule('PUT', `/api/ensra-followups/${ID}`, { salaryRange: '10-15k' });
+  assert.equal(edit.kind, 'ensraUpdate');
+  assert.equal(edit.conflictChecked, true);
+  assert.equal(offlineRule('DELETE', `/api/ensra-followups/${ID}`).ok, false);
+  assert.equal(offlineRule('POST', '/api/packages', { name: 'Gold' }).ok, false);
+  assert.equal(offlineRule('POST', '/api/package-sales', { amount: 100 }).ok, false);
+});

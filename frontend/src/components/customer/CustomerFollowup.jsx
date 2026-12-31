@@ -923,12 +923,13 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const handleEnsraSubmit = async (e) => {
     e.preventDefault();
     try {
-      await createEnsraFollowup({
+      const savedEnsra = await createEnsraFollowup({
         ...ensraForm,
         type: ensraForm.type === "individual" ? "jobSeeker" : ensraForm.type, // legacy safety
       });
 
-      toast({
+      if (savedEnsra?.pendingSync) toast(QUEUED_TOAST);
+      else toast({
         title: "ENSRA customer added",
         description: "ENSRA follow-up record has been created.",
         status: "success",
@@ -951,7 +952,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       });
 
       setShowEnsraFormCard(false);
-      await loadEnsraFollowups();
+      if (!savedEnsra?.pendingSync) await loadEnsraFollowups();
     } catch (err) {
       console.error("Failed to save ENSRA follow-up", err);
       toast({
@@ -1465,8 +1466,8 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
     const id = ensraEditData?._id || ensraEditData?.id;
     if (!id) return;
     try {
-      await updateEnsraFollowup(id, ensraEditData);
-      toast({
+      const savedEdit = await updateEnsraFollowup(id, ensraEditData);
+      toast(savedEdit?.pendingSync ? QUEUED_TOAST : {
         title: "ENSRA follow-up updated",
         status: "success",
         duration: 3000,
@@ -1474,7 +1475,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       });
       setIsEnsraEditOpen(false);
       setEnsraEditData(null);
-      await loadEnsraFollowups();
+      if (!savedEdit?.pendingSync) await loadEnsraFollowups();
     } catch (err) {
       console.error("Failed to update ENSRA follow-up", err);
       toast({
