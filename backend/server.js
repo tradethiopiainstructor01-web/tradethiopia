@@ -407,6 +407,7 @@ app.use('/api/sales-onboarding-course', salesOnboardingCourseRoutes);
 app.use('/api/tessbin', require('./routes/tessbinRoutes'));
 // AI assistant. Its tools call the routes above inside this server, as the signed-in person.
 app.use('/api/ai', require('./routes/aiRoutes'));
+app.use('/api/portal-settings', require('./routes/portalSettingsRoutes'));
 app.use('/api/logs', require('./routes/systemLogRoutes'));
 require('./ai/tools/portalCall').attachApp(app);
 
