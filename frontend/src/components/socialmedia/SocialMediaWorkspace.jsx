@@ -71,6 +71,7 @@ import SocialMediaActivationsManager from "./SocialMediaActivationsManager";
 import SocialMediaAccountSummary from "./SocialMediaAccountSummary";
 import { EmptyStateBlock, SectionIntro, SurfaceCard } from "./SocialMediaPrimitives";
 import EmployeeWarningsPage from "../../pages/EmployeeWarningsPage";
+import CheckUpdatesMenuItem from '../../updates/CheckUpdatesMenuItem';
 
 const navGroups = [
   {
@@ -658,6 +659,7 @@ export default function SocialMediaWorkspace() {
               <Portal>
                 <MenuList borderRadius="12px" py={1.5} boxShadow="0 8px 30px rgba(15,23,42,0.12)" borderColor={borderColor}>
                   <MenuItem fontSize="xs" icon={<SettingsIcon />}>Settings</MenuItem>
+                  <CheckUpdatesMenuItem fontSize="xs" />
                   <MenuDivider />
                   <MenuItem fontSize="xs" icon={<Icon as={FiLogOut} />} onClick={handleLogout}>
                     Logout

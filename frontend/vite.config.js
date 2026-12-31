@@ -7,6 +7,8 @@ import portalGuide from './vite-plugins/portalGuidePlugin.js';
 export default defineConfig({
   // portalGuide writes /portal-guide.json: the assistant's always-current map of the portal.
   plugins: [react(), portalGuide()],
+  // When this copy was built, shown on the About & updates page.
+  define: { 'import.meta.env.VITE_PORTAL_BUILT_AT': JSON.stringify(new Date().toISOString()) },
   // ES workers allow code-splitting (the eCommerce workbook worker loads xlsx).
   worker: { format: 'es' },
   resolve: {

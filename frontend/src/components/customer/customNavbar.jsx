@@ -56,6 +56,7 @@ import { isReportLeader } from "../../utils/departmentReports";
 import NotesLauncher from "../notes/NotesLauncher";
 import ChatLauncher from "../chat/ChatLauncher";
 import NotificationBall from "../notifications/NotificationBall";
+import CheckUpdatesMenuItem from '../../updates/CheckUpdatesMenuItem';
 
 const normalizeRoleValue = (value = "") =>
   value.toString().trim().toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -390,6 +391,7 @@ const Cnavbar = ({ onToggleSidebar, activeSectionTitle = "Overview" }) => {
                   <MenuItem as={RouterLink} to="/customer-settings" icon={<FiSettings size={14} />} fontSize="xs">
                     Account Settings
                   </MenuItem>
+                  <CheckUpdatesMenuItem iconSize={14} fontSize="xs" />
                   <MenuDivider />
                   <MenuItem onClick={handleLogout} color="red.500" icon={<FiLogOut size={14} />} fontSize="xs">
                     Sign out

@@ -11,7 +11,7 @@ import {
   useColorMode,
   useColorModeValue,
 } from '@chakra-ui/react';
-import { FiBell, FiLogOut, FiMessageSquare, FiMoon, FiSun } from 'react-icons/fi';
+import { FiBell, FiLogOut, FiMessageSquare, FiMoon, FiRefreshCw, FiSun } from 'react-icons/fi';
 import { SUPERVISOR_ROLE } from './supervisorRole';
 import SupervisorSidebar from './SupervisorSidebar';
 import { useUserStore } from '../../store/user';
@@ -51,6 +51,14 @@ const SupervisorLayout = ({ children }) => {
             </Text>
           </Box>
           <HStack spacing={3}>
+            <IconButton
+              icon={<FiRefreshCw />}
+              aria-label="Check for updates"
+              title="Check for updates"
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate('/updates')}
+            />
             <Button
               leftIcon={<FiLogOut />}
               colorScheme="red"

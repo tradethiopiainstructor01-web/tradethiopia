@@ -27,6 +27,8 @@ import { useUserStore } from '../../store/user';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getNotifications, markNotificationAsRead, markAllNotificationsAsRead } from '../../services/notificationService';
 import { rememberReturnPath } from '../../utils/authStorage';
+import { FiRefreshCw } from 'react-icons/fi';
+import { Link as RouterLink } from 'react-router-dom';
 
 const Snavbar = ({ onToggleSidebar, documentReminder, isSidebarCollapsed = false }) => {
   const { colorMode } = useColorMode();
@@ -363,6 +365,9 @@ const Snavbar = ({ onToggleSidebar, documentReminder, isSidebarCollapsed = false
                   onClick={() => navigate('/employee-info')}
                 >
                   My personal information
+                </Button>
+                <Button mt={2} as={RouterLink} to="/updates" leftIcon={<FiRefreshCw />} variant="ghost" size="sm" width="full">
+                  Check for updates
                 </Button>
                 <Button mt={2} leftIcon={<FaSignOutAlt />} colorScheme="red" variant="ghost" size="sm" width="full" onClick={handleLogout}>
                   Log out

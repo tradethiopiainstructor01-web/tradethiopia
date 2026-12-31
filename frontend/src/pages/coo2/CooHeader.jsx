@@ -28,6 +28,7 @@ import {
   FiSearch,
   FiX,
   FiFilter,
+  FiRefreshCw,
 } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '../../store/user';
@@ -453,6 +454,19 @@ const CooHeader = ({
           >
             Export
           </Button>
+
+          <Tooltip label="Check for updates" placement="bottom">
+            <IconButton
+              size="sm"
+              variant="ghost"
+              borderRadius="10px"
+              color="#64748b"
+              _hover={{ bg: '#f1f5f9', color: '#0f172a' }}
+              icon={<FiRefreshCw size={17} />}
+              aria-label="Check for updates"
+              onClick={() => navigate('/updates')}
+            />
+          </Tooltip>
 
           <Tooltip label="Notifications" placement="bottom">
             <Box position="relative">

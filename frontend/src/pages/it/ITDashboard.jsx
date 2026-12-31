@@ -63,6 +63,7 @@ import OfficerHome from './components/OfficerHome';
 import { isCompletedTask, isOverdue, isProjectTask, isSideTask } from './utils/itProject';
 import { useAssistantRecord } from '../../assistant/pageContext';
 import { useAssistantStore } from '../../assistant/assistantStore';
+import CheckUpdatesMenuItem from '../../updates/CheckUpdatesMenuItem';
 
 // The assistant's settings live in the IT Workspace, loaded only when opened.
 const AssistantSettings = React.lazy(() => import('../../assistant/AssistantSettingsPage'));
@@ -698,6 +699,7 @@ export default function ITDashboard() {
                 >
                   My Profile
                 </MenuItem>
+                <CheckUpdatesMenuItem borderRadius="lg" fontSize="sm" mt={1} />
                 <MenuItem
                   icon={<Icon as={FiLogOut} boxSize={4} />}
                   borderRadius="lg"

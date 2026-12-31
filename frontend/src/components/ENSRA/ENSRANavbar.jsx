@@ -23,6 +23,7 @@ import ChatLauncher from '../chat/ChatLauncher';
 import { useUserStore } from '../../store/user';
 import { useNavigate } from 'react-router-dom';
 import { getNotifications, markNotificationAsRead, markAllNotificationsAsRead } from '../../services/notificationService';
+import CheckUpdatesMenuItem from '../../updates/CheckUpdatesMenuItem';
 
 const ENSRANavbar = ({ onToggleSidebar, isSidebarCollapsed = false }) => {
   const { colorMode, toggleColorMode } = useColorMode();
@@ -277,6 +278,7 @@ const ENSRANavbar = ({ onToggleSidebar, isSidebarCollapsed = false }) => {
                 <Badge colorScheme="teal" mt={1}>Role: Enisra</Badge>
               </Box>
               <MenuDivider />
+              <CheckUpdatesMenuItem />
               <MenuItem icon={<FaSignOutAlt />} color="red.500" onClick={handleLogout}>
                 Sign Out
               </MenuItem>
