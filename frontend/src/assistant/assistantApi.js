@@ -11,6 +11,11 @@ export const aiApi = {
   updateConversation: (id, patch) => axiosInstance.patch(`/ai/conversations/${id}`, patch).then((r) => r.data.data),
   deleteConversation: (id) => axiosInstance.delete(`/ai/conversations/${id}`),
   feedback: (messageId, value) => axiosInstance.post(`/ai/messages/${messageId}/feedback`, { value }),
+  action: (id) => axiosInstance.get(`/ai/actions/${id}`).then((r) => r.data.data),
+  confirmAction: (id, body) => axiosInstance.post(`/ai/actions/${id}/confirm`, body).then((r) => r.data.data),
+  cancelAction: (id) => axiosInstance.post(`/ai/actions/${id}/cancel`).then((r) => r.data.data),
+  editAction: (id, changes) => axiosInstance.post(`/ai/actions/${id}/edit`, { changes }).then((r) => r.data.data),
+  undoAction: (id) => axiosInstance.post(`/ai/actions/${id}/undo`).then((r) => r.data.data),
   admin: {
     settings: () => axiosInstance.get('/ai/admin/settings').then((r) => r.data.data),
     saveSettings: (patch) => axiosInstance.put('/ai/admin/settings', patch).then((r) => r.data.data),
@@ -24,6 +29,7 @@ export const aiApi = {
     updateArticle: (id, a) => axiosInstance.put(`/ai/admin/knowledge/${id}`, a).then((r) => r.data.data),
     deleteArticle: (id) => axiosInstance.delete(`/ai/admin/knowledge/${id}`),
     usage: (days) => axiosInstance.get('/ai/admin/usage', { params: { days } }).then((r) => r.data.data),
+    actions: (params) => axiosInstance.get('/ai/admin/actions', { params }).then((r) => r.data.data),
   },
 };
 
@@ -31,7 +37,7 @@ export const errorMessage = (error, fallback = 'Something went wrong. Please try
   error?.response?.data?.message || fallback
 );
 
-// Streams one chat turn. Calls onEvent(type, data) for meta, step, text, status, done, error.
+// Streams one chat turn. Calls onEvent(type, data) for meta, step, text, status, action, done, error.
 export async function streamChat(body, { signal, onEvent }) {
   const token = getAuthItem('userToken');
   let res;

@@ -12,6 +12,9 @@ const aiSettingsSchema = new mongoose.Schema({
   allowedRoles: { type: [String], default: undefined },
   allowedDepartments: { type: [String], default: undefined },
   dailyRequestLimit: { type: Number, default: undefined },
+  // Actions (Phase 2): the master switch for changes, and single action tools turned off.
+  actionsEnabled: { type: Boolean, default: undefined },
+  disabledTools: { type: [String], default: undefined },
   models: {
     default: { type: String, default: '' },
     light: { type: String, default: '' },

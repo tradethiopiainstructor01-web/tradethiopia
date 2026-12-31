@@ -735,7 +735,8 @@ const appendAudit = (task, req, action, details = {}) => {
     from: details.from,
     to: details.to,
     note: details.note || '',
-    metadata: details.metadata,
+    // Marked when the change came through the AI assistant (it calls these routes as the person).
+    metadata: req.headers?.['x-assistant-run'] ? { ...(details.metadata || {}), via: 'ai-assistant' } : details.metadata,
   });
 };
 

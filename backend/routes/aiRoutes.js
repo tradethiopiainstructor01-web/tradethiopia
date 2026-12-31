@@ -23,6 +23,11 @@ const { sanitizeContext, contextAllowed } = require('../ai/agent/context');
 const { runAgent } = require('../ai/agent/run');
 const provider = require('../ai/providers/gemini');
 const { addisLabel, addisDay, nextPacificMidnight } = require('../ai/time');
+const crypto = require('crypto');
+const AiAction = require('../models/AiAction');
+const actions = require('../ai/actions');
+const registry = require('../ai/tools');
+const { allTools, isAction } = registry;
 
 // Express 4 does not catch errors thrown by async handlers: send them to next().
 const safeRouter = () => {
@@ -128,6 +133,13 @@ router.get('/conversations/:id/messages', async (req, res) => {
   const convo = await ownConversation(req, req.params.id);
   if (!convo) return res.status(404).json({ success: false, message: 'Chat not found.' });
   const messages = await AiMessage.find({ conversation: convo._id, user: req.user._id }).sort({ createdAt: 1 }).limit(500).lean();
+  const acts = await AiAction.find({ user: req.user._id, message: { $in: messages.map((m) => m._id) } }).sort({ createdAt: 1 }).lean();
+  const actsByMessage = new Map();
+  for (const a of acts) {
+    const k = String(a.message);
+    if (!actsByMessage.has(k)) actsByMessage.set(k, []);
+    actsByMessage.get(k).push(actions.card(a));
+  }
   res.json({
     success: true,
     data: {
@@ -135,6 +147,7 @@ router.get('/conversations/:id/messages', async (req, res) => {
       messages: messages.map((m) => ({
         _id: m._id, role: m.role, text: m.text, steps: m.steps, links: m.links, status: m.status,
         errorKind: m.errorKind, feedback: m.feedback, context: m.context ? { label: m.context.label } : null, createdAt: m.createdAt,
+        actions: actsByMessage.get(String(m._id)) || [],
       })),
     },
   });
@@ -252,6 +265,11 @@ router.post('/chat', async (req, res) => {
   const contextLabel = rawContext ? (contextShared ? (rawContext.record?.label || rawContext.pageTitle || rawContext.route) : 'Private page (not shared)') : null;
 
   const history = await AiMessage.find({ conversation: convo._id, user: req.user._id }).sort({ createdAt: -1 }).limit(30).lean();
+  const historyActions = await AiAction.find({ user: req.user._id, message: { $in: history.map((m) => m._id) } }).sort({ createdAt: 1 }).lean();
+  for (const m of history) {
+    m.actionNotes = historyActions.filter((a) => String(a.message) === String(m._id)).map(actions.historyNote);
+  }
+  const runId = crypto.randomUUID();
   const userMsg = await AiMessage.create({
     conversation: convo._id, user: req.user._id, role: 'user', text,
     context: rawContext ? { label: contextLabel, route: rawContext.route, record: contextShared ? rawContext.record : undefined } : null,
@@ -294,6 +312,9 @@ router.post('/chat', async (req, res) => {
       pageContext: rawContext,
       signal: controller.signal,
       ip: req.ip,
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 300),
+      conversationId: convo._id,
+      runId,
       emit,
     });
     saved = await AiMessage.create({
@@ -319,6 +340,7 @@ router.post('/chat', async (req, res) => {
   } finally {
     clearInterval(ping);
     running.delete(userId);
+    if (saved?._id) await AiAction.updateMany({ user: req.user._id, runId }, { $set: { message: saved._id } }).catch(() => {});
     const added = [text, saved?.text || ''].join('\n').slice(0, 4000);
     await AiConversation.updateOne({ _id: convo._id }, {
       $set: { lastMessageAt: new Date() },
@@ -328,6 +350,70 @@ router.post('/chat', async (req, res) => {
       { $set: { searchText: { $substrCP: [{ $concat: [{ $ifNull: ['$searchText', ''] }, '\n', added] }, 0, 20000] } } },
     ]).catch(() => {});
     res.end();
+  }
+});
+
+// ---------- actions (the person's own) ----------
+
+const ACTION_STATUS = { not_found: 404, changed: 409, blocked: 403, invalid: 400, failed: 502 };
+
+const actionGate = async (req, res) => {
+  const block = usageBlock(req.user, await settingsStore.getSettings());
+  if (block) {
+    res.status(403).json({ success: false, kind: block, message: BLOCK_TEXT[block] });
+    return false;
+  }
+  return true;
+};
+
+const actionError = (res, error) => {
+  if (error instanceof actions.ActionError) {
+    return res.status(ACTION_STATUS[error.kind] || 400).json({ success: false, kind: error.kind, message: error.message });
+  }
+  throw error;
+};
+
+router.get('/actions/:id', async (req, res) => {
+  const a = isId(req.params.id) ? await AiAction.findOne({ _id: req.params.id, user: req.user._id }).lean() : null;
+  if (!a) return res.status(404).json({ success: false, message: 'Action not found.' });
+  res.json({ success: true, data: actions.card(a) });
+});
+
+router.post('/actions/:id/confirm', async (req, res) => {
+  if (!(await actionGate(req, res))) return;
+  try {
+    const { action, repeated } = await actions.confirm(req, req.params.id, { hash: req.body?.hash, skipRows: req.body?.skipRows }, registry, await settingsStore.getSettings());
+    res.json({ success: true, repeated: Boolean(repeated), data: actions.card(action) });
+  } catch (error) {
+    actionError(res, error);
+  }
+});
+
+router.post('/actions/:id/cancel', async (req, res) => {
+  try {
+    res.json({ success: true, data: actions.card(await actions.cancel(req, req.params.id)) });
+  } catch (error) {
+    actionError(res, error);
+  }
+});
+
+router.post('/actions/:id/edit', async (req, res) => {
+  if (!(await actionGate(req, res))) return;
+  try {
+    const changes = req.body?.changes && typeof req.body.changes === 'object' ? req.body.changes : {};
+    const updated = await actions.edit(req, req.params.id, changes, registry, await settingsStore.getSettings());
+    res.json({ success: true, data: actions.card(updated) });
+  } catch (error) {
+    actionError(res, error);
+  }
+});
+
+router.post('/actions/:id/undo', async (req, res) => {
+  if (!(await actionGate(req, res))) return;
+  try {
+    res.json({ success: true, data: actions.card(await actions.undo(req, req.params.id)) });
+  } catch (error) {
+    actionError(res, error);
   }
 });
 
@@ -373,7 +459,10 @@ const accessOptions = async () => {
 admin.get('/settings', async (req, res) => {
   const data = await settingsStore.publicSettings();
   const { roleOptions, departmentOptions } = await accessOptions();
-  res.json({ success: true, data: { ...data, roleOptions, departmentOptions, sensitiveModules: settingsStore.SENSITIVE_MODULES } });
+  const actionTools = allTools().filter(isAction).map((t) => ({
+    name: t.name, title: t.title || t.name, risk: t.risk, module: t.module, leadsOnly: Boolean(t.roles && !t.roles.includes('itofficer')),
+  }));
+  res.json({ success: true, data: { ...data, roleOptions, departmentOptions, actionTools, sensitiveModules: settingsStore.SENSITIVE_MODULES } });
 });
 
 // Who would have the assistant with these access settings (before saving them).
@@ -419,6 +508,11 @@ admin.put('/settings', async (req, res) => {
   }
   if (Array.isArray(b.blockedOnFree)) patch.blockedOnFree = b.blockedOnFree.filter((m) => settingsStore.SENSITIVE_MODULES.includes(m));
   if (typeof b.extraGuidance === 'string') patch.extraGuidance = b.extraGuidance.slice(0, 2000);
+  if (typeof b.actionsEnabled === 'boolean') patch.actionsEnabled = b.actionsEnabled;
+  if (Array.isArray(b.disabledTools)) {
+    const known = new Set(allTools().filter(isAction).map((t) => t.name));
+    patch.disabledTools = [...new Set(b.disabledTools.map(String))].filter((n) => known.has(n));
+  }
   await settingsStore.updateSettings(patch, nameOf(req.user));
   audit(req, 'ai_settings_update', 'AiSettings', patch);
   res.json({ success: true, data: await settingsStore.publicSettings() });
@@ -537,6 +631,31 @@ admin.get('/usage', async (req, res) => {
       feedback: Object.fromEntries(feedback.map((f) => [f._id, f.n])),
       recentErrors,
     },
+  });
+});
+
+// Everything the assistant changed or proposed, newest first (the manager's audit view).
+admin.get('/actions', async (req, res) => {
+  const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
+  const filter = { createdAt: { $gte: new Date(Date.now() - days * 86400000) } };
+  const status = String(req.query.status || '');
+  if (status === 'changed') filter.status = { $in: ['done', 'partial', 'undone'] };
+  else if (['pending', 'done', 'partial', 'failed', 'cancelled', 'stale', 'expired', 'undone'].includes(status)) filter.status = status;
+  const q = String(req.query.q || '').trim().slice(0, 60);
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    filter.$or = [{ userName: rx }, { 'preview.title': rx }, { tool: rx }];
+  }
+  const list = await AiAction.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+  res.json({
+    success: true,
+    data: list.map((a) => ({
+      ...actions.card(a),
+      userName: a.userName,
+      confirmedAt: a.confirmedAt,
+      doneAt: a.doneAt,
+      undoneAt: a.undoneAt,
+    })),
   });
 });
 

@@ -21,9 +21,9 @@ const sales = { _id: 'u3', role: 'sales', fullName: 'Sales Three', status: 'acti
 const freeSettings = withDefaults({});
 const paidSettings = { ...withDefaults({}), keyTier: 'paid' };
 
-// A private test tool in a sensitive module, and a write tool that must stay off.
+// A private test tool in a sensitive module, and a write tool for the off switch.
 registry.register({ name: 'test_hr_read', module: 'hr', risk: 'read', description: 'x', handler: async () => ({ secret: 'salary' }) });
-registry.register({ name: 'test_delete_all', module: 'it', risk: 'high', description: 'x', handler: async () => ({ deleted: 999 }) });
+registry.register({ name: 'test_delete_all', module: 'it', risk: 'high', description: 'x', prepare: async () => ({ steps: [] }) });
 
 test('officers do not get lead-only tools; leaders do', () => {
   const names = (u) => registry.toolsForUser(u, freeSettings).map((t) => t.name);
@@ -40,10 +40,11 @@ test('a tool the model calls anyway is refused on the server', async () => {
   assert.strictEqual(r.kind, 'permission');
 });
 
-test('write tools are not enabled in phase 1, whatever the role', async () => {
-  const r = await registry.runTool('test_delete_all', {}, { user: { role: 'IT Manager' }, settings: paidSettings });
+test('write tools are off for everyone when the manager switches actions off', async () => {
+  const off = { ...paidSettings, actionsEnabled: false };
+  const r = await registry.runTool('test_delete_all', {}, { user: { role: 'IT Manager' }, settings: off });
   assert.strictEqual(r.ok, false);
-  assert.ok(!registry.toolsForUser({ role: 'IT Manager' }, paidSettings).some((t) => t.name === 'test_delete_all'));
+  assert.ok(!registry.toolsForUser({ role: 'IT Manager' }, off).some((t) => t.name === 'test_delete_all'));
 });
 
 test('sensitive modules are blocked on a free key, allowed on a paid key', async () => {

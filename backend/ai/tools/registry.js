@@ -9,7 +9,7 @@ const RISKS = ['read', 'low', 'medium', 'high'];
 const tools = new Map();
 
 const register = (def) => {
-  const required = ['name', 'description', 'module', 'risk', 'handler'];
+  const required = ['name', 'description', 'module', 'risk', def.risk === 'read' ? 'handler' : 'prepare'];
   for (const k of required) if (!def[k]) throw new Error(`Tool ${def.name || '?'} is missing ${k}`);
   if (!/^[a-z][a-z0-9_]{2,60}$/.test(def.name)) throw new Error(`Bad tool name ${def.name}`);
   if (!RISKS.includes(def.risk)) throw new Error(`Bad risk for ${def.name}`);
@@ -25,13 +25,12 @@ const register = (def) => {
 const getTool = (name) => tools.get(name) || null;
 const allTools = () => [...tools.values()];
 
-// Phase 1 runs read-only tools only.
-const ENABLED_RISKS = new Set(['read']);
+const isAction = (tool) => tool.risk !== 'read';
 
 // Why a person may not use a tool, or null.
 const toolBlock = (tool, user, settings) => {
   if (!tool) return 'unknown';
-  if (!ENABLED_RISKS.has(tool.risk)) return 'not_enabled';
+  if (isAction(tool) && (settings.actionsEnabled === false || (settings.disabledTools || []).includes(tool.name))) return 'not_enabled';
   if (tool.roles && !tool.roles.includes(normalizeRole(user?.role))) return 'role';
   if (settings.keyTier !== 'paid' && settings.blockedOnFree.includes(tool.module)) return 'privacy';
   return null;
@@ -63,7 +62,7 @@ const shrink = (data) => {
 
 const BLOCK_MESSAGES = {
   unknown: 'There is no such tool.',
-  not_enabled: 'That kind of action is not switched on yet.',
+  not_enabled: 'The IT Manager has switched this kind of action off for the assistant.',
   role: 'Your role does not allow this in the portal.',
   privacy: 'This module is blocked for the current AI key, to keep private data away from a free AI service.',
 };
@@ -75,6 +74,9 @@ const runTool = async (name, rawArgs, ctx) => {
   if (block) return { ok: false, kind: block === 'role' || block === 'privacy' ? 'permission' : 'invalid', error: BLOCK_MESSAGES[block] };
   const checked = validate(tool.params, rawArgs);
   if (!checked.ok) return { ok: false, kind: 'invalid', error: checked.error };
+  // Changes never run here: they become an action that is previewed (and, for
+  // medium and high risk, confirmed by the person) first.
+  if (isAction(tool)) return require('../actions').propose(tool, checked.value, ctx);
   const timeoutMs = tool.timeoutMs || 20000;
   let timer;
   try {
@@ -92,4 +94,4 @@ const runTool = async (name, rawArgs, ctx) => {
 
 const _reset = () => tools.clear(); // tests only
 
-module.exports = { register, getTool, allTools, toolsForUser, toolBlock, declarationsFor, runTool, _reset, BLOCK_MESSAGES };
+module.exports = { register, getTool, allTools, toolsForUser, toolBlock, declarationsFor, runTool, isAction, _reset, BLOCK_MESSAGES };
