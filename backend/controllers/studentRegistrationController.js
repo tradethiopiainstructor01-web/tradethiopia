@@ -876,18 +876,26 @@ const getStudentRegistrationById = async (req, res) => {
 };
 
 // Fields the Tessbin admin may set when registering a COC student. Everything else
-// (tuition payment, class completion, sales follow-up...) keeps its default.
+// (payment approval, class completion, sales follow-up...) keeps its default.
 const TESSBIN_REGISTRATION_FIELDS = [
   'clientLocalId', 'fullName', 'gender', 'phone', 'email', 'learningDepartment', 'preferredTimeSlot',
+  'program', 'readinessStatus', 'enrollmentDate', 'trainingEndDate', 'examDate', 'status', 'notes',
+  'nationalIdFrontImage', 'nationalIdBackImage', 'passportPhoto', 'educationFile', 'educationFileName',
   'cocPaymentStatus', 'cocPaymentBank', 'cocPaymentScreenshot',
+  'paymentOption', 'paymentBank', 'fsNumber', 'paymentScreenshot',
 ];
+// These are checked by the image and document rules, not by text length.
+const TESSBIN_REGISTRATION_FILES = new Set([
+  'nationalIdFrontImage', 'nationalIdBackImage', 'passportPhoto', 'educationFile', 'cocPaymentScreenshot', 'paymentScreenshot',
+]);
 
 const readTessbinRegistration = (source) => {
   const body = {};
   for (const field of TESSBIN_REGISTRATION_FIELDS) {
     const value = source[field];
     if (value === undefined || value === null) continue;
-    if (typeof value !== 'string' || (field !== 'cocPaymentScreenshot' && value.length > 200)) return { error: 'Enter valid student details.' };
+    const maxLength = field === 'notes' ? 2000 : 200;
+    if (typeof value !== 'string' || (!TESSBIN_REGISTRATION_FILES.has(field) && value.length > maxLength)) return { error: 'Enter valid student details.' };
     body[field] = value.trim();
   }
   if (!body.fullName || !body.phone || !body.learningDepartment || !normalizeGender(body.gender)) {
