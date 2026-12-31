@@ -574,6 +574,8 @@ const normalizeStudent = (student, includeDocuments = false) => ({
 const normalizeRoleValue = (value) => (value || '').toString().trim().toLowerCase();
 const isTessbinUser = (user) => ['tessbin', 'tessbinadmin'].includes(normalizeRoleValue(user?.role).replace(/[\s_-]/g, ''));
 
+const isTessbinAdmin = (user) => normalizeRoleValue(user?.role).replace(/[\s_-]/g, '') === 'tessbinadmin';
+
 const PRIVILEGED_ROLES = new Set([
   'admin',
   'customerservice',
@@ -636,14 +638,14 @@ const canAccessStudentRecord = (student, user) => {
 // attachment-free student list (see utils/listCache).
 const CACHEABLE_LIST_PARAMS = new Set(['workspace', 'sortOrder', 'sort', 'autoSync']);
 
-const loadListedStudents = (match = {}) => StudentRegistration.aggregate([
+const loadListedStudents = (match) => StudentRegistration.aggregate([
   { $match: match },
   ...require('../utils/studentListProjection').studentListProjection,
 ]);
 
 const studentListCache = createListCache({
   name: 'Student list',
-  load: () => loadListedStudents(),
+  loadIds: async () => (await StudentRegistration.find({}).select('_id').sort({ _id: 1 }).lean()).map(({ _id }) => _id),
   loadMany: (ids) => loadListedStudents({
     _id: { $in: ids.filter((id) => mongoose.Types.ObjectId.isValid(id)).map((id) => new mongoose.Types.ObjectId(id)) },
   }),
@@ -873,14 +875,50 @@ const getStudentRegistrationById = async (req, res) => {
   }
 };
 
+// Fields the Tessbin admin may set when registering a COC student. Everything else
+// (payment approval, class completion, sales follow-up...) keeps its default.
+const TESSBIN_REGISTRATION_FIELDS = [
+  'clientLocalId', 'fullName', 'gender', 'phone', 'email', 'learningDepartment', 'preferredTimeSlot',
+  'program', 'readinessStatus', 'enrollmentDate', 'trainingEndDate', 'examDate', 'status', 'notes',
+  'nationalIdFrontImage', 'nationalIdBackImage', 'passportPhoto', 'educationFile', 'educationFileName',
+  'cocPaymentStatus', 'cocPaymentBank', 'cocPaymentScreenshot',
+  'paymentOption', 'paymentBank', 'fsNumber', 'paymentScreenshot',
+];
+// These are checked by the image and document rules, not by text length.
+const TESSBIN_REGISTRATION_FILES = new Set([
+  'nationalIdFrontImage', 'nationalIdBackImage', 'passportPhoto', 'educationFile', 'cocPaymentScreenshot', 'paymentScreenshot',
+]);
+
+const readTessbinRegistration = (source) => {
+  const body = {};
+  for (const field of TESSBIN_REGISTRATION_FIELDS) {
+    const value = source[field];
+    if (value === undefined || value === null) continue;
+    const maxLength = field === 'notes' ? 2000 : 200;
+    if (typeof value !== 'string' || (!TESSBIN_REGISTRATION_FILES.has(field) && value.length > maxLength)) return { error: 'Enter valid student details.' };
+    body[field] = value.trim();
+  }
+  if (!body.fullName || !body.phone || !body.learningDepartment || !normalizeGender(body.gender)) {
+    return { error: 'Full name, gender, phone number and department are required.' };
+  }
+  if ((body.phone.match(/\d/g) || []).length < 9) return { error: 'Enter a valid phone number.' };
+  return { body };
+};
+
 const createStudentRegistration = async (req, res) => {
-  if (isTessbinUser(req.user)) return res.status(403).json({ success: false, message: 'Tessbin can update COC payment fields only.' });
+  let body = req.body || {};
+  if (isTessbinUser(req.user)) {
+    if (!isTessbinAdmin(req.user)) return res.status(403).json({ success: false, message: 'Only the Tessbin admin can register COC students.' });
+    const registration = readTessbinRegistration(body);
+    if (registration.error) return res.status(400).json({ success: false, message: registration.error });
+    body = registration.body;
+  }
   try {
-    if (!isValidEducationFile(req.body)) {
+    if (!isValidEducationFile(body)) {
       return res.status(400).json({ success: false, message: 'Education files must be one PDF or Word (.doc, .docx) file up to 5 MB.' });
     }
-    const syncToSalesFollowup = req.body.syncToSalesFollowup === true;
-    const payload = buildPayload(req.body);
+    const syncToSalesFollowup = body.syncToSalesFollowup === true;
+    const payload = buildPayload(body);
     if (!payload.fullName || !payload.learningDepartment) {
       return res.status(400).json({ success: false, message: 'Student name and learning department are required.' });
     }

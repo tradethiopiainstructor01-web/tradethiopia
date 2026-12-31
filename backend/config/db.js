@@ -19,10 +19,13 @@ mongoose.connection.on('error', (err) => {
 });
 
 const connectionOptions = {
-  serverSelectionTimeoutMS: 10000,
+  // Slow office links can need more than 10 seconds while the server is starting.
+  serverSelectionTimeoutMS: process.env.VERCEL ? 10000 : 25000,
   socketTimeoutMS: 45000,
   maxPoolSize: 10,
   autoIndex: false,
+  // Lists are several MB of text; compressing them matters on slow links.
+  compressors: ['zlib'],
 };
 
 const dropLegacyPackageIndex = async () => {
@@ -88,6 +91,8 @@ const buildDirectAtlasUri = (srvUri) => {
   return `mongodb://${credentials}@${seedList}${pathAndQuery}${separator}tls=true&authSource=admin${replicaSet ? `&replicaSet=${encodeURIComponent(replicaSet)}` : ''}`;
 };
 
+const isDnsLookupError = (error) => /^query(Srv|Txt)$/.test(error?.syscall || '');
+
 const connectDB = async () => {
   if (isConnected && mongoose.connection.readyState === 1) {
     console.log('Using existing database connection');
@@ -109,11 +114,6 @@ const connectDB = async () => {
   } catch (error) {
     console.warn(`Standard SRV connection failed (${error.message}). Trying direct replica-set seed list...`);
 
-    // Try switching DNS servers in case local DNS fails SRV lookups
-    try {
-      dns.setServers(['8.8.8.8', '1.1.1.1', '9.9.9.9']);
-    } catch (_) {}
-
     // Attempt 2: Direct replica-set seed list
     const directUri = buildDirectAtlasUri(mongoUri);
     if (directUri) {
@@ -124,6 +124,24 @@ const connectDB = async () => {
         return connection;
       } catch (directError) {
         console.error(`Direct seed list connection also failed: ${directError.message}`);
+      }
+    }
+
+    // Attempt 3: public DNS, only when the local DNS could not look up the cluster.
+    // The local servers are always restored: some networks block public DNS, and
+    // keeping it would make every later retry hang.
+    if (isDnsLookupError(error)) {
+      const localServers = dns.getServers();
+      try {
+        dns.setServers(['8.8.8.8', '1.1.1.1', '9.9.9.9']);
+        await mongoose.disconnect();
+        const connection = await connect(mongoUri);
+        console.log(`MongoDB connected using public DNS: ${connection.connection.host}`);
+        return connection;
+      } catch (dnsError) {
+        console.error(`Public DNS connection also failed: ${dnsError.message}`);
+      } finally {
+        dns.setServers(localServers);
       }
     }
 
