@@ -1,5 +1,12 @@
 // Which desktop app fits this computer. Plain functions, tested with `node --test`.
 
+/** The published file for each system. */
+export const FILES = {
+  windows: 'TradeEthiopia-Setup.exe',
+  deb: 'TradeEthiopia-amd64.deb',
+  appimage: 'TradeEthiopia-x86_64.AppImage',
+};
+
 /** 'windows' | 'linux' | null (phones, tablets, Chromebooks, Macs and ARM Linux get no app yet). */
 export const detectDesktopOs = (userAgent = '') => {
   const ua = String(userAgent);

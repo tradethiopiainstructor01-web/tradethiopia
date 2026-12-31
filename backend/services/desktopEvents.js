@@ -119,4 +119,4 @@ const desktopStatus = async (user) => {
   return { installed: Boolean(user?.desktopAppSeenAt), downloads, downloadUrl: downloads.windows };
 };
 
-module.exports = { setDesktopServer, desktopStatus, registerDesktop, emitDesktopNotifications, recentForDesktop, isUrgentPriority, room };
+module.exports = { setDesktopServer, desktopStatus, findDownloads, registerDesktop, emitDesktopNotifications, recentForDesktop, isUrgentPriority, room };

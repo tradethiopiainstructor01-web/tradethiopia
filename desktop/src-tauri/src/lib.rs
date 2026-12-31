@@ -1,19 +1,23 @@
 //! Trade Ethiopia desktop app: the staff portal in its own window, started with Windows,
 //! kept in the tray. New notifications slide in at the bottom right, like Telegram: a click
 //! opens the page. Urgent and high-priority tasks stay on screen until the person acts.
+//! New versions are found and installed by themselves (see "updates").
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, PhysicalPosition, Url, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
 use tauri_plugin_window_state::StateFlags;
 
 const DEFAULT_PORTAL: &str = "https://www.tradeethiopian.com";
@@ -31,6 +35,11 @@ const TOAST_W: f64 = 372.0;
 const TOAST_H: f64 = 112.0;
 const URGENT_W: f64 = 500.0;
 const URGENT_H: f64 = 250.0;
+// The first look for a new version waits for the network after the computer starts.
+const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(45);
+const UPDATE_CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+// The "Update ready" card uses this in place of a portal page.
+const UPDATE_URL: &str = "te-update";
 
 /// The portal address. TE_PORTAL_URL overrides it for testing (e.g. http://localhost:5173).
 fn portal() -> String {
@@ -128,6 +137,7 @@ fn build_main(app: &AppHandle, visible: bool) -> tauri::Result<WebviewWindow> {
 }
 
 fn show_main(app: &AppHandle) {
+    app.state::<Updates>().used.store(true, Ordering::Relaxed);
     let window = match app.get_webview_window("main") {
         Some(w) => w,
         None => match build_main(app, true) {
@@ -250,11 +260,140 @@ fn alert_action(app: AppHandle, kind: String, open: bool) {
         let _ = window.close();
     }
     if open {
+        if shown.as_ref().is_some_and(|a| a.url == UPDATE_URL) {
+            install_update(&app);
+            return;
+        }
         show_main(&app);
         if let Some(alert) = shown {
             open_in_portal(&app, &alert.url);
         }
     }
+}
+
+// ---------- updates ----------
+// Every release publishes latest.json (see .github/workflows/desktop.yml), signed with the
+// project's key: the app installs only files signed with it.
+
+#[derive(Default)]
+struct Updates {
+    pending: Mutex<Option<Update>>,
+    /// The tray's "Restart to update" item, added to the menu once an update is found.
+    item: Mutex<Option<MenuItem<Wry>>>,
+    menu: Mutex<Option<Menu<Wry>>>,
+    /// The person has opened the window since the app started.
+    used: AtomicBool,
+    busy: AtomicBool,
+}
+
+/// Looks for a new version. `asked` is true when the person chose "Check for updates".
+fn check_for_update(app: &AppHandle, asked: bool) {
+    let updates = app.state::<Updates>();
+    if updates.busy.load(Ordering::Relaxed) {
+        return;
+    }
+    let found = match app.updater() {
+        Ok(updater) => tauri::async_runtime::block_on(updater.check()),
+        Err(error) => Err(error),
+    };
+    let update = match found {
+        Ok(Some(update)) => update,
+        Ok(None) => {
+            if asked {
+                tell(app, "You have the latest version", &format!("Trade Ethiopia {} is up to date.", app.package_info().version));
+            }
+            return;
+        }
+        Err(_) => {
+            if asked {
+                tell(app, "Could not check for updates", "Check your internet connection and try again.");
+            }
+            return;
+        }
+    };
+    let version = update.version.clone();
+    let already_offered = updates
+        .pending
+        .lock()
+        .unwrap()
+        .replace(update)
+        .is_some_and(|old| old.version == version);
+
+    // Started with the computer and not opened yet: nobody is working in it, so update now.
+    let started_with_computer = std::env::args().any(|a| a == "--minimized");
+    if started_with_computer && !updates.used.load(Ordering::Relaxed) {
+        install_update(app);
+        return;
+    }
+
+    let label = format!("Restart to update to {version}");
+    if let (Some(menu), mut item) = (updates.menu.lock().unwrap().clone(), updates.item.lock().unwrap()) {
+        match item.as_ref() {
+            Some(existing) => {
+                let _ = existing.set_text(&label);
+            }
+            None => {
+                if let Ok(new_item) = MenuItem::with_id(app, "update", &label, true, None::<&str>) {
+                    let _ = menu.insert(&new_item, 0);
+                    *item = Some(new_item);
+                }
+            }
+        }
+    }
+    if !already_offered || asked {
+        show_alert(
+            app,
+            "toast",
+            Alert {
+                title: format!("Update ready: version {version}"),
+                body: "Click to restart Trade Ethiopia and update. Anything waiting to sync is kept.".into(),
+                url: UPDATE_URL.into(),
+            },
+        );
+    }
+}
+
+/// Downloads and installs the update found, then starts the new version.
+fn install_update(app: &AppHandle) {
+    let updates = app.state::<Updates>();
+    if updates.busy.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let Some(update) = updates.pending.lock().unwrap().take() else {
+        updates.busy.store(false, Ordering::Relaxed);
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // On Windows the installer closes the app and opens the new version itself.
+        match update.download_and_install(|_, _| {}, || {}).await {
+            Ok(()) => app.restart(),
+            Err(_) => {
+                let updates = app.state::<Updates>();
+                let mut pending = updates.pending.lock().unwrap();
+                if pending.is_none() {
+                    *pending = Some(update);
+                }
+                drop(pending);
+                updates.busy.store(false, Ordering::Relaxed);
+                tell(&app, "Update did not finish", "Trade Ethiopia will try again later. Your work is safe.");
+            }
+        }
+    });
+}
+
+fn tell(app: &AppHandle, title: &str, body: &str) {
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+fn watch_for_updates(app: AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(FIRST_UPDATE_CHECK);
+        loop {
+            check_for_update(&app, false);
+            std::thread::sleep(UPDATE_CHECK_EVERY);
+        }
+    });
 }
 
 // ---------- start ----------
@@ -275,9 +414,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart_label = if cfg!(windows) { "Start with Windows" } else { "Start when I sign in" };
     let autostart = CheckMenuItem::with_id(app, "autostart", autostart_label, true, autostart_on, None::<&str>)?;
+    let check = MenuItem::with_id(app, "check", "Check for updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Trade Ethiopia", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &autostart, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &autostart, &check, &separator, &quit])?;
+    *app.state::<Updates>().menu.lock().unwrap() = Some(menu.clone());
 
     let autostart_item = autostart.clone();
     let mut tray = TrayIconBuilder::with_id("main")
@@ -291,6 +432,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = if launcher.is_enabled().unwrap_or(false) { launcher.disable() } else { launcher.enable() };
                 let _ = autostart_item.set_checked(launcher.is_enabled().unwrap_or(false));
             }
+            "check" => {
+                let app = app.clone();
+                std::thread::spawn(move || check_for_update(&app, true));
+            }
+            "update" => install_update(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -314,6 +460,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
@@ -321,6 +468,7 @@ pub fn run() {
                 .build(),
         )
         .manage(Alerts::default())
+        .manage(Updates::default())
         .invoke_handler(tauri::generate_handler![portal_url, portal_offline_ready, offline_ready, desktop_notify, alert_data, alert_action])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -331,6 +479,7 @@ pub fn run() {
             let started_with_windows = std::env::args().any(|a| a == "--minimized");
             build_main(&handle, !started_with_windows)?;
             build_tray(&handle)?;
+            watch_for_updates(handle);
             Ok(())
         })
         .on_window_event(|window, event| {

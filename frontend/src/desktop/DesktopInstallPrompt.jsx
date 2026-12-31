@@ -1,16 +1,19 @@
-// Invites people on a Windows or Ubuntu computer to install the desktop app made for it,
-// until they have used it once.
+// Invites people on a Windows or Ubuntu computer to install the desktop app made for it.
+// - A card, until the person has used the app once ("Not now" hides it for 3 days).
+// - Otherwise a small round "Desktop app" button in the corner, always there in the browser,
+//   that opens the Desktop app page (/desktop-app) with every download.
 import { useEffect, useState } from 'react';
-import { Box, Button, CloseButton, Divider, Flex, HStack, Image, Text, useColorModeValue } from '@chakra-ui/react';
-import { FiDownload } from 'react-icons/fi';
-import { useLocation } from 'react-router-dom';
+import { Box, Button, CloseButton, Divider, Flex, HStack, IconButton, Image, Text, Tooltip, useColorModeValue } from '@chakra-ui/react';
+import { FiDownload, FiMonitor } from 'react-icons/fi';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import axios from '../services/axiosInstance';
 import { useUserStore } from '../store/user';
 import { isDesktopApp } from './isDesktopApp';
 import { detectDesktopOs, offerFor } from './desktopOs.mjs';
+import InstallSteps from './InstallSteps';
 
 const LATER_DAYS = 3;
-const HIDDEN_ON = ['/', '/login'];
+const HIDDEN_ON = ['/', '/login', '/desktop-app'];
 const laterKey = (id) => `te-desktop-later:${id}`;
 const installedKey = (id) => `te-desktop-installed:${id}`;
 
@@ -24,6 +27,7 @@ export default function DesktopInstallPrompt() {
   const { pathname } = useLocation();
   const userId = currentUser?._id;
   const [offer, setOffer] = useState(null);
+  const [showCard, setShowCard] = useState(false);
   const [clicked, setClicked] = useState('');
 
   const os = detectDesktopOs(typeof navigator === 'undefined' ? '' : navigator.userAgent);
@@ -31,13 +35,16 @@ export default function DesktopInstallPrompt() {
 
   useEffect(() => {
     setOffer(null);
+    setShowCard(false);
     setClicked('');
-    if (!eligible || localStorage.getItem(installedKey(userId)) === '1' || saidLater(userId)) return undefined;
+    if (!eligible) return undefined;
     let active = true;
     axios.get('/notifications/desktop/status').then(({ data }) => {
       if (!active) return;
       if (data?.installed) localStorage.setItem(installedKey(userId), '1');
-      else setOffer(offerFor(os, data?.downloads || { windows: data?.downloadUrl }));
+      const found = offerFor(os, data?.downloads || { windows: data?.downloadUrl });
+      setOffer(found);
+      setShowCard(Boolean(found) && !data?.installed && localStorage.getItem(installedKey(userId)) !== '1' && !saidLater(userId));
     }).catch(() => {});
     return () => { active = false; };
   }, [eligible, userId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,24 +53,33 @@ export default function DesktopInstallPrompt() {
 
   const later = () => {
     localStorage.setItem(laterKey(userId), String(Date.now()));
-    setOffer(null);
+    setShowCard(false);
   };
 
-  return <InviteCard offer={offer} clicked={clicked} onDownload={setClicked} onLater={later} />;
+  return showCard
+    ? <InviteCard offer={offer} clicked={clicked} onDownload={setClicked} onLater={later} />
+    : <DesktopAppButton name={offer.name} />;
+}
+
+// Always within reach: opens the page with every download.
+function DesktopAppButton({ name }) {
+  const bg = useColorModeValue('white', 'gray.800');
+  const border = useColorModeValue('gray.200', 'gray.600');
+  const color = useColorModeValue(NAVY, 'gray.100');
+  return (
+    <Tooltip label={`Get the desktop app for ${name}`} placement="left" hasArrow>
+      <IconButton
+        as={RouterLink} to="/desktop-app" aria-label={`Get the desktop app for ${name}`} icon={<FiMonitor />}
+        position="fixed" right={{ base: 3, md: 6 }} bottom={{ base: 3, md: 6 }} zIndex={1300}
+        size="md" isRound bg={bg} color={color} borderWidth="1px" borderColor={border}
+        boxShadow="0 6px 18px rgba(15, 23, 42, 0.14)" opacity={0.85}
+        _hover={{ opacity: 1, borderColor: GOLD, transform: 'translateY(-1px)' }} transition="all .15s"
+      />
+    </Tooltip>
+  );
 }
 
 // A quiet, classic card: light surface, thin gold rule, one clear action.
-// What to do after the download, for the file that was chosen.
-function AfterDownload({ file }) {
-  if (file.endsWith('.exe')) {
-    return <>Open <b>{file}</b> from your downloads. If Windows says it protected your PC, choose <b>More info</b>, then <b>Run anyway</b>. Sign in with your usual account.</>;
-  }
-  if (file.endsWith('.deb')) {
-    return <>Open <b>{file}</b> from your Downloads folder and choose <b>Install</b> in the App Center. Or, in a terminal: <code>sudo apt install ./Downloads/{file}</code>. Then open <b>Trade Ethiopia</b> from your apps and sign in.</>;
-  }
-  return <>Right-click <b>{file}</b> in your Downloads folder, choose <b>Properties</b>, turn on <b>Allow executing file as program</b>, then open it and sign in.</>;
-}
-
 function InviteCard({ offer, clicked, onDownload, onLater }) {
   const bg = useColorModeValue('white', 'gray.800');
   const border = useColorModeValue('gray.200', 'gray.700');
@@ -91,7 +107,7 @@ function InviteCard({ offer, clicked, onDownload, onLater }) {
       <Box px={5} pb={4}>
         {clicked ? (
           <Text fontSize="13px" color={body} bg={note} borderRadius="6px" p={3} lineHeight="1.55">
-            <AfterDownload file={clicked} />
+            <InstallSteps file={clicked} />
           </Text>
         ) : (
           <Text fontSize="13px" color={body} lineHeight="1.55">
