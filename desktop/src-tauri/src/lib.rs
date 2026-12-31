@@ -145,7 +145,8 @@ fn open_in_portal(app: &AppHandle, path: &str) {
 
 fn show_alert(app: &AppHandle, kind: &'static str, alert: Alert) {
     {
-        let mut list = app.state::<Alerts>().list(kind).lock().unwrap();
+        let alerts = app.state::<Alerts>();
+        let mut list = alerts.list(kind).lock().unwrap();
         list.push(alert);
         let extra = list.len().saturating_sub(MAX_ALERTS);
         list.drain(..extra);
