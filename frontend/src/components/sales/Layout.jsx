@@ -21,6 +21,8 @@ import BulkSmsPage from './BulkSmsPage.jsx';
 import useIsMobile from '../../hooks/useIsMobile';
 import MobileSalesShell from '../../mobile/sales/MobileSalesShell';
 import ErrorBoundary from '../ErrorBoundary';
+import OrdersBoard from '../coo/command/OrdersBoard';
+import { useUserStore } from '../../store/user';
 import useSalesDocumentReminder from '../../hooks/useSalesDocumentReminder';
 import './salesStyles.css';
 
@@ -51,6 +53,7 @@ const Layout = ({ initialActiveItem }) => {
     return savedItem || 'Home';
   };
   
+  const currentUserId = useUserStore((state) => state.currentUser?._id || state.currentUser?.id);
   const [isSidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeItem, setActiveItem] = useState(getInitialActiveItem);
   const isMobile = useIsMobile();
@@ -98,6 +101,8 @@ const Layout = ({ initialActiveItem }) => {
         return <SalesTargetsPage />;
       case 'Tasks':
         return <TaskDashboard />;
+      case 'Orders from COO':
+        return <Box p={{ base: 3, md: 6 }}><OrdersBoard myId={currentUserId} /></Box>;
       case 'Monthly Report':
         return <MonthlyReport />;
       case 'Notice Board':

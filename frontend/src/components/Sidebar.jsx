@@ -38,6 +38,7 @@ import {
   FiChevronDown,
   FiChevronRight,
   FiUploadCloud,
+  FiFlag,
 } from "react-icons/fi";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { useUserStore } from "../store/user";
@@ -326,6 +327,7 @@ const Sidebar = ({ isCollapsed: controlledIsCollapsed, onToggleCollapse }) => {
         {isReportLeader(currentUser) && (
           <SidebarItem to="/department-report" icon={FiFileText} label="Report to COO" isCollapsed={effectiveIsCollapsed} isActive={isActive("/department-report")} />
         )}
+        <SidebarItem to="/coo-orders" icon={FiFlag} label="Orders from COO" isCollapsed={effectiveIsCollapsed} isActive={isActive("/coo-orders")} />
 
         {/* Document Management Category */}
         <SidebarExpandableItem

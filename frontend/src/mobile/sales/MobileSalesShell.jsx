@@ -5,6 +5,7 @@ import MobileSalesTopBar from '../../components/mobile/navigation/MobileSalesTop
 import MobileBottomNav from '../../components/mobile/navigation/MobileBottomNav';
 import MobileSalesSidebar from '../../components/mobile/navigation/MobileSalesSidebar';
 import ErrorBoundary from '../../components/ErrorBoundary';
+import { useUserStore } from '../../store/user';
 import MobileFollowups from './MobileFollowups';
 import MobileProfile from './MobileProfile';
 import MobileSalesHome from './MobileSalesHome';
@@ -17,6 +18,7 @@ const ContentTrackerPage = lazyPage(() => import('../../components/sales/Content
 const CalledCallPage = lazyPage(() => import('../../components/sales/CalledCallPage.jsx'));
 const BulkSmsPage = lazyPage(() => import('../../components/sales/BulkSmsPage.jsx'));
 const EcommerceOutreachPage = lazyPage(() => import('../../components/sales/EcommerceOutreachPage.jsx'));
+const CooOrdersBoard = lazyPage(() => import('../../components/coo/command/OrdersBoard.jsx'));
 const MonthlyReport = lazyPage(() => import('../../components/sales/MonthlyReport.jsx'));
 const SalesMessagesPage = lazyPage(() => import('../../pages/SalesMessagesPage'));
 const EmployeeRequestsPage = lazyPage(() => import('../../pages/EmployeeRequestsPage'));
@@ -24,7 +26,7 @@ const EmployeeFileUploadForm = lazyPage(() => import('../../pages/EmployeeFileUp
 const EmployeeWarningsPage = lazyPage(() => import('../../pages/EmployeeWarningsPage'));
 
 const mobileSections = [
-  'Home', 'Followup', 'Cold Call', 'Called Call', 'Bulk SMS', 'Package Sales', 'Orders', 'Tasks', 'Content Tracker', 'Monthly Report',
+  'Home', 'Followup', 'Cold Call', 'Called Call', 'Bulk SMS', 'Package Sales', 'Orders', 'Tasks', 'Orders from COO', 'Content Tracker', 'Monthly Report',
   'Notice Board', 'Requests', 'Upload Documents', 'My Warnings', 'Student Registration', 'More', 'eCommerce cold call and bulk sms'
 ];
 
@@ -34,6 +36,7 @@ const resolveSection = (section) => {
 };
 
 const MobileSalesShell = ({ activeItem, documentReminder }) => {
+  const currentUserId = useUserStore((state) => state.currentUser?._id || state.currentUser?.id);
   const sidebarDisclosure = useDisclosure();
   const [mobileItem, setMobileItem] = useState(() => resolveSection(activeItem));
   const currentItem = mobileItem || 'Home';
@@ -59,6 +62,8 @@ const MobileSalesShell = ({ activeItem, documentReminder }) => {
         return <OrderFollowup />;
       case 'Tasks':
         return <MobileTasks />;
+      case 'Orders from COO':
+        return <Box p={3}><CooOrdersBoard myId={currentUserId} /></Box>;
       case 'Content Tracker':
         return <ContentTrackerPage />;
       case 'Called Call':
