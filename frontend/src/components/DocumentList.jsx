@@ -1,4 +1,6 @@
 import axiosInstance from '../services/axiosInstance';
+import useFileStorageStatus from '../hooks/useFileStorageStatus';
+import FileStorageNotice from './FileStorageNotice';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert,
@@ -390,6 +392,7 @@ const DocumentList = () => {
     const [viewMode, setViewMode] = useState('grid');
     const [page, setPage] = useState(1);
     const [previewDocument, setPreviewDocument] = useState(null);
+    const fileStorage = useFileStorageStatus(Boolean(previewDocument));
     const [deleteDocument, setDeleteDocument] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
     const [isEditOpen, setIsEditOpen] = useState(false);
@@ -1736,7 +1739,9 @@ const DocumentList = () => {
                                 </Box>
 
                                 <Box borderWidth="1px" borderColor={borderColor} borderRadius="xl" overflow="hidden" h="430px" bg="gray.100">
-                                    <Box as="iframe" title={previewDocument.title} src={previewDocument.fileUrl} width="100%" height="100%" border="0" />
+                                    {fileStorage.available ? (
+                                        <Box as="iframe" title={previewDocument.title} src={previewDocument.fileUrl} width="100%" height="100%" border="0" />
+                                    ) : <FileStorageNotice reason={fileStorage.reason} />}
                                 </Box>
                                 <Text color={muted} fontSize="xs">If the preview is not supported directly in the browser, click "Open Document" below.</Text>
                             </Stack>
@@ -1744,7 +1749,7 @@ const DocumentList = () => {
                     </DrawerBody>
                     <DrawerFooter borderTopWidth="1px">
                         <Button variant="outline" mr="3" onClick={() => setPreviewDocument(null)}>Close</Button>
-                        <Button as="a" href={previewDocument?.fileUrl} target="_blank" rel="noopener noreferrer" colorScheme="teal" leftIcon={<Icon as={FiExternalLink} />}>
+                        <Button as="a" href={fileStorage.available ? previewDocument?.fileUrl : undefined} isDisabled={!fileStorage.available} target="_blank" rel="noopener noreferrer" colorScheme="teal" leftIcon={<Icon as={FiExternalLink} />}>
                             Open Document
                         </Button>
                     </DrawerFooter>
