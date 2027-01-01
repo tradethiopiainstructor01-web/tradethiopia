@@ -154,10 +154,10 @@ function GithubSetup({ status, onSaved }) {
   );
 }
 
-function RepoPicker({ project, onLinked }) {
+function RepoPicker({ project, onLinked, can = {} }) {
   const api = useItApi();
   const toast = useToast();
-  const [mode, setMode] = useState('create');
+  const [mode, setMode] = useState(can.create ? 'create' : 'link');
   const [name, setName] = useState(() => (project.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
   const [isPrivate, setIsPrivate] = useState(true);
   const [repos, setRepos] = useState(null);
@@ -188,10 +188,10 @@ function RepoPicker({ project, onLinked }) {
   return (
     <Box border="1px solid" borderColor={border} borderRadius="xl" p={4}>
       <Text fontWeight="800" fontSize="sm" mb={3}>Repository for this project</Text>
-      <HStack mb={3}>
+      {can.create && can.link && <HStack mb={3}>
         <Button size="xs" variant={mode === 'create' ? 'solid' : 'outline'} leftIcon={<FiPlus />} onClick={() => setMode('create')}>Create new</Button>
         <Button size="xs" variant={mode === 'link' ? 'solid' : 'outline'} leftIcon={<FiLink />} onClick={() => setMode('link')}>Link existing</Button>
-      </HStack>
+      </HStack>}
       {mode === 'create' ? (
         <VStack align="stretch" spacing={2}>
           <Input size="sm" value={name} onChange={(e) => setName(e.target.value)} placeholder="repository-name" />
@@ -229,6 +229,8 @@ export default function ProjectCodePanel({ project }) {
   const rowHover = useColorModeValue('gray.50', 'whiteAlpha.50');
 
   const canManage = Boolean(status?.canManage);
+  // What this person may do here: the IT Manager everything, the Team Leader what was turned on.
+  const can = status?.can || { link: canManage, create: canManage, change: canManage, access: canManage };
 
   const loadStatus = useCallback(() => {
     api('get', '/github/status').then((r) => setStatus(r.data)).catch((e) => setError(errMsg(e)));
@@ -348,7 +350,7 @@ export default function ProjectCodePanel({ project }) {
   if (!repo?.fullName) {
     return (
       <VStack align="stretch" spacing={4}>
-        {canManage ? <RepoPicker project={project} onLinked={onLinked} /> : (
+        {can.link || can.create ? <RepoPicker project={project} onLinked={onLinked} can={can} /> : (
           <Text fontSize="sm" color={muted} textAlign="center" py={4}>No repository is linked to this project yet.</Text>
         )}
       </VStack>
@@ -372,7 +374,7 @@ export default function ProjectCodePanel({ project }) {
         </Box>
         <Tooltip label="Refresh from GitHub"><IconButton size="xs" variant="ghost" icon={<FiRefreshCw />} aria-label="Refresh" isLoading={loading} onClick={() => loadOverview(true)} /></Tooltip>
         <IconButton as="a" href={repo.url || `https://github.com/${repo.fullName}`} target="_blank" rel="noreferrer" size="xs" variant="ghost" icon={<FiExternalLink />} aria-label="Open on GitHub" />
-        {canManage && <Tooltip label="Unlink repository"><IconButton size="xs" variant="ghost" colorScheme="red" icon={<FiX />} aria-label="Unlink" onClick={unlink} /></Tooltip>}
+        {can.change && <Tooltip label="Unlink repository"><IconButton size="xs" variant="ghost" colorScheme="red" icon={<FiX />} aria-label="Unlink" onClick={unlink} /></Tooltip>}
       </Flex>
 
       <AutomationCard project={project} />
@@ -481,7 +483,7 @@ export default function ProjectCodePanel({ project }) {
                       <Avatar size="xs" src={u.avatarUrl} name={u.login} />
                       <Text fontSize="13px" flex="1">@{u.login}</Text>
                       <Badge fontSize="9px">{u.permission}</Badge>
-                      {canManage && <IconButton size="xs" variant="ghost" colorScheme="red" icon={<FiTrash2 />} aria-label="Remove collaborator" onClick={() => removeCollaborator(u.login)} />}
+                      {can.access && <IconButton size="xs" variant="ghost" colorScheme="red" icon={<FiTrash2 />} aria-label="Remove collaborator" onClick={() => removeCollaborator(u.login)} />}
                     </HStack>
                   ))}
                   {overview.invitations.map((i) => (
@@ -489,20 +491,20 @@ export default function ProjectCodePanel({ project }) {
                       <Avatar size="xs" name={i.login} />
                       <Text fontSize="13px" flex="1">@{i.login} <Text as="span" fontSize="11px" color={muted}>invited {timeAgo(i.createdAt)}</Text></Text>
                       <Badge fontSize="9px" colorScheme="orange">pending</Badge>
-                      {canManage && <IconButton size="xs" variant="ghost" icon={<FiX />} aria-label="Cancel invitation" onClick={() => cancelInvite(i.id)} />}
+                      {can.access && <IconButton size="xs" variant="ghost" icon={<FiX />} aria-label="Cancel invitation" onClick={() => cancelInvite(i.id)} />}
                     </HStack>
                   ))}
                 </VStack>
               )}
-              {canManage && (
+              {can.access && (
                 <HStack mt={3}>
                   <Input size="sm" placeholder="github-username" value={collab.login} onChange={(e) => setCollab((c) => ({ ...c, login: e.target.value }))} />
                   <Select size="sm" w="130px" value={collab.permission} onChange={(e) => setCollab((c) => ({ ...c, permission: e.target.value }))}>
                     <option value="pull">Read</option>
                     <option value="triage">Triage</option>
                     <option value="push">Write</option>
-                    <option value="maintain">Maintain</option>
-                    <option value="admin">Admin</option>
+                    {canManage && <option value="maintain">Maintain</option>}
+                    {canManage && <option value="admin">Admin</option>}
                   </Select>
                   <Button size="sm" leftIcon={<FiUserPlus />} isDisabled={!collab.login.trim()} onClick={addCollaborator}>Add</Button>
                 </HStack>

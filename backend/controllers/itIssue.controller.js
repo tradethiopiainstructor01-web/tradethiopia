@@ -1,4 +1,5 @@
 const { managerAssigneeError } = require('../services/itRoles');
+const { peopleError, rightsFor } = require('../services/itLeaderRules');
 const ITTask = require('../models/ITTask');
 const { _helpers } = require('./it.controller');
 
@@ -172,6 +173,8 @@ const delegateTask = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Only the assignee, a team leader or the IT Manager can delegate this issue.' });
     }
     if (to === me) return res.status(400).json({ success: false, message: 'Choose someone other than yourself.' });
+    const locked = await peopleError(req.user, task);
+    if (locked) return res.status(403).json({ success: false, message: locked });
     const delegateBlock = await managerAssigneeError(req, [to]);
     if (delegateBlock) return res.status(403).json({ success: false, message: delegateBlock });
 
@@ -211,6 +214,11 @@ const reviewTask = async (req, res) => {
     const task = await loadTask(req, res);
     if (!task) return;
     if (!isLeadRole(req.user.role)) return res.status(403).json({ success: false, message: 'Only the IT Manager or team lead can review work.' });
+    const people = [task.taskLeader, ...(task.assignedTo || [])].filter(Boolean).map((n) => String(n).trim().toLowerCase());
+    const me = [req.user.fullName, req.user.username, req.user.email].filter(Boolean).map((n) => String(n).trim().toLowerCase());
+    if (!isItManagerRole(req.user.role) && (me.some((n) => people.includes(n)) || !(await rightsFor(req.user, task)).signOff)) {
+      return res.status(403).json({ success: false, message: 'The IT Manager reviews this work.' });
+    }
     if (!isDoneTask(task)) return res.status(400).json({ success: false, message: 'Only finished work can be reviewed.' });
     const rating = req.body?.rating === null ? null : Math.round(Number(req.body?.rating));
     if (rating === null) {

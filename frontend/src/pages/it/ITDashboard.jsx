@@ -47,6 +47,7 @@ import { silencePushOnLogout } from './utils/pushNotifications';
 import { reportLogout, usePresence } from './utils/itPresence';
 import { keepUnchanged, loadSettled, useLiveUpdates } from './utils/itLive';
 import SideTasksBoard from './components/SideTasksBoard';
+import LeaderSideTasks from './components/LeaderSideTasks';
 import RequestsInbox from './components/RequestsInbox';
 import { isHiddenFromBoards, isRequest, intakeState } from './utils/itRequests';
 import IssueSearchModal from './components/IssueSearchModal';
@@ -59,7 +60,9 @@ import ChatLauncher from '../../components/chat/ChatLauncher';
 import NotificationBall from '../../components/notifications/NotificationBall';
 import { useUserStore } from '../../store/user';
 import { isReportLeader } from '../../utils/departmentReports';
-import { getItPersona, filterTasksForPersona, isMyTask, IT_ROLE_KEYS } from './utils/itRbac';
+import { leaderTaskRights } from './utils/leaderRules';
+import { useLeaderPrivileges } from './utils/useLeaderPrivileges';
+import { getItPersona, withPrivileges, filterTasksForPersona, isMyTask, IT_ROLE_KEYS } from './utils/itRbac';
 import { itRoleLabel } from './utils/itSpecialties';
 import OfficerHome from './components/OfficerHome';
 import { isCompletedTask, isOverdue, isProjectTask, isSideTask } from './utils/itProject';
@@ -69,6 +72,7 @@ import CheckUpdatesMenuItem from '../../updates/CheckUpdatesMenuItem';
 
 // The assistant's settings live in the IT Workspace, loaded only when opened.
 const AssistantSettings = React.lazy(() => import('../../assistant/AssistantSettingsPage'));
+const LeaderPrivileges = React.lazy(() => import('./components/LeaderPrivileges'));
 const LoginDesignSettings = React.lazy(() => import('../../login/LoginDesignSettings'));
 
 const SECTION_TITLES = {
@@ -89,6 +93,7 @@ const SECTION_TITLES = {
   'employee-requests': 'Employee Requests',
   'ai-settings': 'AI assistant',
   'login-design': 'Login page',
+  privileges: 'Roles & privileges',
   'alert-check': 'Alert check',
   'system-logs': 'System logs',
 };
@@ -96,7 +101,7 @@ const SECTION_TITLES = {
 // IT Officers get their own dashboard and only these sections.
 const OFFICER_SECTIONS = ['dashboard', 'mywork', 'requests', 'projects', 'duties', 'templates', 'performance', 'reviews', 'profile', 'employee-requests'];
 // The Team Leader's workspace leaves out manager-only pages.
-const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports', 'fresh-start', 'ai-settings', 'login-design', 'system-logs'];
+const LEADER_HIDDEN_SECTIONS = ['kpis', 'reports', 'fresh-start', 'ai-settings', 'login-design', 'system-logs', 'privileges'];
 const OFFICER_TITLES = { dashboard: 'My dashboard', requests: 'My requests', performance: 'My performance', reviews: 'My performance' };
 
 export default function ITDashboard() {
@@ -107,9 +112,11 @@ export default function ITDashboard() {
 
   const { currentUser, users, loading: usersLoading, error: usersError, fetchUsers, clearUser } = useUserStore();
   const token = currentUser?.token;
-  const persona = getItPersona(currentUser || {});
-  const isOfficer = persona.key === IT_ROLE_KEYS.STAFF;
-  const isLeader = persona.key === IT_ROLE_KEYS.TEAM_LEADER;
+  const basePersona = getItPersona(currentUser || {});
+  const isOfficer = basePersona.key === IT_ROLE_KEYS.STAFF;
+  const isLeader = basePersona.key === IT_ROLE_KEYS.TEAM_LEADER;
+  const privileges = useLeaderPrivileges(isLeader);
+  const persona = withPrivileges(basePersona, privileges);
   const activeSection = (isOfficer && !OFFICER_SECTIONS.includes(requestedSection))
     || (isLeader && LEADER_HIDDEN_SECTIONS.includes(requestedSection))
     ? 'dashboard' : requestedSection;
@@ -337,9 +344,15 @@ export default function ITDashboard() {
     (t) => t.workflowStatus === 'submitted' || t.approvalStatus === 'pending_approval',
   ).length;
 
-  // Side tasks needing a lead: waiting for review, or overdue.
+  // What this person may do with one task (only the Team Leader has limits per task).
+  const managerIds = useMemo(() => allUsers.filter((u) => itRoleLabel(u.role) === 'IT Manager').map((u) => String(u._id)), [allUsers]);
+  const taskRights = (task) => (isLeader && task
+    ? leaderTaskRights(task, currentUser || {}, privileges, managerIds)
+    : { signOff: !isOfficer, viewOnly: false, why: '' });
+
+  // Side tasks needing attention: for the Team Leader their own open ones, for the manager those waiting for review or overdue.
   const sideTaskAttention = visibleTasks.filter((t) => isSideTask(t) && !isCompletedTask(t)
-    && (t.workflowStatus === 'submitted' || isOverdue(t))).length;
+    && (isLeader ? isMyTask(t, currentUser || {}) && t.workflowStatus !== 'submitted' : t.workflowStatus === 'submitted' || isOverdue(t))).length;
   const myOpenCount = visibleTasks.filter((t) => isMyTask(t, currentUser || {})
     && !(t.status === 'done' || t.workflowStatus === 'completed')).length;
 
@@ -357,6 +370,7 @@ export default function ITDashboard() {
     projects: safeProjects,
     users: safeUsers,
     permissions: persona,
+    taskRights,
     currentUser,
     presence,
     live: live.rev,
@@ -399,6 +413,7 @@ export default function ITDashboard() {
       case 'mywork':
         return <MyDayView permissions={persona} />;
       case 'sidetasks':
+        if (isLeader) return <LeaderSideTasks onNewSideTask={() => setSideTaskOpen(true)} />;
         return <SideTasksBoard onNewSideTask={() => setSideTaskOpen(true)} />;
       case 'requests':
         return <RequestsInbox requests={requestTasks} permissions={persona} />;
@@ -467,6 +482,12 @@ export default function ITDashboard() {
         return (
           <React.Suspense fallback={<Flex justify="center" py={16}><Spinner /></Flex>}>
             <AssistantSettings embedded />
+          </React.Suspense>
+        );
+      case 'privileges':
+        return (
+          <React.Suspense fallback={<Flex justify="center" py={16}><Spinner /></Flex>}>
+            <LeaderPrivileges />
           </React.Suspense>
         );
       case 'login-design':

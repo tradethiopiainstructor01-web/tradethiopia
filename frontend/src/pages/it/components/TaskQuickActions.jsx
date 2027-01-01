@@ -16,6 +16,7 @@ import axios from 'axios';
 import { useUserStore } from '../../../store/user';
 import { getColumnForTask, isCompletedTask } from '../utils/itProject';
 import { isAssigneeOf } from '../utils/itRbac';
+import { useITWorkspace } from '../ITWorkspaceContext';
 
 /**
  * The next step for a task, as one button:
@@ -43,7 +44,9 @@ export default function TaskQuickActions({ task, isLead = false, onUpdated, size
   const { currentUser } = useUserStore();
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
-  const actions = taskActionsFor(task, currentUser || {}, isLead);
+  // A Team Leader signs off only what the IT Manager allows, and never their own given work.
+  const maySignOff = useITWorkspace().taskRights?.(task)?.signOff ?? true;
+  const actions = taskActionsFor(task, currentUser || {}, isLead && maySignOff);
   if (!actions.length) return null;
 
   const run = async (key, extraNote = '') => {

@@ -34,6 +34,7 @@ import {
   FiUsers,
   FiList,
   FiBell,
+  FiShield,
 } from 'react-icons/fi';
 import { HiOutlineSparkles } from 'react-icons/hi';
 import { useAssistantStore } from '../../../assistant/assistantStore';
@@ -390,6 +391,15 @@ export default function ITSidebar({
             icon={FiImage}
             isActive={activeSection === 'login-design'}
             onClick={() => setActiveSection('login-design')}
+            isCollapsed={isCollapsed}
+          />
+        )}
+        {!isOfficer && !isLeader && (
+          <SidebarItem
+            label="Roles & privileges"
+            icon={FiShield}
+            isActive={activeSection === 'privileges'}
+            onClick={() => setActiveSection('privileges')}
             isCollapsed={isCollapsed}
           />
         )}

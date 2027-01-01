@@ -191,9 +191,9 @@ const ref = (t) => t.issueKey || `"${String(t.taskName || 'Untitled').slice(0, 4
  * Morning digest of side tasks for a lead: what is late (by person) and what
  * is waiting for their review. Returns '' when there is nothing to say.
  */
-const buildSideTaskDigest = (tasks, now = new Date()) => {
+const buildSideTaskDigest = (tasks, now = new Date(), mayReview = () => true) => {
   const open = tasks.filter((t) => t.taskKind === 'quick' && isOpen(t));
-  const waiting = open.filter((t) => t.workflowStatus === 'submitted');
+  const waiting = open.filter((t) => t.workflowStatus === 'submitted' && mayReview(t));
   const late = open.filter((t) => t.workflowStatus !== 'submitted' && t.endDate && new Date(t.endDate) < now);
   if (!waiting.length && !late.length) return '';
   const byPerson = new Map();
@@ -219,18 +219,23 @@ const sendSideTaskDigests = async (now = new Date()) => {
     status: { $ne: 'done' },
     workflowStatus: { $nin: ['completed', 'approved'] },
     intakeStatus: { $nin: ['new', 'declined'] },
-  }).select('taskName issueKey taskKind assignedTo taskLeader endDate workflowStatus status intakeStatus').lean();
+  }).select('taskName issueKey taskKind assignedTo taskLeader endDate workflowStatus status intakeStatus createdBy recurringDuty auditLog.action auditLog.actorRole auditLog.from auditLog.to').lean();
   if (!tasks.length) return 0;
   const leads = await User.find({ role: { $regex: /^(it ?manager|it ?admin|it ?team ?leader|it ?leader)$/i } })
     .select('_id role fullName username email').lean();
   const managerAliases = await getManagerAliases();
   const docs = [];
-  leads.forEach((u) => {
+  const rules = require('./itLeaderRules');
+  for (const u of leads) {
+    const leader = isItLeaderRole(u.role);
+    // eslint-disable-next-line no-await-in-loop
+    const [seen, rights] = leader ? await Promise.all([rules.sideTaskFilter(u), Promise.all(tasks.map((t) => rules.rightsFor(u, t)))]) : [() => true, []];
+    const mayReview = (t) => !leader || rights[tasks.indexOf(t)].signOff;
     const mine = [u._id, u.fullName, u.username, u.email].filter(Boolean).map((v) => String(v).trim().toLowerCase());
-    const visible = isItLeaderRole(u.role) ? tasks.filter((t) => !isHiddenFromLeader(t, managerAliases, mine)) : tasks;
-    const text = buildSideTaskDigest(visible, now);
+    const visible = isItLeaderRole(u.role) ? tasks.filter((t) => !isHiddenFromLeader(t, managerAliases, mine) && seen(t)) : tasks;
+    const text = buildSideTaskDigest(visible, now, mayReview);
     if (text) docs.push({ user: u._id, text, type: 'it_reminder', category: 'it', link: '/it?tab=sidetasks' });
-  });
+  }
   if (docs.length) await Notification.insertMany(docs);
   return docs.length;
 };

@@ -91,6 +91,15 @@ export const getItPersona = (user = {}) => {
   };
 };
 
+// The Team Leader's persona with what the IT Manager turned on or off.
+export const withPrivileges = (persona, privileges) => (persona.key !== IT_ROLE_KEYS.TEAM_LEADER ? persona : {
+  ...persona,
+  canCreateProjects: privileges.createProjects,
+  canManageProjectTeam: privileges.manageProjectTeam,
+  canRunSprints: privileges.runSprints,
+  privileges,
+});
+
 export const getUserTaskAliases = (user = {}) => (
   [
     user._id,

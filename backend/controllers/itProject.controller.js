@@ -1,3 +1,4 @@
+const { leaderCan } = require('../services/itLeaderRules');
 const Project = require('../models/Project');
 const Sprint = require('../models/Sprint');
 const ITTask = require('../models/ITTask');
@@ -37,10 +38,14 @@ const normalizeRole = (role = '') => role.toString().trim().toLowerCase().replac
 const isItManagerRole = (role) => ['admin', 'itmanager', 'itadmin'].includes(normalizeRole(role));
 
 const isItLeadRole = (role) => isItManagerRole(role) || ['itteamleader', 'itleader'].includes(normalizeRole(role));
-// Sprints are run by the IT Manager or the Team Leader.
-const requireLead = (req, res) => {
+// The IT Manager, or the Team Leader. With a privilege name, the Team Leader only when the IT Manager allows it.
+const requireLead = async (req, res, privilege) => {
   if (!isItLeadRole(req.user?.role)) {
     res.status(403).json({ success: false, message: 'Only the IT Manager or Team Leader can do this.' });
+    return false;
+  }
+  if (privilege && !(await leaderCan(req.user, privilege))) {
+    res.status(403).json({ success: false, message: 'The IT Manager has not given you this privilege.' });
     return false;
   }
   return true;
@@ -84,7 +89,7 @@ const WORK_CATEGORIES = Project.schema.path('workCategory').enumValues;
 const cleanCategory = (value) => (WORK_CATEGORIES.includes(value) ? value : '');
 
 const createProject = async (req, res) => {
-  if (!requireLead(req, res)) return;
+  if (!(await requireLead(req, res, 'createProjects'))) return;
   try {
     const { name, description, startDate, endDate, status, key, lead, color, wipLimits, workCategory, memberIds } = req.body;
     if (!name || !name.trim()) {
@@ -177,7 +182,7 @@ const getSprints = async (req, res) => {
 };
 
 const createSprint = async (req, res) => {
-  if (!requireLead(req, res)) return;
+  if (!(await requireLead(req, res, 'runSprints'))) return;
   try {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
@@ -203,7 +208,7 @@ const createSprint = async (req, res) => {
 };
 
 const updateSprint = async (req, res) => {
-  if (!requireLead(req, res)) return;
+  if (!(await requireLead(req, res, 'runSprints'))) return;
   try {
     const sprint = await Sprint.findById(req.params.sprintId);
     if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
@@ -241,7 +246,7 @@ const deleteSprint = async (req, res) => {
 // Start a sprint: only one active sprint per project (as in Jira). Takes a
 // snapshot of the committed scope for the velocity chart.
 const startSprint = async (req, res) => {
-  if (!requireLead(req, res)) return;
+  if (!(await requireLead(req, res, 'runSprints'))) return;
   try {
     const sprint = await Sprint.findById(req.params.sprintId);
     if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
@@ -286,7 +291,7 @@ const startSprint = async (req, res) => {
 // Complete a sprint: record what was finished, move unfinished issues to the
 // backlog or to another (planned/active) sprint of the same project.
 const completeSprint = async (req, res) => {
-  if (!requireLead(req, res)) return;
+  if (!(await requireLead(req, res, 'runSprints'))) return;
   try {
     const sprint = await Sprint.findById(req.params.sprintId);
     if (!sprint) return res.status(404).json({ success: false, message: 'Sprint not found' });
@@ -359,7 +364,7 @@ const rankTasks = async (req, res) => {
 
 // Team Leader asks the IT Manager to delete a project.
 const requestProjectDelete = async (req, res) => {
-  if (!requireLead(req, res)) return;
+  if (!(await requireLead(req, res))) return;
   try {
     if (isItManagerRole(req.user.role)) return res.status(400).json({ success: false, message: 'As IT Manager you can delete the project directly.' });
     const project = await Project.findById(req.params.id);
@@ -391,7 +396,7 @@ const requestProjectDelete = async (req, res) => {
 
 // The IT Manager declines the request, or the person who asked withdraws it.
 const cancelProjectDelete = async (req, res) => {
-  if (!requireLead(req, res)) return;
+  if (!(await requireLead(req, res))) return;
   try {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
@@ -421,7 +426,7 @@ const cancelProjectDelete = async (req, res) => {
 // PUT /:id/members { userIds } — set the project team (IT Manager or Team Leader).
 // New members get access to the linked GitHub repository; removed members lose it.
 const setProjectMembers = async (req, res) => {
-  if (!requireLead(req, res)) return;
+  if (!(await requireLead(req, res, 'manageProjectTeam'))) return;
   try {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ success: false, message: 'Project not found' });

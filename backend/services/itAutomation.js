@@ -9,6 +9,7 @@ const ITTask = require('../models/ITTask');
 const Project = require('../models/Project');
 const User = require('../models/user.model');
 const Notification = require('../models/Notification');
+const { waitsForManager } = require('./itLeaderRules');
 const { gh, ghAll } = require('./githubClient');
 
 const KEY_RE = /(?<![A-Z0-9])[A-Z][A-Z0-9]{1,7}-\d+(?![A-Z0-9])/g;
@@ -118,7 +119,7 @@ const applyEvents = async (project, events) => {
   for (const e of fresh) {
     // A merge only finishes the task when it lands on the main branch.
     const mergedToMain = e.kind !== 'pr_merged' || !e.baseRef || String(e.baseRef).toLowerCase() === (e.defaultBranch || mainBranch).toLowerCase();
-    const target = e.kind === 'pr_merged' && !mergedToMain ? null : TARGET[e.kind];
+    const merged = e.kind === 'pr_merged' && !mergedToMain ? null : TARGET[e.kind];
     for (const key of e.keys) {
       const task = byKey.get(key);
       if (!task) continue;
@@ -128,7 +129,10 @@ const applyEvents = async (project, events) => {
         // Without a merge commit naming the branch, wait until all its commits are on main.
         if (!(e.byMessage || e.keys).includes(key) && task.devLinks.some((l) => onOwnBranch(l) && l.state !== 'merged')) continue;
       } else if (e.kind !== 'branch' && linkOnTask(task, e, mergedToMain)) linked.add(task);
-      if (!target) continue;
+      if (!merged) continue;
+      // The Team Leader's own work still needs the IT Manager after the merge.
+      // eslint-disable-next-line no-await-in-loop
+      const target = merged.stage === 'done' && await waitsForManager(task) ? TARGET.pr_opened : merged;
       // Reading old activity must not undo a later "returned" by a lead.
       if (e.fromSync && task.rejectedAt && (e.undated || new Date(e.at || 0) < new Date(task.rejectedAt))) continue;
       const from = stageOf(task);

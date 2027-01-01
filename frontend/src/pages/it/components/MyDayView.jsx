@@ -327,7 +327,7 @@ export default function MyDayView({ permissions = {} }) {
   const open$ = (id) => ws.openIssue?.(id);
   const actions = (t) => <TaskQuickActions task={t} isLead={isLead} onUpdated={ws.patchTask} />;
   // Leads: the team's work waiting for sign-off (the Team Leader never sees the Manager's own work: the list is already filtered).
-  const toReview = isLead ? tasks.filter((t) => getColumnForTask(t) === 'review' && !isCompletedTask(t) && !mine.includes(t)).sort(byUrgency) : [];
+  const toReview = isLead ? tasks.filter((t) => getColumnForTask(t) === 'review' && !isCompletedTask(t) && !mine.includes(t) && (ws.taskRights?.(t)?.signOff ?? true)).sort(byUrgency) : [];
 
   return (
     <VStack align="stretch" spacing={4}>

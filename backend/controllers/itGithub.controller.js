@@ -1,3 +1,4 @@
+const { leaderCan } = require('../services/itLeaderRules');
 const ITIntegration = require('../models/ITIntegration');
 const ITGithubIdentity = require('../models/ITGithubIdentity');
 const Project = require('../models/Project');
@@ -54,6 +55,17 @@ const requireManager = (req, res) => {
   return true;
 };
 
+// The IT Manager, or the Team Leader for one of the privileges the IT Manager turned on.
+const requirePrivilege = async (req, res, ...keys) => {
+  if (!requireUser(req, res)) return false;
+  const allowed = await Promise.all(keys.map((k) => leaderCan(req.user, k)));
+  if (!allowed.some(Boolean)) {
+    res.status(403).json({ success: false, message: 'Only the IT Manager can do this, or the Team Leader when the IT Manager allows it.' });
+    return false;
+  }
+  return true;
+};
+
 const getConnection = async () => {
   const doc = await ITIntegration.findOne({ provider: 'github' }).lean();
   if (!doc?.tokenEnc || !doc.org) return null;
@@ -82,6 +94,7 @@ const getStatus = async (req, res) => {
         connectedByName: doc?.connectedByName || '',
         connectedAt: doc?.connectedAt,
         canManage: isItManagerRole(req.user.role),
+        can: { link: await leaderCan(req.user, 'linkRepo'), create: await leaderCan(req.user, 'createRepo'), change: await leaderCan(req.user, 'changeRepo'), access: await leaderCan(req.user, 'manageRepoAccess') },
       },
     });
   } catch (error) {
@@ -206,7 +219,7 @@ const saveIdentity = async (req, res) => {
 // ── Repositories ────────────────────────────────────────────
 
 const listOrgRepos = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!(await requirePrivilege(req, res, 'linkRepo', 'changeRepo'))) return;
   try {
     const conn = await needConnection(res);
     if (!conn) return;
@@ -241,13 +254,24 @@ const linkRepoToProject = async (project, repo, req) => {
   return { ...(project.repo.toObject ? project.repo.toObject() : project.repo), access: github };
 };
 
+// A first link needs "link"; replacing a repository that is already linked needs "change".
+const mayReplaceRepo = async (req, res, project) => {
+  if (await leaderCan(req.user, project.repo?.fullName ? 'changeRepo' : 'linkRepo')) return true;
+  if (!project.repo?.fullName && await leaderCan(req.user, 'createRepo') && req.method === 'POST') return true;
+  res.status(403).json({ success: false, message: project.repo?.fullName
+    ? 'This project already has a repository. Ask the IT Manager to change it.'
+    : 'The IT Manager has not given you this privilege.' });
+  return false;
+};
+
 const createRepo = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!(await requirePrivilege(req, res, 'createRepo'))) return;
   try {
     const conn = await needConnection(res);
     if (!conn) return;
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+    if (!(await mayReplaceRepo(req, res, project))) return;
     const name = String(req.body?.name || '').trim().replace(/[^A-Za-z0-9._-]/g, '-');
     if (!name) return res.status(400).json({ success: false, message: 'Repository name is required.' });
     const repo = await gh(conn.token, 'POST', conn.ownerType === 'user' ? '/user/repos' : `/orgs/${encodeURIComponent(conn.org)}/repos`, {
@@ -265,14 +289,19 @@ const createRepo = async (req, res) => {
 };
 
 const linkRepo = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!(await requirePrivilege(req, res, 'linkRepo', 'changeRepo'))) return;
   try {
     const conn = await needConnection(res);
     if (!conn) return;
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+    if (!(await mayReplaceRepo(req, res, project))) return;
     const fullName = String(req.body?.fullName || '').trim().replace(/^https?:\/\/github\.com\//i, '');
     if (!/^[\w.-]+\/[\w.-]+$/.test(fullName)) return res.status(400).json({ success: false, message: 'Use the form owner/repository.' });
+    // The Team Leader links the company's own repositories only.
+    if (!isItManagerRole(req.user.role) && fullName.split('/')[0].toLowerCase() !== String(conn.org).toLowerCase()) {
+      return res.status(403).json({ success: false, message: `Choose a repository that belongs to ${conn.org}.` });
+    }
     const repo = await gh(conn.token, 'GET', `/repos/${fullName}`);
     const linked = await linkRepoToProject(project, repo, req);
     res.json({ success: true, data: linked });
@@ -282,7 +311,7 @@ const linkRepo = async (req, res) => {
 };
 
 const unlinkRepo = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!(await requirePrivilege(req, res, 'changeRepo'))) return;
   try {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
@@ -538,14 +567,16 @@ const getDependencies = async (req, res) => {
 // ── Collaborators ───────────────────────────────────────────
 
 const addCollaborator = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!(await requirePrivilege(req, res, 'manageRepoAccess'))) return;
   try {
     const conn = await needConnection(res);
     if (!conn) return;
     const project = await loadLinkedProject(req, res);
     if (!project) return;
     const login = String(req.body?.login || '').trim().replace(/^@/, '');
-    const permission = ['pull', 'triage', 'push', 'maintain', 'admin'].includes(req.body?.permission) ? req.body.permission : 'push';
+    // Full control of a repository is given by the IT Manager only.
+    const levels = isItManagerRole(req.user.role) ? ['pull', 'triage', 'push', 'maintain', 'admin'] : ['pull', 'triage', 'push'];
+    const permission = levels.includes(req.body?.permission) ? req.body.permission : 'push';
     if (!login) return res.status(400).json({ success: false, message: 'GitHub username is required.' });
     const result = await gh(conn.token, 'PUT', `/repos/${project.repo.fullName}/collaborators/${encodeURIComponent(login)}`, { permission });
     dropCache(`overview:${project._id}`);
@@ -556,7 +587,7 @@ const addCollaborator = async (req, res) => {
 };
 
 const removeCollaborator = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!(await requirePrivilege(req, res, 'manageRepoAccess'))) return;
   try {
     const conn = await needConnection(res);
     if (!conn) return;
@@ -571,7 +602,7 @@ const removeCollaborator = async (req, res) => {
 };
 
 const cancelInvitation = async (req, res) => {
-  if (!requireManager(req, res)) return;
+  if (!(await requirePrivilege(req, res, 'manageRepoAccess'))) return;
   try {
     const conn = await needConnection(res);
     if (!conn) return;

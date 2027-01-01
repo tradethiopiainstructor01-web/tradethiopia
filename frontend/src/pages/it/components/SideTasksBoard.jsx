@@ -52,6 +52,7 @@ function Card({ children, ...rest }) {
 }
 
 function TaskCard({ task, onOpen, onUpdated }) {
+  const rights = useITWorkspace().taskRights?.(task) || {};
   const bg = useColorModeValue('white', 'gray.800');
   const border = useColorModeValue('gray.200', 'gray.600');
   const muted = useColorModeValue('gray.500', 'gray.400');
@@ -82,10 +83,42 @@ function TaskCard({ task, onOpen, onUpdated }) {
           </Badge>
         )}
       </Flex>
-      <Box mt={getColumnForTask(task) === 'review' ? 2 : 0}>
+      {getColumnForTask(task) === 'review' && rights.why === 'own' && !isCompletedTask(task) && (
+        <Text fontSize="11px" color="purple.500" mt={1}>Waiting for the IT Manager</Text>
+      )}
+      <Box mt={2}>
         <TaskQuickActions task={task} isLead onUpdated={onUpdated} />
       </Box>
     </Box>
+  );
+}
+
+// The four columns, shared with the Team Leader's own list.
+export function SideTaskColumns({ tasks }) {
+  const ws = useITWorkspace();
+  const muted = useColorModeValue('gray.500', 'gray.400');
+  const byColumn = (key) => tasks
+    .filter((t) => getColumnForTask(t) === key)
+    .sort((a, b) => (isOverdue(b) - isOverdue(a)) || (new Date(a.endDate || 8.64e15) - new Date(b.endDate || 8.64e15)));
+  return (
+    <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={3} alignItems="start">
+      {COLUMNS.map((col) => {
+        const items = byColumn(col.key);
+        return (
+          <Card key={col.key} p={3}>
+            <HStack mb={2}>
+              <Icon as={col.icon} color={col.color} />
+              <Text fontWeight="800" fontSize="sm">{col.label}</Text>
+              <Badge borderRadius="full">{items.length}</Badge>
+            </HStack>
+            <VStack align="stretch" spacing={2} maxH="65vh" overflowY="auto">
+              {items.map((t) => <TaskCard key={t._id} task={t} onOpen={(id) => ws.openIssue?.(id)} onUpdated={ws.patchTask} />)}
+              {!items.length && <Text fontSize="12px" color={muted} py={3} textAlign="center">Nothing here.</Text>}
+            </VStack>
+          </Card>
+        );
+      })}
+    </SimpleGrid>
   );
 }
 
@@ -127,10 +160,6 @@ export default function SideTasksBoard({ onNewSideTask }) {
     if (query && !`${getTaskTitle(t)} ${t.description || ''} ${(t.assignedTo || []).join(' ')}`.toLowerCase().includes(query.toLowerCase())) return false;
     return true;
   });
-  const byColumn = (key) => shown
-    .filter((t) => getColumnForTask(t) === key)
-    .sort((a, b) => (isOverdue(b) - isOverdue(a)) || (new Date(a.endDate || 8.64e15) - new Date(b.endDate || 8.64e15)));
-
   const openCount = sideTasks.filter((t) => !isCompletedTask(t)).length;
   const lateCount = sideTasks.filter((t) => !isCompletedTask(t) && getColumnForTask(t) !== 'review' && isOverdue(t)).length;
   const reviewCount = sideTasks.filter((t) => getColumnForTask(t) === 'review' && !isCompletedTask(t)).length;
@@ -183,24 +212,7 @@ export default function SideTasksBoard({ onNewSideTask }) {
         </Flex>
       </Card>
 
-      <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={3} alignItems="start">
-        {COLUMNS.map((col) => {
-          const items = byColumn(col.key);
-          return (
-            <Card key={col.key} p={3}>
-              <HStack mb={2}>
-                <Icon as={col.icon} color={col.color} />
-                <Text fontWeight="800" fontSize="sm">{col.label}</Text>
-                <Badge borderRadius="full">{items.length}</Badge>
-              </HStack>
-              <VStack align="stretch" spacing={2} maxH="65vh" overflowY="auto">
-                {items.map((t) => <TaskCard key={t._id} task={t} onOpen={(id) => ws.openIssue?.(id)} onUpdated={ws.patchTask} />)}
-                {!items.length && <Text fontSize="12px" color={muted} py={3} textAlign="center">Nothing here.</Text>}
-              </VStack>
-            </Card>
-          );
-        })}
-      </SimpleGrid>
+      <SideTaskColumns tasks={shown} />
     </VStack>
   );
 }
