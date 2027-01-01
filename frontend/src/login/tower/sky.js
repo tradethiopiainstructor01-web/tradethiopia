@@ -57,7 +57,7 @@ const WHITE = new THREE.Color('#ffffff');
  * sky itself, so there are no reflection pictures to prepare. `amount` is how much it mirrors
  * seen straight on; glancing views always mirror more.
  */
-export function mirrorsSky(material, sky, amount, extra) {
+export function mirrorsSky(material, sky, amount, extra, name = 'plain') {
   material.onBeforeCompile = (s) => {
     const { uTop, uLow, uGlow, uSun, uNight } = sky.uniforms;
     Object.assign(s.uniforms, { mTop: uTop, mLow: uLow, mGlow: uGlow, mSun: uSun, mNight: uNight, mAmount: { value: amount } });
@@ -70,7 +70,7 @@ export function mirrorsSky(material, sky, amount, extra) {
         mN = mat3(mM) * objectNormal; mV = (mM * vec4(position, 1.0)).xyz - cameraPosition;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 mN; varying vec3 mV; uniform vec3 mTop, mLow, mGlow, mSun; uniform float mNight, mAmount;')
       .replace('#include <opaque_fragment>', `
-        vec3 mE = normalize(mV); vec3 mW = normalize(mN); vec3 mR = reflect(mE, mW);
+        vec3 mE = normalize(mV); vec3 mW = normalize(mN); mW *= dot(mE, mW) > 0.0 ? -1.0 : 1.0; vec3 mR = reflect(mE, mW);
         vec3 mC = mix(mLow, mTop, pow(max(mR.y, 0.0), 0.5));
         float mCity = 0.05 + 0.05 * fract(sin(floor(atan(mR.z, mR.x) * 22.0) * 12.9898) * 43758.5453);
         mC = mix(mC, mLow * 0.42, smoothstep(mCity + 0.012, mCity - 0.012, mR.y));
@@ -81,7 +81,7 @@ export function mirrorsSky(material, sky, amount, extra) {
         #include <opaque_fragment>`);
     extra?.(s);
   };
-  material.customProgramCacheKey = () => `mirror-${extra ? 'glass' : 'plain'}`;
+  material.customProgramCacheKey = () => `mirror-${name}`;
   return material;
 }
 
@@ -136,5 +136,5 @@ export function createSky(scene, renderer) {
     // Shadows are only redrawn when the sun has really moved.
     if (Math.abs(h - shadowHour) > 0.35 || (settled && Math.abs(h - shadowHour) > 0.02)) { shadowHour = h; renderer.shadowMap.needsUpdate = true; }
   };
-  return { state, uniforms, setHour, tick: (time) => { uniforms.uTime.value = time; } };
+  return { state, uniforms, sun, fill, setHour, tick: (time) => { uniforms.uTime.value = time; } };
 }

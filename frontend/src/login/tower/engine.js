@@ -6,6 +6,8 @@ import { createSky } from './sky';
 import { createBuilding, TOP } from './building';
 import { createCity } from './city';
 import { createLife } from './life';
+import { createEthiopia } from './ethiopia';
+import { createFireworks, createLightNet } from './lights';
 import { glowTexture, loadImage } from './textures';
 import { LOGIN_VIEW, STOPS } from './stops';
 
@@ -25,7 +27,7 @@ export function canRun3D() {
   } catch { return false; }
 }
 
-export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isStopped, isHeld }) {
+export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, onStep, isStopped, isHeld }) {
   // One short break between steps; a long one while the person is signing in.
   const pause = async () => { do { await new Promise((r) => setTimeout(r, isHeld() ? 60 : 0)); } while (isHeld() && !isStopped()); }; // eslint-disable-line no-await-in-loop
   const logo = await loadImage('/logo.png');
@@ -43,15 +45,15 @@ export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isS
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.8, 4200);
-  const shared = { night: { value: 0 }, time: { value: 0 }, pixels: { value: 800 }, glow: glowTexture(), breathe: pause };
+  const shared = { night: { value: 0 }, time: { value: 0 }, pixels: { value: 800 }, wake: { value: 0 }, known: { value: 0 }, traffic: { t: 0 }, glow: glowTexture(), breathe: pause };
   let gone = false;
   const dispose = () => {
     if (gone) return; gone = true;
     cancelAnimationFrame(frame); clearTimeout(resting); observer?.disconnect(); listeners.forEach((off) => off());
-    scene.traverse((o) => { o.geometry?.dispose(); [].concat(o.material || []).forEach((m) => { Object.values(m).forEach((v) => v?.isTexture && v.dispose()); m.dispose(); }); o.dispose?.(); });
+    [scene, journey?.scene].forEach((s) => s?.traverse((o) => { o.geometry?.dispose(); [].concat(o.material || []).forEach((m) => { Object.values(m).forEach((v) => v?.isTexture && v.dispose()); m.dispose(); }); o.dispose?.(); }));
     renderer.dispose(); renderer.forceContextLoss();
   };
-  let frame = 0; let resting = 0; let observer = null; let sky = null; const listeners = [];
+  let frame = 0; let resting = 0; let observer = null; let sky = null; let journey = null; const listeners = [];
   const listen = (target, name, fn, options) => { target.addEventListener(name, fn, options); listeners.push(() => target.removeEventListener(name, fn, options)); };
 
   // Built in small steps, so typing stays smooth while the city is being made.
@@ -63,6 +65,10 @@ export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isS
     var city = await createCity(scene, shared); await pause(); if (isStopped()) { dispose(); return null; }
     // eslint-disable-next-line no-var
     var life = await createLife(scene, shared, city); await pause(); if (isStopped()) { dispose(); return null; }
+    // eslint-disable-next-line no-var
+    var ethiopia = await createEthiopia(scene, shared); await pause(); if (isStopped()) { dispose(); return null; }
+    // eslint-disable-next-line no-var
+    var net = createLightNet(scene, shared); var fireworks = createFireworks(scene, shared); await pause(); // eslint-disable-line no-redeclare
   } catch (error) { dispose(); throw error; }
 
   city.solids.push([-4, 36, -19, -10, TOP + 14]); // the tower's back wall stands above its roof
@@ -75,12 +81,12 @@ export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isS
   const view = { from: new THREE.Vector3(...LOGIN_VIEW.from), at: new THREE.Vector3(...LOGIN_VIEW.at), inside: false };
   let trip = []; let leg = null; let current = LOGIN_VIEW;
   const fly = { pos: new THREE.Vector3(), yaw: 0, v: 0, vy: 0, turn: 0, cam: new THREE.Vector3(), look: new THREE.Vector3(), keys: {}, got: 0 };
-  let routesShown = 0; let screenScene = 'logo'; let screenAt = 0; let secret = false; let lastTouch = performance.now();
+  let routesShown = 0; let screenScene = 'logo'; let screenAt = 0; let secret = false; let party = null; let filming = false; let step = -1; let lastTouch = performance.now();
 
-  const nightAt = () => { shared.night.value = sky.state.night; building.setNight(sky.state.night); city.setNight(sky.state.night); life.setNight(sky.state.night); };
+  const nightAt = () => { shared.night.value = sky.state.night; building.setNight(sky.state.night); city.setNight(sky.state.night); life.setNight(sky.state.night); ethiopia.setHour(sunHour, sky.state.night); };
   sky.setHour(sunHour, true); nightAt();
   const clockText = () => { const d = new Date(); return `${String((d.getUTCHours() + 3) % 24).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
-  const paintScreen = () => building.screen(secret ? 'private' : screenScene, clockText());
+  const paintScreen = () => building.screen(secret ? 'private' : screenScene, clockText(), party?.text);
   paintScreen();
 
   const resize = () => {
@@ -167,6 +173,18 @@ export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isS
     arm.y = Math.max(arm.y, roofAt(arm, 2) + 2); fly.cam.lerp(arm, k); fly.look.lerp(at.set(p.x + dx * 10, p.y + 1.5, p.z + dz * 10), 1 - Math.exp(-dt * 5));
     camera.position.copy(fly.cam); camera.lookAt(fly.look);
   };
+  // --- The coffee journey: its own small film, made the first time someone opens it -----------
+  const dim = (light) => { canvas.style.opacity = light; };
+  const film = async () => {
+    filming = true; step = -1; dim(0); onStep?.({ step: -1 });
+    try {
+      if (!journey) { const { createJourney } = await import('./journey'); journey = await createJourney({ renderer, shared, logo, breathe: pause, ready: caughtUp, isStopped: () => gone || isStopped() }); }
+      if (gone || !journey) return;
+      if (mode === 'journey') { journey.start(0); playing = true; } else closeFilm();
+    } catch (error) { console.warn('The coffee journey could not open:', error?.message); closeFilm(); onStep?.({ failed: true }); } finally { filming = false; last = 0; awake(); }
+  };
+  const closeFilm = () => { playing = false; dim(1); sky.setHour(sunHour, true); renderer.shadowMap.needsUpdate = true; nightAt(); };
+  let playing = false;
   const cruise = () => { // circling on its own
     const a = time * 0.11 + 2.2; const r = 92 + Math.sin(time * 0.07) * 14; const y = 86 + Math.sin(time * 0.13) * 16;
     life.heli.position.set(14 + Math.cos(a) * r, y, Math.sin(a) * r); life.heli.rotation.set(-0.16, -a - Math.PI / 2, -0.1);
@@ -198,7 +216,7 @@ export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isS
     if (middle > 24 && level > 0) { level -= middle > 45 ? 2 : 1; level = Math.max(0, level); settle = 0; resize(); } else if (middle > 60 && level === 0) onTooSlow?.();
   };
   const loop = (now) => {
-    frame = 0; if (gone || isHeld()) return;
+    frame = 0; if (gone || isHeld() || filming) return;
     const gap = last ? now - last : 16; const active = busy();
     // Nobody touching anything: half speed. After three minutes: rest until someone moves.
     if (!active && ready && now - lastTouch > 180000) return;
@@ -207,10 +225,16 @@ export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isS
     lastActive = active; last = now;
     const dt = Math.min(0.05, gap / 1000); time += dt; shared.time.value = time; sky.tick(time);
     let diff = wantedHour - sunHour; if (Math.abs(diff) > 12) diff -= Math.sign(diff) * 24;
-    if (Math.abs(diff) > 0.004) {
+    if (Math.abs(diff) > 0.004 && !playing) {
       const step = clamp(diff * dt * 1.6, -dt * 5, dt * 5); const done = Math.abs(diff) < 0.03; sunHour = done ? wantedHour : (sunHour + step + 24) % 24; sky.setHour(sunHour, done); nightAt();
     }
-    life.tick(dt, time);
+    if (shared.wake.value < 1) { shared.wake.value = clamp(shared.wake.value + dt / 3.2); building.wake(shared.wake.value); }
+    if (playing) {
+      const now_ = journey.tick(dt, canvas.clientWidth / canvas.clientHeight, mouse); dim(now_.light); mouse.sx = mix(mouse.sx, mouse.x, 1 - Math.exp(-dt * 2.4)); mouse.sy = mix(mouse.sy, mouse.y, 1 - Math.exp(-dt * 2.4));
+      if (now_.step !== step || now_.done) { if (step !== 'done') onStep?.({ step: now_.step, done: now_.done }); step = now_.done ? 'done' : now_.step; }
+      renderer.render(journey.scene, journey.camera); frame = requestAnimationFrame(loop); return;
+    }
+    life.tick(dt, time); ethiopia.tick();
     if (mode === 'fly') pilot(dt); else { cruise(); aimCamera(dt); }
     offset = mix(offset, wantedOffset, 1 - Math.exp(-dt * 3)); const w = canvas.clientWidth; const h = canvas.clientHeight;
     down = mix(down, mode === 'visit' ? 0.07 : 0, 1 - Math.exp(-dt * 3)); if (Math.abs(offset) + down > 0.001) camera.setViewOffset(w, h, offset * w, down * h, w, h); else if (camera.view?.enabled) camera.clearViewOffset();
@@ -218,7 +242,7 @@ export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isS
     const show = mode === 'fly' ? 1 : world ? 1 : mix(0.16, 0.5, sky.state.night); routesShown = mix(routesShown, show, 1 - Math.exp(-dt * 1.5));
     life.routeMat.uniforms.uShow.value = routesShown; life.routeMat.uniforms.uLit.value = mode === 'fly' ? fly.got : 99;
     life.globeMat.uniforms.uShow.value = clamp(routesShown * (world || (mode === 'fly' && fly.got === 8) ? 0.95 : 0.55));
-    if (time - screenAt > 7) { screenAt = time; screenScene = { logo: 'world', world: 'clock', clock: 'logo' }[screenScene]; paintScreen(); }
+    if (time - screenAt > 7) { screenAt = time; screenScene = { logo: party ? 'party' : 'world', party: 'world', world: 'clock', clock: 'logo' }[screenScene]; paintScreen(); }
     if (mode === 'fly') { let near = null; let best = 1e9; life.rings.forEach((r) => { const d = r.userData.done ? 1e9 : r.position.distanceTo(fly.pos); if (d < best) { best = d; near = r; } }); life.guide.visible = Boolean(near); if (near) { life.guide.position.copy(fly.pos); life.guide.position.y += 5; life.guide.lookAt(near.position); } life.rings.forEach((r) => { if (!r.userData.done) { r.material.color.set(r === near ? '#ffe08a' : '#c98a1c'); r.scale.setScalar(r === near ? 1 + Math.sin(time * 5) * 0.06 : 1); } }); }
     renderer.render(scene, camera);
     if (!ready) { ready = true; lastTouch = performance.now(); onReady?.(); }
@@ -240,6 +264,7 @@ export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isS
     await (k % 8 ? pause() : caughtUp()); if (isStopped()) { dispose(); return null; } // eslint-disable-line no-await-in-loop
   }
   parts.forEach((o, k) => { o.visible = seen[k]; }); flags.forEach(([q, f]) => { q.frustumCulled = f; }); renderer.shadowMap.needsUpdate = true;
+  shared.wake.value = 0; building.wake(0); // the tower wakes up floor by floor
   frame = requestAnimationFrame(loop);
 
   return {
@@ -248,10 +273,18 @@ export async function startTower(canvas, { hour, onReady, onTooSlow, onRing, isS
     setHour: (h) => { wantedHour = h; awake(); },
     setSecret: (on) => { if (on !== secret) { secret = on; paintScreen(); awake(); } },
     setOffset: (o) => { wantedOffset = o; },
-    /** login | visit | fly */
+    setGreeting: (g) => { net.greet(g); awake(); },
+    /** How many colleagues are online, or null when not known. */
+    setOnline: (n) => { building.setOnline(n); awake(); },
+    /** { text } while the company celebrates, or null. */
+    setParty: (p) => { party = p; fireworks.visible = Boolean(p); net.setParty(Boolean(p)); screenScene = p ? 'party' : 'logo'; screenAt = time; paintScreen(); awake(); },
+    /** Plays the film again from a chapter. */
+    replay: (n = 0) => { if (journey && mode === 'journey') { step = -1; journey.start(n); playing = true; awake(); } },
+    /** login | visit | fly | journey */
     setMode: (next, stop = 0) => {
       const was = mode; mode = next; awake();
-      if (next === 'fly') startFlight();
+      if (was === 'journey' && next !== 'journey' && !filming) closeFilm();
+      if (next === 'journey') { if (!filming) film(); } else if (next === 'fly') startFlight();
       else {
         if (was === 'fly') { life.rings.forEach((r) => { r.visible = false; }); life.guide.visible = false; view.from.copy(camera.position); view.at.copy(fly.look); view.inside = false; turn.yaw = 0; turn.pitch = 0; }
         travel(next === 'login' ? LOGIN_VIEW : STOPS[stop]);

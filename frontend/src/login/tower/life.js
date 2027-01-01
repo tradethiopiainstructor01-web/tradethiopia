@@ -22,7 +22,7 @@ function carKit() {
   wheels(k, [-1.38, 1.38], 0.84);
   return k;
 }
-function truckKit() {
+export function truckKit() {
   const k = new Kit();
   k.add(profile([[3.7, 0.7], [5.9, 0.7], [5.95, 1.9], [5.6, 3.1], [3.7, 3.2]], 2.2), '#f4f4f1');
   k.add(profile([[5.0, 1.95], [6.03, 1.95], [5.72, 2.85], [5.0, 2.85]], 2.0, 0.05), '#121a22');
@@ -79,7 +79,7 @@ export async function createLife(scene, shared, city) {
 
   let clock = 0;
   const drive = (dt) => {
-    clock = (clock + dt) % 26; // 14 s for the avenue, 7 s for the side streets, with a pause between
+    shared.traffic.t += dt; clock = (clock + dt) % 26; // 14 s for the avenue, 7 s for the side streets, with a pause between
     const green = clock < 14 ? 'x' : clock > 16.5 && clock < 23.5 ? 'z' : null;
     city.signals.forEach(({ m, axis }) => m.material.color.set(green === axis ? '#27e05a' : '#ff2d1f'));
     lanes.forEach((lane) => {

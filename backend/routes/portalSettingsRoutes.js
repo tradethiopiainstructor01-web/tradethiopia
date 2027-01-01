@@ -4,6 +4,8 @@ const express = require('express');
 const { protect } = require('../middleware/auth');
 const { isAssistantManager: isItManager, isActiveUser } = require('../ai/access');
 const { getLoginTheme, setLoginTheme } = require('../services/loginTheme');
+const { getCelebration, setCelebration } = require('../services/celebration');
+const { onlineCount } = require('../services/portalPresence');
 const { isItManagerRole, isItLeadRole } = require('../services/itRoles');
 const { getLeaderPrivileges, setLeaderPrivileges } = require('../services/itLeaderRules');
 const AuditLog = require('../models/AuditLog');
@@ -12,9 +14,11 @@ const router = express.Router();
 
 router.get('/login', async (req, res, next) => {
   try {
-    const { theme } = await getLoginTheme();
+    const [{ theme }, online, party] = await Promise.all([getLoginTheme(), onlineCount(), getCelebration()]);
     res.set('Cache-Control', 'no-cache');
-    res.json({ theme });
+    // Public: a total only, never who is online or who started the celebration. `at` lets the
+    // page ignore an old saved copy when there is no internet.
+    res.json({ theme, online, celebration: party && { text: party.text, until: party.until }, at: new Date() });
   } catch (error) { next(error); }
 });
 
@@ -30,6 +34,20 @@ router.put('/login', protect, itManagerOnly, async (req, res, next) => {
       actor: req.user._id, action: 'login_theme_changed', entityType: 'PortalSetting', before: { theme: before.theme }, after: { theme: saved.theme },
     }).catch((error) => console.error('Login design audit note:', error.message));
     res.json({ success: true, ...saved });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    return next(error);
+  }
+});
+
+// Fireworks on everyone's login page for the rest of today.
+router.put('/celebration', protect, itManagerOnly, async (req, res, next) => {
+  try {
+    const celebration = await setCelebration(req.body, req.user.fullName || req.user.username);
+    await AuditLog.create({
+      actor: req.user._id, action: celebration ? 'celebration_started' : 'celebration_stopped', entityType: 'PortalSetting', after: { text: celebration?.text || '' },
+    }).catch((error) => console.error('Celebration audit note:', error.message));
+    res.json({ success: true, celebration });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     return next(error);

@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
+const presence = require('../services/portalPresence');
 
 // People HR has marked as resigned may not use the system any more.
 const CLOSED_MESSAGE = 'This account is closed because the person has resigned. Contact HR if this is a mistake.';
@@ -57,6 +58,7 @@ const protect = async (req, res, next) => {
             return res.status(401).json({ success: false, message: CLOSED_MESSAGE });
         }
         
+        presence.seen(req.user._id);
         next();
     } catch (error) {
         res.status(401).json({ success: false, message: "Not authorized, token failed" });
@@ -91,4 +93,5 @@ module.exports = {
   optionalAuth,
   isClosedAccount,
   CLOSED_MESSAGE,
-};
+};
+

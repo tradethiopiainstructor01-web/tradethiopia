@@ -5,6 +5,8 @@ const portalSettingSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true },
   theme: { type: String, default: '' },
   privileges: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  celebrateUntil: { type: Date, default: undefined },
+  celebrateText: { type: String, default: undefined },
   updatedByName: { type: String, default: '' },
 }, { timestamps: true });
 

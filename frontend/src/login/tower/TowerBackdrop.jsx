@@ -1,9 +1,10 @@
 // The 3D tower behind the login card, with the tour and the helicopter controls.
 import { useEffect, useRef, useState } from 'react';
 import { Box, Button, Flex, HStack, Icon, IconButton, Text } from '@chakra-ui/react';
-import { FiArrowDown, FiArrowLeft, FiArrowRight, FiArrowUp, FiChevronsDown, FiChevronsUp, FiLogIn, FiMap } from 'react-icons/fi';
+import { FiArrowDown, FiArrowLeft, FiArrowRight, FiArrowUp, FiChevronsDown, FiChevronsUp, FiCoffee, FiLogIn, FiMap, FiRotateCcw } from 'react-icons/fi';
 import { FaHelicopter } from 'react-icons/fa';
 import { STOPS } from './stops';
+import { STEPS } from './journeySteps';
 import { canRun3D, startTower } from './engine';
 
 const HOURS = { morning: 7.3, day: 11, evening: 17.75, night: 21 };
@@ -17,15 +18,16 @@ const PadButton = ({ icon, label, name, press }) => (
     onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); press({ [name]: true }); }} onPointerUp={() => press({ [name]: false })} onPointerCancel={() => press({ [name]: false })} />
 );
 
-export default function TowerBackdrop({ phase, picked, hour, hiding, mode, setMode, wide, held, onFail }) {
+export default function TowerBackdrop({ phase, picked, hour, hiding, mode, setMode, wide, held, onFail, greeting, today }) {
   const canvasRef = useRef(null);
   const tower = useRef(null);
   const [ready, setReady] = useState(false);
   const [stop, setStop] = useState(0);
   const [rings, setRings] = useState(0);
+  const [film, setFilm] = useState({ step: -1 });
   const wantedHour = picked ? HOURS[phase] : hour;
-  const latest = useRef({ onFail, wantedHour, held });
-  latest.current = { onFail, wantedHour, held };
+  const latest = useRef({});
+  latest.current = { onFail, wantedHour, held, setMode };
 
   useEffect(() => {
     let stopped = false;
@@ -35,7 +37,7 @@ export default function TowerBackdrop({ phase, picked, hour, hiding, mode, setMo
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;outline:none';
     canvasRef.current.appendChild(canvas);
-    startTower(canvas, { hour: latest.current.wantedHour, onReady: () => !stopped && setReady(true), onTooSlow: fail, onRing: setRings, isStopped: () => stopped, isHeld: () => Boolean(latest.current.held) })
+    startTower(canvas, { hour: latest.current.wantedHour, onReady: () => !stopped && setReady(true), onTooSlow: fail, onRing: setRings, onStep: (s) => { if (stopped) return; if (s.failed) latest.current.setMode('login'); else setFilm(s); }, isStopped: () => stopped, isHeld: () => Boolean(latest.current.held) })
       .then((t) => { if (stopped) t?.dispose(); else tower.current = t; })
       .catch((error) => { console.warn('The 3D login background could not start:', error?.message); fail(); });
     return () => { stopped = true; tower.current?.dispose(); tower.current = null; canvas.remove(); };
@@ -45,6 +47,11 @@ export default function TowerBackdrop({ phase, picked, hour, hiding, mode, setMo
   useEffect(() => { if (!held) tower.current?.wake(); }, [held]);
   useEffect(() => { tower.current?.setHour(wantedHour); }, [wantedHour, ready]);
   useEffect(() => { tower.current?.setSecret(hiding); }, [hiding, ready]);
+  useEffect(() => { tower.current?.setGreeting(greeting); }, [greeting.am, greeting.en, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { tower.current?.setOnline(today.online); }, [today.online, ready]);
+  useEffect(() => { tower.current?.setParty(today.celebration); }, [today.celebration, ready]);
+  // The coffee journey is fetched quietly a little later, so it also opens without internet.
+  useEffect(() => { if (!ready) return undefined; const t = setTimeout(() => { if (!latest.current.held) import('./journey').catch(() => {}); }, 9000); return () => clearTimeout(t); }, [ready]);
   useEffect(() => { tower.current?.setOffset(mode === 'login' && wide ? 0.045 : 0); }, [mode, wide, ready]);
   const placed = useRef('login');
   useEffect(() => {
@@ -85,6 +92,7 @@ export default function TowerBackdrop({ phase, picked, hour, hiding, mode, setMo
               </Box>
               <HStack spacing={2} flexShrink={0}>
                 <Button size="sm" leftIcon={<FaHelicopter />} bg="#D9A025" color="#0B2545" _hover={{ bg: '#EDB73E' }} onClick={() => setMode('fly')}>Fly</Button>
+                <Button size="sm" leftIcon={<FiCoffee />} bg="whiteAlpha.300" color="white" _hover={{ bg: 'whiteAlpha.500' }} onClick={() => setMode('journey')}>Coffee journey</Button>
                 <Button size="sm" leftIcon={<FiLogIn />} bg="white" color="#0B2545" _hover={{ bg: '#E8EDF4' }} onClick={() => setMode('login')}>Back to sign in</Button>
               </HStack>
             </Flex>
@@ -92,6 +100,32 @@ export default function TowerBackdrop({ phase, picked, hour, hiding, mode, setMo
               {STOPS.map((s, k) => (
                 <Button key={s.id} size="sm" flexShrink={0} aria-pressed={k === stop} onClick={() => setStop(k)} borderRadius="full" fontWeight="600"
                   bg={k === stop ? '#FFD27A' : 'whiteAlpha.200'} color={k === stop ? '#0B2545' : 'white'} _hover={{ bg: k === stop ? '#FFD27A' : 'whiteAlpha.400' }}>{s.name}</Button>
+              ))}
+            </HStack>
+          </Box>
+        </Flex>
+      )}
+
+      {mode === 'journey' && (
+        <Flex position="fixed" left={0} right={0} bottom={{ base: 3, md: 6 }} justify="center" px={3} zIndex={3} pointerEvents="none">
+          <Box {...bar} p={{ base: 3, md: 4 }} maxW="820px" w="full" pointerEvents="auto">
+            <Flex align={{ base: 'stretch', md: 'center' }} direction={{ base: 'column', md: 'row' }} gap={3}>
+              <Box flex={1} minW={0} minH="48px" aria-live="polite">
+                <Text fontFamily="Georgia, serif" fontWeight="700" fontSize="20px">{STEPS[film.step]?.title || 'The coffee journey'}</Text>
+                <Text fontSize="14px" color="whiteAlpha.900">{STEPS[film.step]?.text || 'Opening the farm…'}</Text>
+              </Box>
+              <HStack spacing={2} flexShrink={0}>
+                {film.done && <Button size="sm" leftIcon={<FiRotateCcw />} bg="#D9A025" color="#0B2545" _hover={{ bg: '#EDB73E' }} onClick={() => tower.current?.replay()}>Watch again</Button>}
+                <Button size="sm" leftIcon={<FiMap />} bg="whiteAlpha.300" color="white" _hover={{ bg: 'whiteAlpha.500' }} onClick={() => setMode('visit')}>Tour</Button>
+                <Button size="sm" leftIcon={<FiLogIn />} bg="white" color="#0B2545" _hover={{ bg: '#E8EDF4' }} onClick={() => setMode('login')}>Back to sign in</Button>
+              </HStack>
+            </Flex>
+            <HStack mt={3} spacing={{ base: 1, md: 2 }} role="group" aria-label="Parts of the journey">
+              {STEPS.map((s, k) => (
+                <Button key={s.id} flex={1} minW={0} h="30px" px={1} variant="unstyled" display="flex" flexDirection="column" alignItems="stretch" justifyContent="center" isDisabled={film.step < 0} aria-current={k === film.step ? 'step' : undefined} onClick={() => tower.current?.replay(k)}>
+                  <Box h="4px" borderRadius="full" bg={k <= film.step ? '#FFD27A' : 'whiteAlpha.400'} transition="background .5s" />
+                  <Text mt={1.5} fontSize="12px" fontWeight={k === film.step ? '700' : '500'} color={k === film.step ? '#FFD27A' : 'white'}>{s.name}</Text>
+                </Button>
               ))}
             </HStack>
           </Box>

@@ -153,7 +153,7 @@ const brand = (g, logo, x, y, size, ink) => {
 };
 
 /** The big screen on the building. `scene` picks what it shows. */
-export function drawScreen(c, logo, { scene, clock, dots }) {
+export function drawScreen(c, logo, { scene, clock, dots, party = '' }) {
   const g = c.getContext('2d'); const { width: w, height: h } = c;
   const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#07172e'); bg.addColorStop(0.55, '#0d2d58'); bg.addColorStop(1, '#081a33');
   g.globalAlpha = 1; g.fillStyle = bg; g.fillRect(0, 0, w, h);
@@ -164,6 +164,9 @@ export function drawScreen(c, logo, { scene, clock, dots }) {
     g.strokeStyle = '#ffcf6b'; g.lineWidth = 9; g.beginPath(); g.arc(w / 2 - 210, h / 2 - 22, 26, Math.PI, 0); g.stroke();
     g.fillStyle = '#ffcf6b'; g.fillRect(w / 2 - 248, h / 2 - 22, 76, 60);
     g.fillStyle = '#fff'; g.font = '700 48px Georgia, serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('We are not looking', w / 2 - 146, h / 2 + 6);
+  } else if (scene === 'party') {
+    g.fillStyle = '#ffcf6b'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 64px Georgia, serif'; g.fillText(party ? 'We are celebrating' : 'We are celebrating today', w / 2, h / 2 - (party ? 46 : 0), w - 80);
+    g.fillStyle = '#fff'; let size = 56; do { size -= 2; g.font = `700 ${size}px Georgia, serif`; } while (size > 26 && g.measureText(party).width > w - 90); g.fillText(party, w / 2, h / 2 + 44, w - 70);
   } else if (scene === 'world') {
     g.fillStyle = '#fff'; g.font = '700 58px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Connecting Ethiopia', w / 2, h / 2 - 32);
     g.fillStyle = '#ffcf6b'; g.fillText('to the world', w / 2, h / 2 + 38);
@@ -201,3 +204,40 @@ export const bannerTexture = (logo) => toTexture(canvas(128, 320, (g, w, h) => {
   if (logo) g.drawImage(logo, 24, 26, 80 * (logo.width / logo.height), 80);
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '700 15px Georgia, serif'; ['Connecting', 'Markets,', 'Empowering', 'Business'].forEach((t, k) => g.fillText(t, w / 2, 160 + k * 26));
 }));
+
+/** A eucalyptus seen from far away: a thin stem under a loose crown. */
+export const treeTexture = () => toTexture(canvas(64, 64, (g) => {
+  const rnd = seeded(41); g.fillStyle = '#8d8571'; g.fillRect(31, 26, 2, 36);
+  for (let k = 0; k < 70; k += 1) { const y = rnd(); const b = 0.5 + rnd() * 0.5; g.fillStyle = `rgb(${120 * b | 0},${150 * b | 0},${104 * b | 0})`; g.beginPath(); g.ellipse(32 + (rnd() - 0.5) * 30 * (0.35 + y * 0.8), 7 + y * 36, 5, 4, 0, 0, 7); g.fill(); }
+}));
+
+/** One repeat of Tibeb, the woven border of Ethiopian cloth: diamonds inside diamonds. */
+export function tibebTexture() {
+  const n = 24; const data = new Uint8Array(n * n * 4);
+  const thread = { w: [255, 240, 214], r: [226, 44, 38], g: [26, 168, 84], y: [255, 184, 28], b: [44, 104, 226], _: [0, 0, 0] };
+  const rows = 'wwrryyrr_ggyygg_bbyybb_rrww'; // from the middle of a diamond to the middle of the next
+  for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) {
+    const d = Math.abs(x - 11.5) + Math.abs(y - 11.5); const cross = (Math.abs(x - 11.5) < 1 || Math.abs(y - 11.5) < 1) && d < 4;
+    (cross ? thread.w : thread[rows[Math.min(rows.length - 1, Math.floor(d))]]).forEach((v, k) => { data[(y * n + x) * 4 + k] = v; }); data[(y * n + x) * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, n, n); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+/** The greeting for the light net: letters in red, a soft shade around them in green. */
+export function greetingTexture() {
+  const c = document.createElement('canvas'); c.width = 768; c.height = 1024; const texture = toTexture(c, { srgb: false });
+  const write = ({ am, en }) => {
+    const g = c.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, 768, 1024); g.textAlign = 'center'; g.textBaseline = 'middle';
+    [[am, 0, "'Nyala','Noto Sans Ethiopic','Noto Serif Ethiopic','Abyssinica SIL','Ebrima','Kefa',sans-serif"], [en, 512, "Georgia,'Times New Roman',serif"]].forEach(([text, top, font]) => {
+      const gap = text.indexOf(' '); const lines = gap > 0 ? [text.slice(0, gap), text.slice(gap + 1)] : [text];
+      let size = 250; g.font = `700 ${size}px ${font}`; const widest = Math.max(...lines.map((l) => g.measureText(l).width)); size = Math.min(230, (size * 640) / widest);
+      [['#00ff00', 46], ['#ff0000', 0]].forEach(([ink, blur]) => {
+        g.globalCompositeOperation = 'lighter'; g.font = `700 ${size}px ${font}`; g.fillStyle = ink; g.shadowColor = ink; g.shadowBlur = blur;
+        lines.forEach((l, k) => { for (let q = 0; q < (blur ? 3 : 1); q += 1) g.fillText(l, 384, top + 256 + (k - (lines.length - 1) / 2) * size * 0.98); });
+      }); g.shadowBlur = 0;
+    });
+    texture.needsUpdate = true;
+  };
+  return { texture, write };
+}

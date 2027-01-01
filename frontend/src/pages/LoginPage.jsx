@@ -7,7 +7,7 @@ import {
 } from '@chakra-ui/react';
 import { motion, useAnimationControls, useReducedMotion } from 'framer-motion';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { FiAlertCircle, FiArrowRight, FiEye, FiEyeOff, FiLock, FiMail, FiMap, FiMonitor, FiMoon, FiSun, FiSunrise, FiSunset } from 'react-icons/fi';
+import { FiAlertCircle, FiArrowRight, FiCoffee, FiEye, FiEyeOff, FiLock, FiMail, FiMap, FiMonitor, FiMoon, FiSun, FiSunrise, FiSunset } from 'react-icons/fi';
 import { useUserStore, normalizeRole } from '../store/user';
 import axiosInstance from '../services/axiosInstance';
 import { consumeReturnPath } from '../utils/authStorage';
@@ -51,8 +51,8 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [pickedPhase, setPickedPhase] = useState(null);
-  const [theme, onTooSlow] = useLoginTheme();
-  const [mode, setMode] = useState('login'); // 'visit' and 'fly' belong to the 3D tower
+  const [theme, onTooSlow, today] = useLoginTheme();
+  const [mode, setMode] = useState('login'); // 'visit', 'fly' and 'journey' belong to the 3D tower
   const [wide] = useMediaQuery('(min-width: 62em)');
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
@@ -133,7 +133,7 @@ export default function LoginPage() {
 
   return (
     <Box position="relative" minH="100dvh" bg={NAVY} overflow="hidden">
-      <LoginBackdrop theme={theme} phase={phase} hiding={hiding} picked={Boolean(pickedPhase)} hour={hour + now.getUTCMinutes() / 60}
+      <LoginBackdrop theme={theme} today={today} greeting={greeting} phase={phase} hiding={hiding} picked={Boolean(pickedPhase)} hour={hour + now.getUTCMinutes() / 60}
         mode={mode} setMode={setMode} wide={wide} held={isLoggingIn || leaving} onFail={() => { setMode('login'); onTooSlow(); }} />
 
       <Flex position="relative" minH="100dvh" maxW="1240px" mx="auto" px={{ base: 4, md: 8 }} py={{ base: 6, md: 8 }}
@@ -159,10 +159,27 @@ export default function LoginPage() {
             </HStack>}
             <Text fontSize="13px" fontWeight="600">Addis Ababa · {clock}</Text>
           </HStack>
+          {today.online > 0 && (
+            <HStack mt={3} spacing={2} justify={{ base: 'center', lg: 'flex-start' }}>
+              <Box boxSize="9px" borderRadius="2px" bg="#FFB640" boxShadow="0 0 8px #FFB640" aria-hidden="true" />
+              <Text fontSize="13px" fontWeight="600">{today.online === 1 ? '1 colleague is online' : `${today.online} colleagues are online`}{theme === 'tower' ? `: ${today.online === 1 ? 'the golden window' : 'the golden windows'}` : ''}</Text>
+            </HStack>
+          )}
+          {today.celebration && (
+            <Box mt={4} display="inline-block" bg="#FFD27A" color={NAVY} borderRadius="14px" px={4} py={2.5} maxW="460px" textAlign="left" boxShadow="0 10px 30px rgba(3,10,24,0.35)" role="status">
+              <Text fontSize="13px" fontWeight="600">We are celebrating today</Text>
+              {today.celebration.text && <Text fontFamily={SERIF} fontSize="18px" fontWeight="700" lineHeight="1.3">{today.celebration.text}</Text>}
+            </Box>
+          )}
           {theme === 'tower' && (
-            <Button mt={{ base: 3, md: 6 }} h="48px" px={6} leftIcon={<FiMap />} bg="#FFD27A" color={NAVY} _hover={{ bg: '#FFDF9F' }} borderRadius="full" boxShadow="0 10px 30px rgba(3,10,24,0.35)" onClick={() => setMode('visit')}>
+            <Flex mt={{ base: 3, md: 6 }} gap={{ base: 2, md: 3 }} wrap="wrap" justify={{ base: 'center', lg: 'flex-start' }}>
+            <Button h={{ base: '42px', md: '48px' }} px={{ base: 3.5, md: 6 }} fontSize={{ base: '14px', md: '16px' }} leftIcon={<FiMap />} bg="#FFD27A" color={NAVY} _hover={{ bg: '#FFDF9F' }} borderRadius="full" boxShadow="0 10px 30px rgba(3,10,24,0.35)" onClick={() => setMode('visit')}>
               Visit the tower
             </Button>
+            <Button h={{ base: '42px', md: '48px' }} px={{ base: 3.5, md: 6 }} fontSize={{ base: '14px', md: '16px' }} leftIcon={<FiCoffee />} bg="rgba(7,20,42,0.55)" color="white" border="1px solid" borderColor="whiteAlpha.500" _hover={{ bg: 'rgba(7,20,42,0.8)' }} borderRadius="full" onClick={() => setMode('journey')}>
+              Follow a coffee bean
+            </Button>
+            </Flex>
           )}
         </MotionBox>
 

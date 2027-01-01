@@ -15,11 +15,20 @@ const KEY = 'te-login-theme';
 export const savedTheme = () => { try { const id = localStorage.getItem(KEY); return isTheme(id) ? id : null; } catch { return null; } };
 export const keepTheme = (id) => { try { localStorage.setItem(KEY, id); } catch { /* storage blocked */ } };
 
-/** Asks the server which design is chosen. Null when it cannot be reached. */
-export const fetchTheme = async () => {
+const FRESH_MS = 10 * 60 * 1000; // without internet a saved answer comes back: an old number is not shown
+/** Asks the server about the login page: the design, how many people are online and today's celebration. Null when it cannot be reached. */
+export const fetchLogin = async () => {
   try {
     const { data } = await axiosInstance.get('/portal-settings/login', { skipAuth: true, skipAuthRedirect: true, timeout: 6000 });
-    return isTheme(data?.theme) ? data.theme : null;
+    const fresh = Math.abs(Date.now() - new Date(data?.at || 0).getTime()) < FRESH_MS;
+    const party = data?.celebration;
+    return {
+      theme: isTheme(data?.theme) ? data.theme : null,
+      online: fresh && Number.isInteger(data?.online) ? data.online : null,
+      celebration: party && new Date(party.until).getTime() > Date.now() ? { text: String(party.text || ''), until: party.until } : null,
+    };
   } catch { return null; }
 };
+export const CELEBRATION_TEXT_MAX = 60; // the same as in backend/services/celebration.js
+export const saveCelebration = async (on, text) => (await axiosInstance.put('/portal-settings/celebration', { on, text })).data.celebration;
 export const saveTheme = async (theme) => (await axiosInstance.put('/portal-settings/login', { theme })).data;
