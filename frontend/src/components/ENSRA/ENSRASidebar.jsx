@@ -41,6 +41,7 @@ const sidebarItems = [
   { label: 'Upload Documents', icon: FiUploadCloud },
   { label: 'My Warnings', icon: FaExclamationTriangle },
   { label: 'Report to COO', icon: FiFileText, path: '/department-report' },
+  { label: 'Orders from COO', icon: FiFileText, path: '/coo-orders' },
 ];
 
 const ENSRASidebar = ({ isCollapsed, toggleCollapse, activeItem, setActiveItem }) => {

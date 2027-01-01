@@ -466,6 +466,9 @@ export default function ReportsView({ reports = [], loading, isReportLeader }) {
           {isReportLeader && (
             <Button size="sm" leftIcon={<FiSend />} bg={BRAND} color="white" _hover={{ bg: '#3a7d5c' }} onClick={() => navigate('/department-report')}>Report to COO</Button>
           )}
+          {isReportLeader && (
+            <Button size="sm" variant="outline" colorScheme="green" onClick={() => navigate('/coo-orders')}>Orders from COO</Button>
+          )}
         </HStack>
       </Flex>
 

@@ -364,6 +364,7 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/order-customers', orderCustomerRoutes);
 app.use('/api/sales-manager', salesManagerRoutes);
 app.use('/api/coo-dashboard/sales', require('./routes/cooSalesRoutes'));
+app.use('/api/coo-command', require('./routes/cooCommandRoutes'));
 app.use('/api/department-reports', require('./routes/departmentReportRoutes'));
 app.use('/api/sales-targets', salesTargetRoutes);
 app.use('/api/tasks', taskRoutes);

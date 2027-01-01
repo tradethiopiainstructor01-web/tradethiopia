@@ -126,6 +126,7 @@ const FinanceLayout = ({ children }) => {
     { label: 'Requests', icon: FaStickyNote, path: '/finance/requests' },
     { label: 'Team Requests', icon: FaClipboardList, path: '/finance/team-requests' },
     { label: 'Report to COO', icon: FaFileAlt, path: '/department-report' },
+    { label: 'Orders from COO', icon: FaFileAlt, path: '/coo-orders' },
     { label: 'Notice Board', icon: FaCommentDots, path: '/finance/messages' },
     { label: 'My Warnings', icon: FaExclamationTriangle, path: '/my-warnings' },
     { label: 'Settings', icon: FaCogs, path: '/finance-dashboard/settings' },
