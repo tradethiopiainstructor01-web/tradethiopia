@@ -120,6 +120,7 @@ const CommissionApprovalPage = lazyPage(() => import("./pages/sales/CommissionAp
 const FinanceFormsPage = lazyPage(() => import("./pages/sales/FinanceFormsPage.jsx"));
 const B2BDashboard = lazyPage(() => import("./pages/B2BDashboard"));
 const DepartmentReportPage = lazyPage(() => import("./pages/DepartmentReportPage"));
+const CooOrdersPage = lazyPage(() => import("./pages/CooOrdersPage"));
 const COODashboard = lazyPage(() => import("./pages/COODashboard"));
 const TradexTVDashboard = lazyPage(() => import("./pages/TradexTVDashboard"));
 const ITDashboard = lazyPage(() => import("./pages/it/ITDashboard"));
@@ -524,6 +525,7 @@ function App() {
       />
       <Route path="/b2b-dashboard" element={<DashboardPermitRoute><B2BDashboard /></DashboardPermitRoute>} />
       <Route path="/department-report" element={<ProtectedRoute><DepartmentReportPage /></ProtectedRoute>} />
+      <Route path="/coo-orders" element={<ProtectedRoute><CooOrdersPage /></ProtectedRoute>} />
       {/* COO, CEO and admin open the full COO dashboard; the 2 COO Hub keeps its own addresses. */}
       {['/coo-dashboard', '/ceo-dashboard', '/coo-legacy'].map((path) => (
         <Route

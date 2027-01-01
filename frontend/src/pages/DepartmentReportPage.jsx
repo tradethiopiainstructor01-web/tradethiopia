@@ -126,6 +126,7 @@ const DepartmentReportPage = () => {
       <Flex as="header" bg={surface} borderBottom="1px solid" borderColor={border} px={{ base: 2, md: 6 }} py={3} align="center" gap={2} position="sticky" top={0} zIndex={10}>
         <IconButton aria-label="Back to my dashboard" icon={<FiArrowLeft />} variant="ghost" onClick={() => navigate(getRoleDashboardPath(currentUser?.role))} />
         <Heading as="h1" size="md" mr="auto" noOfLines={1}>{data ? `${data.department} report` : 'Department report'}</Heading>
+        <Button size="sm" variant="outline" colorScheme="green" display={{ base: 'none', sm: 'inline-flex' }} onClick={() => navigate('/coo-orders')}>Orders from COO</Button>
         <Select aria-label="Month" value={month} w="auto" onChange={(e) => setParams({ month: e.target.value }, { replace: true })}>
           {months.map((key) => <option key={key} value={key}>{monthName(key)}</option>)}
         </Select>

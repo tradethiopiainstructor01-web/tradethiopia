@@ -719,6 +719,7 @@ const TradexTVDashboard = () => {
           { icon: FiBarChart2, label: 'Revenue', path: '/tradextv-dashboard?tab=revenue' },
           { icon: FiFileText, label: 'Report', path: '/tradextv-dashboard?tab=report' },
           { icon: FiFileText, label: 'Report to COO', path: '/department-report' },
+          { icon: FiFileText, label: 'Orders from COO', path: '/coo-orders' },
           { icon: FiClipboard, label: 'Requests', path: '/requests' },
           { icon: FiUploadCloud, label: 'Upload Documents', path: '/employee-file-upload' },
           { icon: FiAlertTriangle, label: 'My Warnings', path: '/my-warnings' },
