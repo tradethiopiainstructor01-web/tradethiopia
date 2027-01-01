@@ -365,6 +365,10 @@ app.use('/api/order-customers', orderCustomerRoutes);
 app.use('/api/sales-manager', salesManagerRoutes);
 app.use('/api/coo-dashboard/sales', require('./routes/cooSalesRoutes'));
 app.use('/api/coo-command', require('./routes/cooCommandRoutes'));
+// Whether document files can be opened right now (the file store can be blocked by its provider).
+app.get('/api/storage-status', require('./middleware/auth').protect, async (req, res) => {
+  res.json(await require('./services/fileStorageStatus').checkFileStorage());
+});
 app.use('/api/department-reports', require('./routes/departmentReportRoutes'));
 app.use('/api/sales-targets', salesTargetRoutes);
 app.use('/api/tasks', taskRoutes);
