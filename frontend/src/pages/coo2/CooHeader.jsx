@@ -1,4 +1,5 @@
 // src/pages/coo2/CooHeader.jsx
+import RefreshButton from '../../desktop/RefreshButton';
 import { useRef, useState, useMemo } from 'react';
 import {
   Badge,
@@ -468,6 +469,7 @@ const CooHeader = ({
             />
           </Tooltip>
 
+          <RefreshButton color="#64748b" />
           <Tooltip label="Notifications" placement="bottom">
             <Box position="relative">
               <IconButton

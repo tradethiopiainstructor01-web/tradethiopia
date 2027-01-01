@@ -1,3 +1,4 @@
+import RefreshButton from '../desktop/RefreshButton';
 import {
     Flex,
     Text,
@@ -195,6 +196,7 @@ const NavbarPage = ({ sidebarWidth = "0px" }) => {
 
                 {/* Right: Actions */}
                 <HStack spacing={3} alignItems="center" flexShrink={0}>
+                    <RefreshButton color="gray.500" />
                     <NotificationBall extraNotifications={extraNotifications} />
 
                     <ChatLauncher

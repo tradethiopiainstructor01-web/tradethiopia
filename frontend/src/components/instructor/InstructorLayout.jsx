@@ -1,3 +1,4 @@
+import RefreshButton from '../../desktop/RefreshButton';
 import React from "react";
 import {
   Box,
@@ -94,6 +95,7 @@ const InstructorLayout = ({ children }) => {
             Instructor Dashboard
           </Text>
           <HStack spacing={3}>
+            <RefreshButton />
             <NotesLauncher
               buttonProps={{
                 variant: "ghost",

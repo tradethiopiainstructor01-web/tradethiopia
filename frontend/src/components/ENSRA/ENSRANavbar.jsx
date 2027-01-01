@@ -1,3 +1,4 @@
+import RefreshButton from '../../desktop/RefreshButton';
 import React, { useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
 import {
@@ -160,6 +161,7 @@ const ENSRANavbar = ({ onToggleSidebar, isSidebarCollapsed = false }) => {
         {/* Right: Actions & User Menu */}
         <HStack spacing={{ base: 2, md: 3 }}>
           {/* Notes Launcher */}
+          <RefreshButton />
           <NotesLauncher />
 
           {/* Chat Launcher */}

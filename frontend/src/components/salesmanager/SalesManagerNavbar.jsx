@@ -1,3 +1,4 @@
+import RefreshButton from '../../desktop/RefreshButton';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '../../store/user';
@@ -293,6 +294,7 @@ const SalesManagerNavbar = ({ onMenuClick, onToggleSidebar, isSidebarCollapsed }
             />
           </Tooltip>
 
+          <RefreshButton size="md" color={iconColor} />
           <ChatLauncher
             icon={<FiMessageSquare size="20px" />}
             iconButtonProps={{

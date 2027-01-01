@@ -1,3 +1,4 @@
+import RefreshButton from '../../desktop/RefreshButton';
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
   Avatar,
@@ -542,6 +543,7 @@ const FinanceLayout = ({ children }) => {
                       </MenuItem>
                     </MenuList>
                   </Menu>
+                <RefreshButton />
                 <NotesLauncher
                   buttonProps={{
                     variant: 'ghost',

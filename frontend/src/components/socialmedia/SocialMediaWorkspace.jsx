@@ -1,3 +1,4 @@
+import RefreshButton from '../../desktop/RefreshButton';
 import { useState } from "react";
 import {
   Avatar,
@@ -632,6 +633,7 @@ export default function SocialMediaWorkspace() {
           </HStack>
 
           <HStack spacing={1.5} ml={{ base: 0, md: 4 }} justify={{ base: "space-between", md: "flex-end" }} w={{ base: "100%", md: "auto" }}>
+            <RefreshButton {...utilityButtonProps} />
             <IconButton size="sm" aria-label="Notifications" icon={<BellIcon />} {...utilityButtonProps} />
             <Menu>
               <MenuButton

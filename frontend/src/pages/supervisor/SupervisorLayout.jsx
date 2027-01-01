@@ -1,3 +1,4 @@
+import RefreshButton from '../../desktop/RefreshButton';
 import React from 'react';
 import {
   Avatar,
@@ -51,6 +52,7 @@ const SupervisorLayout = ({ children }) => {
             </Text>
           </Box>
           <HStack spacing={3}>
+            <RefreshButton />
             <IconButton
               icon={<FiRefreshCw />}
               aria-label="Check for updates"

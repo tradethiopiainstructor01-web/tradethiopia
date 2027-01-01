@@ -87,6 +87,7 @@ const AppLayout = lazyPage(() => import("./components/AppLayout"));
 import ErrorBoundary from "./components/ErrorBoundary";
 import PageLoader from "./components/PageLoader";
 import DesktopBridge from "./desktop/DesktopBridge";
+import { FloatingRefresh } from "./desktop/RefreshButton";
 import DesktopInstallPrompt from "./desktop/DesktopInstallPrompt";
 import DesktopAppPage from "./desktop/DesktopAppPage";
 import AlertReceivedPage from "./alertCheck/AlertReceivedPage";
@@ -201,6 +202,7 @@ function App() {
     <DesktopBridge />
     <AssistantRoot />
     <UpdateWatcher />
+    <FloatingRefresh />
     <DesktopInstallPrompt />
     <OfflineCenter />
     <Routes>

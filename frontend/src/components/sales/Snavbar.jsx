@@ -1,3 +1,4 @@
+import RefreshButton from '../../desktop/RefreshButton';
 import React, { useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
 import {
@@ -290,6 +291,7 @@ const Snavbar = ({ onToggleSidebar, documentReminder, isSidebarCollapsed = false
               </Box>
             </MenuList>
           </Menu>
+          <RefreshButton size="md" color={colorMode === 'light' ? 'gray.600' : 'white'} />
           <NotesLauncher
             buttonProps={{
               variant: 'ghost',
