@@ -13,15 +13,20 @@ export const PODIUM = roundedPath(-26, 4, 42, 40, { fl: 9, fr: 6, br: 1, bl: 4 }
 const PODIUM_TOP = 27;
 
 /** Glass you can look into: every window shows its own room, with lights on at night. */
-function glassMaterial(shared, { room = [4.2, FLOOR, 5], lit = 0.5, warm = 1, tint = '#2c4562' } = {}) {
+function glassMaterial(shared, { room = [4.2, FLOOR, 5], lit = 0.5, warm = 1, tint = '#2c4562', people = null } = {}) {
   return mirrorsSky(new THREE.MeshLambertMaterial({ color: tint }), shared.sky, 0.42, (s) => {
     Object.assign(s.uniforms, { uNight: shared.night, uRoom: { value: new THREE.Vector3(...room) }, uLit: { value: lit }, uWarm: { value: warm } });
+    // The tower itself: windows light up floor by floor, and the golden ones are colleagues online.
+    if (people) { Object.assign(s.uniforms, { uWake: shared.wake, uTime: shared.time, uWho: { value: people }, uKnown: shared.known }); s.defines = { ...s.defines, PEOPLE: 1 }; }
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 tangentDir; varying vec2 vWall; varying vec3 vRay;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vWall = uv; vec3 toWall = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;
         vRay = vec3(dot(toWall, tangentDir), toWall.y, -dot(toWall, normal));`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec2 vWall; varying vec3 vRay; uniform float uNight, uLit, uWarm; uniform vec3 uRoom;
+      #ifdef PEOPLE
+      uniform sampler2D uWho; uniform float uWake, uKnown, uTime;
+      #endif
       float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 cell = vWall / uRoom.xy; vec2 id = floor(cell); vec2 f = fract(cell);
@@ -44,8 +49,22 @@ function glassMaterial(shared, { room = [4.2, FLOOR, 5], lit = 0.5, warm = 1, ti
         rc *= 1.0 - 0.45 * q.z;
         float on = step(1.0 - uLit, r1) * (0.65 + 0.5 * r2);
         float seen = 1.0 - pow(1.0 - clamp(ray.z, 0.0, 1.0), 2.0);
-        totalEmissiveRadiance += rc * seen * (1.0 - bar) * mix(0.1 + 0.1 * uWarm, on * 1.5 + 0.02, uNight);`);
-  });
+        float glow = mix(0.1 + 0.1 * uWarm, on * 1.5 + 0.02, uNight);
+        #ifdef PEOPLE
+          float who = texture2D(uWho, (id + 0.5) / 32.0).r;
+          glow = mix(0.1 + 0.1 * uWarm, on * mix(1.5, 0.5, uKnown) + 0.02, uNight);
+          if (who > 0.5) {
+            rc = vec3(1.0, 0.66, 0.24) * (0.75 + 0.35 * q.y) * (t == t3.z ? 1.0 : 0.8);
+            // Somebody at their desk, moving a little
+            vec2 b = vec2((q.x - 0.5 - 0.02 * sin(uTime * 0.6 + r1 * 40.0)) * uRoom.x, q.y * uRoom.y);
+            float body = max(smoothstep(0.27, 0.24, length(b - vec2(0.0, 1.62))), smoothstep(0.52, 0.48, length((b - vec2(0.0, 0.78)) * vec2(1.0, 0.72))));
+            if (t == t3.z) rc *= 1.0 - 0.86 * max(body, step(b.y, 0.72) * step(abs(b.x), 1.2));
+            glow = mix(0.85, 2.3, uNight);
+          }
+          glow *= mix(1.0, step(vWall.y, uWake * 100.0), uNight);
+        #endif
+        totalEmissiveRadiance += rc * seen * (1.0 - bar) * glow;`);
+  }, people ? 'tower' : 'glass');
 }
 
 export async function createBuilding(scene, shared, logo) {
@@ -54,7 +73,11 @@ export async function createBuilding(scene, shared, logo) {
   const glassMesh = (geos, options) => { const k = geos; k.material = glassMaterial(shared, options); k.receiveShadow = true; return add(k); };
 
   // --- The tower ---------------------------------------------------------------
-  const g1 = glassMesh(new THREE.Mesh(wall(TOWER, BASE, TOP + 7, { metres: true })), { lit: 0.5, warm: 0.6 });
+  // Which windows belong to colleagues online: rooms on the front, clear of the greeting and the lattice.
+  const who = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32); who.magFilter = who.minFilter = THREE.NearestFilter; who.needsUpdate = true;
+  const rooms = []; for (let f = 2; f < 28; f += 1) if (f !== 4 && (f < 14 || f > 21)) for (let k = Math.ceil((TOWER.front - 26) / 4.2); k < Math.floor((TOWER.front + 26) / 4.2); k += 1) rooms.push(f * 32 + k);
+  const pick = seeded(12); for (let k = rooms.length - 1; k > 0; k -= 1) { const j = Math.floor(pick() * (k + 1)); [rooms[k], rooms[j]] = [rooms[j], rooms[k]]; }
+  const g1 = glassMesh(new THREE.Mesh(wall(TOWER, BASE, TOP + 7, { metres: true })), { lit: 0.5, warm: 0.6, people: who });
   g1.castShadow = true;
   const frontRight = TOWER.front + 12;
   for (let f = 0; f <= FLOORS; f += 1) {
@@ -68,6 +91,7 @@ export async function createBuilding(scene, shared, logo) {
   }
   // Warm light lines under every floor edge, switched on at dusk
   for (let f = 0; f <= FLOORS; f += 1) edges.add(sweep(TOWER, [[1.02, BASE + f * FLOOR - 0.2], [0.35, BASE + f * FLOOR - 0.17]]), '#ffc27a');
+  const towerLines = edges.i.length; // floor after floor, so they can be switched on one by one
   [8.55, 14.15, 19.15, 23.55].forEach((y) => edges.add(sweep(PODIUM, [[1.2, y], [0.3, y + 0.03]]), '#ffc27a'));
   await shared.breathe();
   // Lattice on the lower floors
@@ -222,7 +246,10 @@ export async function createBuilding(scene, shared, logo) {
 
   const dots = []; for (let k = 0; k < 320; k += 1) dots.push([rnd(), rnd()]);
   return {
-    screen: (what, clock) => { tex.drawScreen(screenCanvas, logo, { scene: what, clock, dots: shared.mapDots || dots }); screenMap.needsUpdate = true; },
+    /** One golden window for every colleague online; null when the number is not known. */
+    setOnline(n) { who.image.data.fill(0); rooms.slice(0, n || 0).forEach((id) => { who.image.data[id * 4] = 255; }); who.needsUpdate = true; shared.known.value = n === null ? 0 : 1; },
+    wake(k) { edgeMesh.geometry.setDrawRange(0, k < 1 ? Math.round((towerLines * k) / 6) * 6 : Infinity); },
+    screen: (what, clock, party) => { tex.drawScreen(screenCanvas, logo, { scene: what, clock, party, dots: shared.mapDots || dots }); screenMap.needsUpdate = true; },
     setNight(n) {
       edgeMesh.visible = n > 0.15; edgeMat.color.setScalar(n * 1.25);
       signs.material.emissiveIntensity = mix(0.12, 0.95, n); sign.material.emissiveIntensity = n * 0.5;

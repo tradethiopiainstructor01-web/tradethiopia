@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import { Alert, AlertIcon, Badge, Box, Button, Flex, Heading, HStack, Image, SimpleGrid, Text, useColorModeValue, useToast } from '@chakra-ui/react';
 import { FiCheck, FiEye } from 'react-icons/fi';
-import { LOGIN_THEMES, fetchTheme, keepTheme, saveTheme } from './themes';
+import CelebrateToday from './CelebrateToday';
+import { LOGIN_THEMES, fetchLogin, keepTheme, saveTheme } from './themes';
 import towerImage from './previews/tower.webp';
 import highlandsImage from './previews/highlands.webp';
 import classicImage from './previews/classic.webp';
@@ -12,6 +13,7 @@ const PICTURES = { tower: towerImage, highlands: highlandsImage, classic: classi
 export default function LoginDesignSettings() {
   const [current, setCurrent] = useState(null);
   const [state, setState] = useState('loading'); // loading | ready | failed
+  const [celebration, setCelebration] = useState(null);
   const [saving, setSaving] = useState(null);
   const toast = useToast();
   const card = useColorModeValue('white', 'gray.800');
@@ -20,8 +22,8 @@ export default function LoginDesignSettings() {
 
   const load = async () => {
     setState('loading');
-    const theme = await fetchTheme();
-    setCurrent(theme); setState(theme ? 'ready' : 'failed');
+    const data = await fetchLogin(); const theme = data?.theme || null;
+    setCelebration(data?.celebration || null); setCurrent(theme); setState(theme ? 'ready' : 'failed');
   };
   useEffect(() => { load(); }, []);
 
@@ -64,6 +66,7 @@ export default function LoginDesignSettings() {
           );
         })}
       </SimpleGrid>
+      <CelebrateToday celebration={celebration} onChange={setCelebration} isDisabled={state !== 'ready'} />
     </Box>
   );
 }

@@ -5,6 +5,9 @@ import * as tex from './textures';
 
 export const AVENUE = { z: 70, w: 32 };
 export const STREET = { x: 75, w: 14 };
+// The hills all round, highest behind the tower like Entoto.
+const wave = (x, z) => Math.abs(Math.sin(x * 0.0043 + Math.sin(z * 0.0031) * 1.7)) * 0.5 + Math.abs(Math.sin(z * 0.0071 + x * 0.0052 + 1.3)) * 0.3 + Math.abs(Math.sin(x * 0.017 - z * 0.013)) * 0.13 + Math.abs(Math.sin(x * 0.041 + z * 0.037)) * 0.055;
+export const hillHeight = (x, z, r = Math.hypot(x, z)) => { const north = smooth(0.75, -0.75, z / r); return smooth(840, 1900, r) * mix(95, 430, north) * (0.35 + (1 - wave(x, z)) * 0.95) * (1 - 0.35 * smooth(2100, 2900, r)); };
 const WALLS = ['#e9dcc6', '#d9c7ab', '#cfd3d6', '#e6e2d9', '#c98f6b', '#b7bcc4', '#dcb896', '#efe9dd', '#a9b7c2'];
 
 export async function createCity(scene, shared) {
@@ -137,13 +140,11 @@ export async function createCity(scene, shared) {
   palms.castShadow = stems.castShadow = true; scene.add(palms, stems);
 
   await shared.breathe();
-  // Hills all round, highest behind the tower like Entoto
+  // The hills
   const n = 44; const m = 150; const pos = []; const col = []; const idx = []; const lights = [];
-  const wave = (x, z) => Math.abs(Math.sin(x * 0.0043 + Math.sin(z * 0.0031) * 1.7)) * 0.5 + Math.abs(Math.sin(z * 0.0071 + x * 0.0052 + 1.3)) * 0.3 + Math.abs(Math.sin(x * 0.017 - z * 0.013)) * 0.13 + Math.abs(Math.sin(x * 0.041 + z * 0.037)) * 0.055;
-  const height = (x, z, r) => { const north = smooth(0.75, -0.75, z / r); return smooth(840, 1900, r) * mix(95, 430, north) * (0.35 + (1 - wave(x, z)) * 0.95) * (1 - 0.35 * smooth(2100, 2900, r)); };
   const low = new THREE.Color('#7c9150'); const mid = new THREE.Color('#5a7440'); const rock = new THREE.Color('#8d8270'); const cc = new THREE.Color();
   for (let i = 0; i <= n; i += 1) for (let j = 0; j <= m; j += 1) {
-    const r = 800 + 2300 * (i / n) ** 1.25; const a = (j / m) * 6.28318; const x = Math.cos(a) * r; const z = Math.sin(a) * r; const y = height(x, z, r) - 1.2;
+    const r = 800 + 2300 * (i / n) ** 1.25; const a = (j / m) * 6.28318; const x = Math.cos(a) * r; const z = Math.sin(a) * r; const y = hillHeight(x, z, r) - 1.2;
     pos.push(x, y, z); cc.copy(low).lerp(mid, smooth(0, 120, y)).lerp(rock, smooth(170, 330, y + wave(x * 3, z * 3) * 80)); const b = 0.86 + rnd() * 0.28; col.push(cc.r * b, cc.g * b, cc.b * b);
     if (i && j) { const p = i * (m + 1) + j; idx.push(p - m - 2, p - 1, p - m - 1, p - m - 1, p - 1, p); }
     if (i > 1 && y < 130 && rnd() < 0.4) lights.push(x + rnd() * 40, y + 5, z + rnd() * 40);
