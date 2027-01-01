@@ -84,7 +84,7 @@ export const buildTaskReminders = (tasks = []) => {
     const workflow = getWorkflowMeta(task.workflowStatus, task.status).value;
     const generated = [];
 
-    if (due && task.status !== 'done' && workflow !== 'completed') {
+    if (due && task.status !== 'done' && !['completed', 'approved'].includes(workflow)) {
       if (due < now) {
         generated.push({
           id: `${task._id || task.id}-overdue`,

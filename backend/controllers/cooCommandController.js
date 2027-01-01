@@ -9,6 +9,7 @@ const Notification = require('../models/Notification');
 const { departmentOf, currentMonth } = require('../services/departmentReportService');
 const { canonicalDepartment } = require('../constants/organization');
 const svc = require('../services/cooCommandService');
+const { DONE_FILTER, OPEN_FILTER } = require('../services/itStatus');
 
 const OPEN_TASK = ['Pending', 'In Progress'];
 const nameOf = (user) => user?.fullName || user?.username || 'Someone';
@@ -36,9 +37,9 @@ const loadSnapshot = async (now = new Date()) => {
       .select('title assignedTo status priority dueDate').lean(), []),
     safe(Task.find({ assignedTo: { $in: ids }, status: 'Completed', completedAt: { $gte: since30 } })
       .select('assignedTo').lean(), []),
-    safe(ITTask.find({ status: { $ne: 'done' } })
+    safe(ITTask.find({ ...OPEN_FILTER, intakeStatus: { $nin: ['new', 'declined'] } })
       .select('taskName assignedTo status priority endDate workflowStatus').lean(), []),
-    safe(ITTask.find({ status: 'done', $or: [{ finishedAt: { $gte: since30 } }, { resolvedAt: { $gte: since30 } }] })
+    safe(ITTask.find({ $and: [DONE_FILTER, { $or: [{ finishedAt: { $gte: since30 } }, { resolvedAt: { $gte: since30 } }] }] })
       .select('assignedTo').lean(), []),
     safe(CooDirective.find({
       $or: [{ status: { $nin: ['done', 'cancelled'] } }, { updatedAt: { $gte: new Date(now.getTime() - 90 * svc.DAY) } }],
@@ -222,7 +223,8 @@ const notify = async (userIds, text, directive, extra = {}) => {
     category: 'coo',
     link: extra.link || `/coo-orders?id=${directive._id}`,
     targetId: directive._id,
-    metadata: { priority: directive.priority, department: directive.department, directiveId: String(directive._id) },
+    // High and urgent orders pop up on the desktop; only new work and blocks, not every comment.
+    metadata: { priority: directive.priority, urgent: Boolean(extra.urgent) && ['high', 'urgent'].includes(directive.priority), department: directive.department, directiveId: String(directive._id) },
   }))).catch((error) => console.error('COO notification failed:', error.message));
 };
 
@@ -290,7 +292,7 @@ const createDirective = async (req, res) => {
       ...fields, issuedBy: req.user._id, issuedByName: nameOf(req.user), status: 'issued',
     });
     const leaders = await leadersOf(directive.department);
-    await notify(leaders, `New ${directive.kind} from the COO: ${directive.title}`, directive);
+    await notify(leaders, `New ${directive.kind} from the COO: ${directive.title}`, directive, { urgent: true });
     res.status(201).json({ directive: shapeDirective(directive.toObject()), notified: leaders.length });
   } catch (error) { fail(res, error); }
 };
@@ -389,7 +391,7 @@ const addItem = async (req, res) => {
     }
     await settleAndSave(directive);
     if (fields.assignee && idOf(fields.assignee) !== idOf(req.user)) {
-      await notify([fields.assignee], `${nameOf(req.user)} gave you work on "${directive.title}": ${fields.title}`, directive);
+      await notify([fields.assignee], `${nameOf(req.user)} gave you work on "${directive.title}": ${fields.title}`, directive, { urgent: true });
     }
     res.status(201).json({ directive: shapeDirective(directive.toObject()) });
   } catch (error) { fail(res, error); }

@@ -1227,6 +1227,11 @@ export default function TaskDetailModal({ task: initialTask, users: usersProp, o
                     color={overdue ? 'red.500' : undefined}
                     fontWeight={overdue ? '700' : undefined}
                   />
+                  {task.dueDefaulted && task.endDate && (
+                    <Text fontSize="10px" color="gray.500" title="Filled in from the request target, the sprint end or the side-task default. Change it if needed.">
+                      set automatically
+                    </Text>
+                  )}
                 </FieldRow>
               </Box>
 

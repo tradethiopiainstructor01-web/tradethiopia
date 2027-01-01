@@ -6,7 +6,8 @@ const ProjectSchema = new mongoose.Schema({
   key: { type: String, trim: true, uppercase: true, default: '' },
   issueCounter: { type: Number, default: 0 },
   description: { type: String, default: '' },
-  lead: { type: String, default: '' },
+  lead: { type: String, default: '' }, // the lead's current name, kept in step with leadUser
+  leadUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   // The project team. Members with a linked GitHub username get access to the linked repo.
   members: [{
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { intakePriority, slaFor } = require('../services/itIntake');
+const { itAlertIsUrgent } = require('../services/itAlerts');
 const ITTask = require('../models/ITTask');
 const ITReport = require('../models/ITReport');
 const Notification = require('../models/Notification');
@@ -386,7 +388,7 @@ const notifyOnTaskAssignment = async (task, req, previous = {}) => {
             : `You have been assigned to IT task: ${task.issueKey ? `${task.issueKey} ` : ''}${taskTitle}.${branchHint(task)}`,
           type: 'task',
           itTaskId: task._id,
-          link: isTicket ? `/it?tab=tickets&task=${task._id}` : `/it?tab=projects&task=${task._id}`,
+          link: isTicket ? `/it?tab=requests&task=${task._id}` : `/it?tab=projects&task=${task._id}`,
           metadata: {
             isTicket,
             title: isTicket ? 'Support Ticket Assigned' : 'Task assignment',
@@ -456,7 +458,7 @@ const notifyOnTaskUpgrade = async (task, req, options = {}) => {
     const statusLabel = String(task.workflowStatus || task.status || 'updated').replace('_', ' ');
 
     const isTicket = isSupportTicketTask(task);
-    const itLink = isTicket ? `/it?tab=tickets&task=${task._id}` : `/it?tab=projects&task=${task._id}`;
+    const itLink = isTicket ? `/it?tab=requests&task=${task._id}` : `/it?tab=projects&task=${task._id}`;
 
     // 1. Notify IT Participants (Leader & Assigned Staff) and IT Managers
     const participantAliases = collectTaskParticipantAliases(task);
@@ -481,6 +483,12 @@ const notifyOnTaskUpgrade = async (task, req, options = {}) => {
             taskLocation: isTicket ? 'IT Support Department' : getTaskLocation(task),
             actionLabel: 'View task',
             actorName,
+            // Sent back to the person doing it, or waiting for an approver: pop up. Else quiet.
+            urgent: itAlertIsUrgent({
+              event: 'status',
+              workflowStatus: task.workflowStatus,
+              recipient: isParticipant && !isItMgr ? 'assignee' : isItMgr ? 'approver' : 'other',
+            }),
             ...(options.metadata || {}),
           },
         });
@@ -563,7 +571,7 @@ const notifyTaskCommentParticipants = async (task, comment, req) => {
     const isManagerAuthor = isItManagerRole(actorRole);
     const participantAliases = collectTaskParticipantAliases(task);
 
-    const itLink = isTicket ? `/it?tab=tickets&task=${taskId}&comment=${commentId}` : `/it?tab=projects&task=${taskId}&comment=${commentId}`;
+    const itLink = isTicket ? `/it?tab=requests&task=${taskId}&comment=${commentId}` : `/it?tab=projects&task=${taskId}&comment=${commentId}`;
     const csLink = `/cdashboard?section=it-requests&task=${taskId}&comment=${commentId}`;
 
     if (isTicket) {
@@ -1784,7 +1792,7 @@ const submitFeedback = async (req, res) => {
             text: `Feedback received on ${taskTitle}: ${rating} ★ by ${feedbackAuthor}${comment ? ` - "${comment}"` : ''}.`,
             type: 'task',
             itTaskId: task._id,
-            link: isTicket ? `/it?tab=tickets&task=${task._id}` : `/it?tab=projects&task=${task._id}`,
+            link: isTicket ? `/it?tab=requests&task=${task._id}` : `/it?tab=projects&task=${task._id}`,
             metadata: {
               isTicket,
               title: 'Ticket Feedback Received',
@@ -1968,23 +1976,10 @@ const createSupportRequest = async (req, res) => {
       ? (Array.isArray(rawAttachments) ? rawAttachments : String(rawAttachments).split('\n').map((s) => s.trim()).filter(Boolean))
       : [];
 
-    const priority = String(data.priority || 'normal').toLowerCase();
+    // Same priorities and targets as the IT request form; it waits in the same inbox.
+    const priority = intakePriority(data.priority);
     const now = new Date();
-    let responseHours = 4;
-    let resolutionHours = 24;
-    if (priority === 'critical') {
-      responseHours = 0.5;
-      resolutionHours = 4;
-    } else if (priority === 'high') {
-      responseHours = 2;
-      resolutionHours = 8;
-    } else if (priority === 'low') {
-      responseHours = 8;
-      resolutionHours = 48;
-    }
-
-    const responseDueAt = new Date(now.getTime() + responseHours * 60 * 60 * 1000);
-    const resolutionDueAt = new Date(now.getTime() + resolutionHours * 60 * 60 * 1000);
+    const { responseDueAt, resolutionDueAt } = slaFor(priority, now);
 
     const task = new ITTask({
       taskName,
@@ -2003,6 +1998,9 @@ const createSupportRequest = async (req, res) => {
       status: 'pending',
       workflowStatus: 'pending',
       supportStatus: 'requested',
+      intakeStatus: 'new',
+      taskKind: 'quick',
+      endDate: resolutionDueAt,
       attachments,
       sla: {
         responseDueAt,
@@ -2033,14 +2031,16 @@ const createSupportRequest = async (req, res) => {
 
       allUsers.forEach((u) => {
         const role = normalizeRole(u.role);
-        if (isItManagerRole(role) && String(u._id) !== String(req.user?._id)) {
+        // The IT Manager and team leaders triage it, as with the request form.
+        if ((isItManagerRole(role) || ['itteamleader', 'itleader'].includes(role)) && String(u._id) !== String(req.user?._id)) {
           recipients.push({
             user: u._id,
             text: `New IT support request from ${task.requestedBy || actorName}: ${taskTitle}.`,
             type: 'task',
             itTaskId: task._id,
-            link: `/it?tab=tickets&task=${task._id}`,
+            link: `/it?tab=requests&task=${task._id}`,
             metadata: {
+              urgent: itAlertIsUrgent({ event: 'request', priority }),
               title: 'New IT Support Request',
               taskTitle,
               taskLocation: getTaskLocation(task),
@@ -2093,6 +2093,7 @@ const acceptSupportRequest = async (req, res) => {
     task.managerAcceptedByName = getUserDisplayName(req.user);
     task.managerAcceptedById = req.user?._id;
     task.supportStatus = 'assigned';
+    task.intakeStatus = 'accepted';
     task.workflowStatus = 'assigned';
     task.status = 'ongoing';
 
@@ -2366,7 +2367,7 @@ const staffRejectSupport = async (req, res) => {
             text: `Staff ${actorName} declined support ticket: ${taskTitle}${reason ? ` (Reason: ${reason})` : ''}. Reassignment needed.`,
             type: 'task',
             itTaskId: task._id,
-            link: `/it?tab=tickets&task=${task._id}`,
+            link: `/it?tab=requests&task=${task._id}`,
             metadata: {
               isTicket: true,
               title: 'Support Ticket Declined by Staff',
