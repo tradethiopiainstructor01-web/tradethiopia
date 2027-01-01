@@ -19,7 +19,8 @@ import {
   VStack,
   useColorModeValue,
 } from '@chakra-ui/react';
-import axios from 'axios';
+import axios from '../../services/axiosInstance';
+import { sendOrQueue, QUEUED_TOAST } from '../../offline/send';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 import NotesContainer from './NotesContainer';
@@ -33,7 +34,7 @@ const NotesDrawer = ({ isOpen, onClose, onNotesUpdate }) => {
 
   useEffect(() => {
     if (isOpen) {
-      axios.get(`${import.meta.env.VITE_API_URL}/api/notes`)
+      axios.get('/notes')
         .then((response) => {
           setNotes(response.data);
           onNotesUpdate?.(response.data);
@@ -48,14 +49,23 @@ const NotesDrawer = ({ isOpen, onClose, onNotesUpdate }) => {
     const noteData = { title, content };
 
     if (selectedNoteId) {
-      axios.put(`${import.meta.env.VITE_API_URL}/api/notes/${selectedNoteId}`, noteData)
-        .then((response) => {
+      const editing = notes.find((note) => note._id === selectedNoteId);
+      sendOrQueue({
+        method: 'put',
+        url: `/notes/${selectedNoteId}`,
+        body: noteData,
+        base: editing?.updatedAt,
+        title: title || 'Note',
+        optimistic: () => ({ ...editing, ...noteData, pendingSync: true }),
+      })
+        .then(({ data: saved, queued }) => {
+          if (queued) toast(QUEUED_TOAST);
           const updatedNotes = notes.map((note) =>
-            note._id === selectedNoteId ? response.data : note
+            note._id === selectedNoteId ? saved : note
           );
           setNotes(updatedNotes);
           onNotesUpdate?.(updatedNotes);
-          toast({
+          if (!queued) toast({
             title: 'Note updated.',
             description: 'Your note was updated successfully.',
             status: 'success',
@@ -65,14 +75,22 @@ const NotesDrawer = ({ isOpen, onClose, onNotesUpdate }) => {
         })
         .catch((error) => {
           console.error('Error updating note:', error);
+          toast({ title: 'Note not saved', description: error.response?.data?.message || error.message, status: 'error', duration: 4000, isClosable: true });
         });
     } else {
-      axios.post(`${import.meta.env.VITE_API_URL}/api/notes`, noteData)
-        .then((response) => {
-          const nextNotes = [...notes, response.data];
+      sendOrQueue({
+        method: 'post',
+        url: '/notes',
+        body: noteData,
+        title: title || 'Note',
+        optimistic: () => ({ ...noteData, _id: `pending-${Date.now()}`, pendingSync: true }),
+      })
+        .then(({ data: saved, queued }) => {
+          if (queued) toast(QUEUED_TOAST);
+          const nextNotes = [...notes, saved];
           setNotes(nextNotes);
           onNotesUpdate?.(nextNotes);
-          toast({
+          if (!queued) toast({
             title: 'Note saved.',
             description: 'Your note was saved successfully.',
             status: 'success',
@@ -82,6 +100,7 @@ const NotesDrawer = ({ isOpen, onClose, onNotesUpdate }) => {
         })
         .catch((error) => {
           console.error('Error saving note:', error);
+          toast({ title: 'Note not saved', description: error.response?.data?.message || error.message, status: 'error', duration: 4000, isClosable: true });
         });
     }
 
@@ -98,7 +117,7 @@ const NotesDrawer = ({ isOpen, onClose, onNotesUpdate }) => {
   };
 
   const handleDelete = (noteId) => {
-    axios.delete(`${import.meta.env.VITE_API_URL}/api/notes/${noteId}`)
+    axios.delete(`/notes/${noteId}`)
       .then(() => {
         setNotes((prevNotes) => {
           const updatedNotes = prevNotes.filter((note) => note._id !== noteId);

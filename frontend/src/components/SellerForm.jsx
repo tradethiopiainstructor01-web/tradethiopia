@@ -1,4 +1,4 @@
-import axiosInstance from '../services/axiosInstance';
+import { sendOrQueue, QUEUED_TOAST } from '../offline/send';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box,
@@ -165,8 +165,12 @@ const SellerForm = ({ onSuccess, initialData }) => {
       
       if (initialData) {
         // Update existing seller
-        await axiosInstance.put(`/sellers/${initialData._id}`, dataToSubmit);
-        toast({
+        const { queued } = await sendOrQueue({
+          method: 'put', url: `/sellers/${initialData._id}`, body: dataToSubmit, base: initialData.updatedAt,
+          title: dataToSubmit.companyName || 'Seller',
+        });
+        if (queued) toast(QUEUED_TOAST);
+        else toast({
           title: 'Seller updated',
           description: 'Seller information has been updated successfully',
           status: 'success',
@@ -175,8 +179,11 @@ const SellerForm = ({ onSuccess, initialData }) => {
         });
       } else {
         // Create new seller
-        await axiosInstance.post(`/sellers`, dataToSubmit);
-        toast({
+        const { queued } = await sendOrQueue({
+          method: 'post', url: '/sellers', body: dataToSubmit, title: dataToSubmit.companyName || 'New seller',
+        });
+        if (queued) toast(QUEUED_TOAST);
+        else toast({
           title: 'Seller created',
           description: 'New seller has been added successfully',
           status: 'success',

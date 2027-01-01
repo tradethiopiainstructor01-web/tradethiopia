@@ -976,10 +976,11 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const handleTrainingSubmit = async (e) => {
     e.preventDefault();
     try {
-      await createTrainingFollowup(trainingForm);
+      const savedTraining = await createTrainingFollowup(trainingForm, { offline: true });
 
       // Show success toast
-      toast({
+      if (savedTraining?.pendingSync) toast(QUEUED_TOAST);
+      else toast({
         title: "Training data captured",
         description: "Training registration data has been recorded.",
         status: "success",
@@ -1014,7 +1015,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       });
 
       // Refresh the training follow-ups list
-      await loadTrainingFollowups();
+      if (!savedTraining?.pendingSync) await loadTrainingFollowups();
     } catch (err) {
       console.error("Failed to save training follow-up", err);
       toast({
@@ -1428,8 +1429,8 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
   const saveTrainingEdit = async () => {
     if (!trainingEditData?._id) return;
     try {
-      await updateTrainingFollowup(trainingEditData._id, trainingEditData);
-      toast({
+      const savedTrainingEdit = await updateTrainingFollowup(trainingEditData._id, trainingEditData, { offline: true });
+      toast(savedTrainingEdit?.pendingSync ? QUEUED_TOAST : {
         title: "Training follow-up updated",
         status: "success",
         duration: 3000,
@@ -1437,7 +1438,7 @@ const CustomerFollowup = ({ embedLayout = false, ensraOnly = false }) => {
       });
       setIsTrainingEditOpen(false);
       setTrainingEditData(null);
-      await loadTrainingFollowups();
+      if (!savedTrainingEdit?.pendingSync) await loadTrainingFollowups();
     } catch (err) {
       console.error("Failed to update training follow-up", err);
       toast({
