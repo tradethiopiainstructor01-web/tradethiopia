@@ -64,6 +64,19 @@ const RULES = [
   // ENISRA: follow-ups with companies and job seekers.
   { re: /^\/api\/ensra-followups$/i, method: 'POST', kind: 'ensraAdd', resource: 'enisra', newRecord: true },
   { re: new RegExp(`^/api/ensra-followups/${ID}$`, 'i'), method: 'PUT', kind: 'ensraUpdate', resource: 'enisra', conflictChecked: true },
+  // Training follow-ups (the add and edit forms; bulk edits and imports need the internet).
+  { re: /^\/api\/training-followups$/i, method: 'POST', kind: 'trainingAdd', resource: 'training', newRecord: true },
+  { re: new RegExp(`^/api/training-followups/${ID}$`, 'i'), method: 'PUT', kind: 'trainingUpdate', resource: 'training', conflictChecked: true },
+  // B2B buyers and sellers.
+  { re: /^\/api\/(?:buyers|sellers)$/i, method: 'POST', kind: 'b2bAdd', resource: 'b2b', newRecord: true },
+  { re: new RegExp(`^/api/(?:buyers|sellers)/${ID}$`, 'i'), method: 'PUT', kind: 'b2bUpdate', resource: 'b2b', conflictChecked: true },
+  // The shared notes board: new notes, and edits checked against a colleague's edit.
+  { re: /^\/api\/notes$/i, method: 'POST', kind: 'noteAdd', resource: 'notes', newRecord: true,
+    allow: (body) => String(body.title || '').trim() !== '' && String(body.content || '').trim() !== '' },
+  { re: new RegExp(`^/api/notes/${ID}$`, 'i'), method: 'PUT', kind: 'noteUpdate', resource: 'notes', conflictChecked: true },
+  // A department head's monthly report: its own version check refuses it if a colleague sent a newer one.
+  { re: /^\/api\/department-reports\/mine$/i, method: 'PUT', kind: 'deptReport', resource: 'report',
+    recordOf: (body) => `report:${body.month}`, allow: (body) => /^\d{4}-\d{2}$/.test(String(body.month || '')) },
 ];
 
 /** A colleague's report for the same period counts as newer than "none" when this was written. */
@@ -76,6 +89,8 @@ const LABELS = {
   receptionLead: 'Walk-in customer', employeeRequest: 'Employee request', candidateAdd: 'New candidate',
   candidateUpdate: 'Candidate change', financeDraft: 'Finance record',
   socialKpi: 'KPI report', ensraAdd: 'New ENISRA follow-up', ensraUpdate: 'ENISRA follow-up change',
+  trainingAdd: 'New training follow-up', trainingUpdate: 'Training follow-up change', b2bAdd: 'New buyer or seller',
+  b2bUpdate: 'Buyer or seller change', noteAdd: 'New note', noteUpdate: 'Note change', deptReport: 'Department report',
 };
 
 /**

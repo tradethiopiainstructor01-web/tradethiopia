@@ -6,6 +6,7 @@ import {
 import { FiArrowLeft } from 'react-icons/fi';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axiosInstance from '../services/axiosInstance';
+import { sendOrQueue, QUEUED_TOAST } from '../offline/send';
 import { Card, money, useCooColors } from '../components/coo/cooUi';
 import { useUserStore } from '../store/user';
 import { getRoleDashboardPath } from '../utils/dashboardAccess';
@@ -94,7 +95,18 @@ const DepartmentReportPage = () => {
     event.preventDefault();
     setSending(true);
     try {
-      const response = await axiosInstance.put('/department-reports/mine', { month, version, ...text });
+      const { data: sent, queued } = await sendOrQueue({
+        method: 'put',
+        url: '/department-reports/mine',
+        body: { month, version, ...text },
+        title: `Department report ${month}`,
+      });
+      if (queued) {
+        // The draft stays on this device until the report has really been sent.
+        toast(QUEUED_TOAST);
+        return;
+      }
+      const response = { data: sent };
       writeDraft(draftKey, null);
       setData((old) => ({ ...old, report: response.data.report }));
       show(response.data.report);

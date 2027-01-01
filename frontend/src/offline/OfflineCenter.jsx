@@ -21,6 +21,7 @@ const FIELD_NAMES = {
   // Social Media KPI report and ENISRA follow-ups
   metrics: 'Targets and results', summaryNotes: 'Notes', companyName: 'Company', jobSeekerName: 'Job seeker',
   positionsOffered: 'Positions', salaryRange: 'Salary range', packageType: 'Package',
+  title: 'Title', content: 'Text', progress: 'Progress', materialStatus: 'Materials', trainingType: 'Training',
   // Candidates
   fullName: 'Name', currentStage: 'Stage', hiredStatus: 'Decision', positionAppliedFor: 'Position', department: 'Department',
 };
@@ -55,7 +56,7 @@ const useOnline = () => {
 
 function Item({ item, busy, act }) {
   let fields = Object.keys(item.body || {});
-  if (item.kind === 'ensraUpdate' || item.kind === 'socialKpi') {
+  if (['ensraUpdate', 'socialKpi', 'trainingUpdate', 'b2bUpdate', 'noteUpdate'].includes(item.kind)) {
     // Whole records: while waiting, the title says enough; on a clash, what differs.
     fields = item.state === 'conflict' ? Object.keys(item.current || {}) : [];
   }
@@ -92,8 +93,11 @@ function Item({ item, busy, act }) {
           New {String(item.path || '').split('/').pop()}{item.body?.amount ? ` · ${item.body.amount}` : ''}
         </Text>
       )}
+      {(item.kind === 'noteAdd' || item.kind === 'noteUpdate') && <Text fontSize="13px" noOfLines={3}>“{item.body?.content}”</Text>}
+      {item.kind === 'deptReport' && <Text fontSize="13px">Report for {item.body?.month}</Text>}
+      {(item.kind === 'trainingAdd' || item.kind === 'b2bAdd') && <Text fontSize="13px">{item.body?.customerName || item.body?.companyName}</Text>}
       {item.kind === 'ensraAdd' && <Text fontSize="13px">{item.body?.companyName || item.body?.jobSeekerName}</Text>}
-      {['update', 'workflow', 'salesUpdate', 'candidateUpdate', 'ensraUpdate', 'socialKpi'].includes(item.kind) && (
+      {['update', 'workflow', 'salesUpdate', 'candidateUpdate', 'ensraUpdate', 'socialKpi', 'trainingUpdate', 'b2bUpdate', 'noteUpdate'].includes(item.kind) && (
         <VStack align="stretch" spacing={1} mt={1}>
           {fields.map((f) => (
             <Box key={f} fontSize="12.5px">

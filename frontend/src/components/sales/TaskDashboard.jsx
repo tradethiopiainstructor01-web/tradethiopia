@@ -3,6 +3,7 @@ import { getMyTasks, updateTask, getTaskStats } from '../../services/taskService
 import { getSalesTargets, getAgentSalesStats } from '../../services/salesTargetService';
 import { useUserStore } from '../../store/user';
 import axios from '../../services/axiosInstance';
+import { sendOrQueue, QUEUED_TOAST } from '../../offline/send';
 import {
   Box,
   Flex,
@@ -376,9 +377,14 @@ const TaskDashboard = () => {
       
       if (selectedNoteId) {
         // Edit existing note
-        const response = await axios.put(`/notes/${selectedNoteId}`, noteData);
-        setNotes(notes.map(note => note._id === selectedNoteId ? response.data : note));
-        toast({
+        const editing = notes.find(note => note._id === selectedNoteId);
+        const { data: saved, queued } = await sendOrQueue({
+          method: 'put', url: `/notes/${selectedNoteId}`, body: noteData, base: editing?.updatedAt,
+          title: noteTitle || 'Note', optimistic: () => ({ ...editing, ...noteData, pendingSync: true }),
+        });
+        setNotes(notes.map(note => note._id === selectedNoteId ? saved : note));
+        if (queued) toast(QUEUED_TOAST);
+        else toast({
           title: "Note updated.",
           description: "Your note was updated successfully.",
           status: "success",
@@ -387,9 +393,13 @@ const TaskDashboard = () => {
         });
       } else {
         // Create new note
-        const response = await axios.post('/notes', noteData);
-        setNotes([...notes, response.data]);
-        toast({
+        const { data: saved, queued } = await sendOrQueue({
+          method: 'post', url: '/notes', body: noteData, title: noteTitle || 'Note',
+          optimistic: () => ({ ...noteData, _id: `pending-${Date.now()}`, pendingSync: true }),
+        });
+        setNotes([...notes, saved]);
+        if (queued) toast(QUEUED_TOAST);
+        else toast({
           title: "Note saved.",
           description: "Your note was saved successfully.",
           status: "success",
