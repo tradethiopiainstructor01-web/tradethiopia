@@ -469,6 +469,19 @@ if (require.main === module) {
         .then(() => require('./controllers/cooDashboardController').preloadKpis())
         .catch((err) => console.error('Department figures preload failed:', err.message));
 
+      // IT tasks saved before they had one status are put in line once at start.
+      require('./services/itStatus').syncExistingTasks(require('./models/ITTask'))
+        .then((n) => { if (n) console.log(`IT tasks: brought ${n} status field(s) into line`); })
+        .catch((err) => console.error('IT status sync failed:', err.message));
+      // Customer Success tickets saved before they joined the IT Requests inbox.
+      require('./services/itIntake').syncExistingTickets(require('./models/ITTask'))
+        .then((n) => { if (n) console.log(`IT requests: moved ${n} support ticket(s) into the inbox`); })
+        .catch((err) => console.error('IT ticket sync failed:', err.message));
+      // Project teams: issue assignees and leads join the team they work in.
+      require('./services/itProjectPeople').syncAllProjects()
+        .then((n) => { if (n) console.log(`IT projects: brought ${n} team(s) into line`); })
+        .catch((err) => console.error('IT project team sync failed:', err.message));
+
       // Sync approaching and overdue company document licenses for HR
       syncAllApproachingLicenses(app).catch((err) =>
         console.error('Initial license reminder sync error:', err)

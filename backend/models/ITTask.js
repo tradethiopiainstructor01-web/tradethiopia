@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { workFinishedAt } = require('../services/itFinishTime');
+const { settleStatus } = require('../services/itStatus');
 
 const ITTaskSchema = new mongoose.Schema({
   taskName: { type: String, required: false },
@@ -100,6 +101,8 @@ const ITTaskSchema = new mongoose.Schema({
   approvalNote: { type: String, default: '' },
   startDate: { type: Date },
   endDate: { type: Date },
+  // The due date was filled in by the system (request target, sprint end or side-task default), not chosen.
+  dueDefaulted: { type: Boolean, default: false },
   remarks: { type: String, default: '' },
   date: { type: Date, default: Date.now },
   taskLeader: { type: String, default: '' },
@@ -212,6 +215,22 @@ ITTaskSchema.post('init', function rememberWorkflow() {
   this.$locals.prevWorkflow = this.workflowStatus;
 });
 
+// Every task has a due date, so "late" means the same everywhere.
+ITTaskSchema.pre('save', async function fillDueDate() {
+  const { defaultSideTaskDue } = require('../services/itIntake');
+  if (this.isModified('endDate') && this.endDate && !this.isNew) this.dueDefaulted = false;
+  if (this.endDate) return;
+  if (this.sla?.resolutionDueAt) {
+    this.endDate = this.sla.resolutionDueAt;
+  } else if (this.sprint && (this.isNew || this.isModified('sprint'))) {
+    const sprint = await mongoose.model('Sprint').findById(this.sprint).select('endDate').lean().catch(() => null);
+    if (sprint?.endDate) this.endDate = sprint.endDate;
+  } else if (this.isNew && this.taskKind === 'quick') {
+    this.endDate = defaultSideTaskDue(this.priority, this.createdAt || new Date());
+  }
+  if (this.endDate) this.dueDefaulted = true;
+});
+
 ITTaskSchema.pre('save', function trackLifecycle(next) {
   // An offboarding checklist cannot be closed (board drag, bulk, approve…) without the
   // IT Manager's clearance: trying to finish it asks for clearance instead.
@@ -224,7 +243,14 @@ ITTaskSchema.pre('save', function trackLifecycle(next) {
       this.set('clearance', { status: 'requested', requestedAt: new Date(), requestedByName: this.$locals.actorName || '' });
     }
   }
-  const isDone = this.status === 'done' || ['completed', 'approved'].includes(this.workflowStatus);
+  // One status: the workflow step decides `status` and `approvalStatus`. A change made
+  // only to the old `status` field is turned into the matching workflow step first.
+  const statusLed = this.isModified('status') && (!this.isModified('workflowStatus')
+    || (this.isNew && this.workflowStatus === 'pending' && this.status !== 'pending'));
+  settleStatus(this, { statusLed, previousStep: this.$locals.prevWorkflow });
+  // Whoever an issue is given to joins the project team (see post-save below).
+  this.$locals.peopleChanged = this.isNew || this.isModified('assignedTo') || this.isModified('taskLeader') || this.isModified('project');
+  const isDone = this.status === 'done';
   // The clock starts when work really begins, not when it is merely assigned.
   const isActive = !isDone && (['in_progress', 'submitted'].includes(this.workflowStatus)
     || (this.status === 'ongoing' && !['pending', 'assigned'].includes(this.workflowStatus)));
@@ -264,6 +290,12 @@ ITTaskSchema.index(
   { offboardingFor: 1 },
   { unique: true, partialFilterExpression: { offboardingFor: { $type: 'objectId' } } },
 );
+
+ITTaskSchema.post('save', function joinProjectTeam(doc) {
+  if (!doc.$locals.peopleChanged || !doc.project || doc.taskKind === 'quick') return;
+  require('../services/itProjectPeople').joinTaskPeople(doc)
+    .catch((e) => console.error('Adding issue people to the project team failed:', e.message));
+});
 
 ITTaskSchema.plugin(require('../services/itLive').liveUpdates, 'tasks');
 

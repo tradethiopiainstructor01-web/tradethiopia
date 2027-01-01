@@ -355,7 +355,7 @@ export default function ITDashboard() {
   const sideTaskAttention = visibleTasks.filter((t) => isSideTask(t) && !isCompletedTask(t)
     && (isLeader ? isMyTask(t, currentUser || {}) && t.workflowStatus !== 'submitted' : t.workflowStatus === 'submitted' || isOverdue(t))).length;
   const myOpenCount = visibleTasks.filter((t) => isMyTask(t, currentUser || {})
-    && !(t.status === 'done' || t.workflowStatus === 'completed')).length;
+    && !isCompletedTask(t)).length;
 
   const sidebarBadges = {
     dashboard: overdueTasksCount > 0 ? { count: overdueTasksCount, color: 'red' } : undefined,

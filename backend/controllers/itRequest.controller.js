@@ -5,6 +5,7 @@ const Project = require('../models/Project');
 const User = require('../models/user.model');
 const Notification = require('../models/Notification');
 const { nextIssueKey } = require('../services/itIssueKeys');
+const { itAlertIsUrgent } = require('../services/itAlerts');
 const { _helpers } = require('./it.controller');
 
 const {
@@ -24,15 +25,8 @@ const REQUEST_TYPES = {
   feature: { label: 'New feature or change', category: '' },
   other: { label: 'Other', category: '' },
 };
-// Response / resolution targets in hours, by priority (calendar time).
-const SLA_HOURS = {
-  urgent: [2, 24],
-  high: [4, 48],
-  normal: [24, 72],
-  low: [48, 168],
-};
-const PRIORITIES = Object.keys(SLA_HOURS);
-const HOUR = 3600000;
+// Response / resolution targets are shared with Customer Success tickets.
+const { SLA_HOURS, PRIORITIES, HOUR } = require('../services/itIntake');
 
 const todayInAddis = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Addis_Ababa' }).format(d);
 
@@ -108,7 +102,8 @@ const createRequest = async (req, res) => {
         type: 'it_request',
         category: 'it',
         itTaskId: task._id,
-        link: '/it?tab=requests',
+        link: `/it?tab=requests&task=${task._id}`,
+        metadata: { urgent: itAlertIsUrgent({ event: 'request', priority }), priority },
       })));
       created.forEach(emitNotification);
     });
@@ -124,7 +119,7 @@ const createRequest = async (req, res) => {
 const myRequests = async (req, res) => {
   if (!requireUser(req, res)) return;
   try {
-    const list = await ITTask.find({ createdBy: req.user._id, requestSource: { $in: ['it_request_form'] } })
+    const list = await ITTask.find({ createdBy: req.user._id, $or: [{ requestSource: 'it_request_form' }, { category: 'Support Ticket' }] })
       .sort({ createdAt: -1 }).limit(50).lean();
     res.json({ success: true, data: list.map(publicRequest) });
   } catch (error) {

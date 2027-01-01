@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Avatar,
-  AvatarGroup,
   Badge,
   Box,
   Button,
@@ -62,7 +61,7 @@ import {
   getProjectHealth,
   getProjectTaskStats,
   getTaskTitle,
-  initialsFor,
+  buildUserLookup,
   isCompletedTask,
 } from '../utils/itProject';
 import { getIssueKey, idOf, sumPoints } from '../utils/itIssue';
@@ -233,11 +232,32 @@ export default function ProjectDetailsDrawer({
   const stats = getProjectTaskStats(project, tasks);
   const health = getProjectHealth(project, stats);
   const daysLeft = getDaysRemaining(project.endDate);
-  const team = [...new Set(workItems.flatMap((t) => t.assignedTo || []))].sort();
+  // One team: the project members. Issue assignees are matched to them by any of their
+  // names; names that match no active member (left the company, typo) are listed apart.
+  const lookup = buildUserLookup(teamOptions);
+  const openByUser = new Map();
+  const strangers = new Map();
+  workItems.forEach((t) => {
+    const names = [...new Set([...(t.assignedTo || []), t.taskLeader].filter(Boolean))];
+    const seen = new Set();
+    names.forEach((n) => {
+      const hit = lookup.get(String(n).trim().toLowerCase());
+      if (hit) {
+        const uid = String(hit.user._id);
+        if (seen.has(uid)) return;
+        seen.add(uid);
+        if (!isCompletedTask(t)) openByUser.set(uid, (openByUser.get(uid) || 0) + 1);
+      } else if (!isCompletedTask(t)) {
+        strangers.set(n, (strangers.get(n) || 0) + 1);
+      }
+    });
+  });
   // Project members this viewer may see (the Team Leader never sees the IT Manager).
   const members = (project?.members || [])
     .map((m) => teamOptions.find((u) => String(u._id) === String(m.user)))
-    .filter(Boolean);
+    .filter(Boolean)
+    .sort((a, b) => (String(b._id) === String(project?.leadUser)) - (String(a._id) === String(project?.leadUser)));
+  const leadIsMember = members.some((u) => String(u._id) === String(project?.leadUser));
   const totalPoints = sumPoints(workItems);
   const donePoints = sumPoints(workItems.filter(isCompletedTask));
   const orderedSprints = [...sprints].sort((a, b) => new Date(a.startDate || a.createdAt || 0) - new Date(b.startDate || b.createdAt || 0));
@@ -358,7 +378,7 @@ export default function ProjectDetailsDrawer({
                       </Badge>
                     )}
                   </HStack>
-                  <HStack><Icon as={FiUser} color={muted} /><Text>Lead: {project.lead || 'Not set'}</Text></HStack>
+                  {(leadIsMember || !project.leadUser) && <HStack><Icon as={FiUser} color={muted} /><Text>Lead: {project.lead || 'Not set'}</Text></HStack>}
                 </VStack>
 
                 <Box mb={4}>
@@ -391,6 +411,8 @@ export default function ProjectDetailsDrawer({
                         <HStack key={u._id} spacing={2} fontSize="13px">
                           <Avatar size="xs" name={name} src={gh?.avatarUrl || undefined} />
                           <Text flex="1" noOfLines={1}>{name}</Text>
+                          {String(u._id) === String(project.leadUser) && <Badge fontSize="9px" colorScheme="green">Lead</Badge>}
+                          <Text fontSize="11px" color={muted}>{openByUser.get(String(u._id)) || 0} open</Text>
                           {gh?.login
                             ? <Text fontSize="11px" color={muted}>@{gh.login}</Text>
                             : <Badge fontSize="9px" colorScheme="orange" variant="subtle">no GitHub</Badge>}
@@ -402,16 +424,14 @@ export default function ProjectDetailsDrawer({
                     )}
                   </VStack>
                 )}
-                {members.length > 0 && team.length > 0 && <Text fontSize="11px" fontWeight="700" color={muted} mb={1}>Assigned on issues</Text>}
-                {members.length > 0 && team.length === 0 ? null : team.length === 0 ? (
-                  <Text fontSize="sm" color={muted}>Nobody assigned yet.</Text>
-                ) : (
-                  <HStack spacing={3}>
-                    <AvatarGroup size="sm" max={8}>
-                      {team.map((name) => <Avatar key={name} name={name} getInitials={() => initialsFor(name)} />)}
-                    </AvatarGroup>
-                    <Text fontSize="12px" color={muted} noOfLines={2}>{team.join(', ')}</Text>
-                  </HStack>
+                {members.length === 0 && <Text fontSize="sm" color={muted} mb={2}>Nobody on the team yet.</Text>}
+                {strangers.size > 0 && (
+                  <Box borderWidth="1px" borderColor="orange.200" bg="orange.50" borderRadius="lg" p={2.5} mt={1}>
+                    <Text fontSize="11px" fontWeight="700" color="orange.700" mb={1}>Open issues given to someone not on the team</Text>
+                    {[...strangers.entries()].map(([n, count]) => (
+                      <Text key={n} fontSize="12px" color="orange.800">{n} · {count} open — this person has left or the name is wrong; reassign these issues.</Text>
+                    ))}
+                  </Box>
                 )}
               </TabPanel>
 

@@ -26,6 +26,7 @@ import {
 import { FiAward, FiCheckCircle, FiClock } from 'react-icons/fi';
 import { getUserTaskAliases, isTaskAssignedToUser } from '../utils/itRbac';
 import { getTaskTitle } from '../utils/itWorkflow';
+import { isCompletedTask } from '../utils/itProject';
 import GithubActivity from './GithubActivity';
 import AwardsPanel from './AwardsPanel';
 import PushNotifications from './PushNotifications';
@@ -34,7 +35,7 @@ export default function ITProfilePanel({ user, persona, tasks = [] }) {
   const cardBg = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
   const assigned = tasks.filter((task) => isTaskAssignedToUser(task, user));
-  const completed = assigned.filter((task) => task.status === 'done');
+  const completed = assigned.filter(isCompletedTask);
   const points = completed.reduce((sum, task) => sum + (task.featureCount || 1), 0);
   const aliases = getUserTaskAliases(user);
   const ticketRecords = tasks.flatMap((task) => (

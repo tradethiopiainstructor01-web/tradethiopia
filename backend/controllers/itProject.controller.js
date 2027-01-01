@@ -1,4 +1,5 @@
 const { leaderCan } = require('../services/itLeaderRules');
+const { DONE_FILTER, isDoneTask } = require('../services/itStatus');
 const Project = require('../models/Project');
 const Sprint = require('../models/Sprint');
 const ITTask = require('../models/ITTask');
@@ -7,6 +8,7 @@ const Notification = require('../models/Notification');
 const { emitNotification } = require('./it.controller')._helpers;
 const { generateUniqueKey, ensureProjectKey, backfillIssueKeys } = require('../services/itIssueKeys');
 const { syncRepoAccess } = require('../services/itProjectTeam');
+const { settleProjectPeople } = require('../services/itProjectPeople');
 const { visibleProjectIds } = require('../services/itProjectAccess');
 
 const personName = (u = {}) => u.fullName || u.name || u.username || u.email || '';
@@ -30,7 +32,7 @@ const resolveMembers = async (req, userIds = [], previous = []) => {
   return members;
 };
 
-const isDoneTask = (task = {}) => task.status === 'done' || task.workflowStatus === 'completed';
+// Finished, by the one IT status rule.
 const pointsOf = (task = {}) => Number(task.storyPoints) || 0;
 const clampWip = (value) => Math.max(0, Math.min(99, Number(value) || 0));
 
@@ -73,7 +75,7 @@ const getProjects = async (req, res) => {
       const [sprintCount, taskCount, completedCount, activeSprint] = await Promise.all([
         Sprint.countDocuments({ project: project._id }),
         ITTask.countDocuments({ project: project._id }),
-        ITTask.countDocuments({ project: project._id, status: 'done' }),
+        ITTask.countDocuments({ project: project._id, ...DONE_FILTER }),
         Sprint.findOne({ project: project._id, status: 'active' }).select('name endDate').lean(),
       ]);
       return { ...project, key, sprintCount, taskCount, completedCount, activeSprint };
@@ -115,6 +117,10 @@ const createProject = async (req, res) => {
       members: await resolveMembers(req, memberIds),
       createdBy: req.user?._id,
     });
+    // The lead is linked to their account and put on the team.
+    const leadAdded = await settleProjectPeople(project);
+    await project.save();
+    if (leadAdded.length && project.repo?.fullName) syncRepoAccess(project, { add: leadAdded }).catch(() => {});
     res.status(201).json({ success: true, data: project });
   } catch (error) {
     console.error('createProject error', error);
@@ -130,7 +136,12 @@ const updateProject = async (req, res) => {
     const { name, description, startDate, endDate, status, lead, color, wipLimits, workCategory } = req.body;
     if (name !== undefined) project.name = String(name).trim();
     if (workCategory !== undefined) project.workCategory = cleanCategory(workCategory);
-    if (lead !== undefined) project.lead = lead || '';
+    if (lead !== undefined) {
+      project.lead = lead || '';
+      project.leadUser = null;
+      const leadAdded = await settleProjectPeople(project);
+      if (leadAdded.length && project.repo?.fullName) syncRepoAccess(project, { add: leadAdded }).catch(() => {});
+    }
     if (color !== undefined) project.color = color || '#2d6a4f';
     if (wipLimits !== undefined) {
       project.wipLimits = {
@@ -301,12 +312,14 @@ const completeSprint = async (req, res) => {
 
     const moveTo = req.body?.moveTo || 'backlog';
     let targetSprintId = null;
+    let targetEnd = null;
     if (moveTo !== 'backlog') {
       const target = await Sprint.findOne({ _id: moveTo, project: sprint.project, status: { $ne: 'completed' } }).lean();
       if (!target || String(target._id) === String(sprint._id)) {
         return res.status(400).json({ success: false, message: 'Choose a planned sprint of this project, or the backlog.' });
       }
       targetSprintId = target._id;
+      targetEnd = target.endDate || null;
     }
 
     const sprintTasks = await ITTask.find({ sprint: sprint._id }).select('storyPoints status workflowStatus').lean();
@@ -317,6 +330,11 @@ const completeSprint = async (req, res) => {
       await ITTask.updateMany(
         { _id: { $in: notDone.map((t) => t._id) } },
         { $set: { sprint: targetSprintId } },
+      );
+      // Due dates that only came from the old sprint's end follow the work to its new place.
+      await ITTask.updateMany(
+        { _id: { $in: notDone.map((t) => t._id) }, dueDefaulted: true },
+        targetEnd ? { $set: { endDate: targetEnd } } : { $unset: { endDate: 1 }, $set: { dueDefaulted: false } },
       );
     }
 
