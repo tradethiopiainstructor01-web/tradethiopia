@@ -1,3 +1,4 @@
+import RefreshButton from '../desktop/RefreshButton';
 import axiosInstance from '../services/axiosInstance';
 import React, { useState, useEffect, useCallback, Component, useMemo } from 'react';
 import {
@@ -872,6 +873,7 @@ const TradexTVDashboard = () => {
                 size="sm"
                 onClick={toggleColorMode}
               />
+              <RefreshButton />
               <NotesLauncher
                 buttonProps={{
                   variant: 'ghost',

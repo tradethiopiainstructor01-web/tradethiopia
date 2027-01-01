@@ -14,4 +14,6 @@ The portal picks up a new version by itself within a few minutes, at a moment wh
 4. The same page lists **What's new**.
 
 ## Desktop app
+To load a page again, click the small round arrow at the top. Text you have not saved is lost, so the app asks first.
+
 The desktop app installs its own updates. To check now, right-click the Trade Ethiopia icon near the clock and choose **Check for updates**.

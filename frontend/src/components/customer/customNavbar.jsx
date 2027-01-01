@@ -1,3 +1,4 @@
+import RefreshButton from '../../desktop/RefreshButton';
 import { useState } from "react";
 import {
   Avatar,
@@ -294,6 +295,7 @@ const Cnavbar = ({ onToggleSidebar, activeSectionTitle = "Overview" }) => {
             />
 
             {/* Quick Notes Launcher */}
+            <RefreshButton color={textSecondary} />
             <NotesLauncher
               buttonProps={{
                 size: "sm",

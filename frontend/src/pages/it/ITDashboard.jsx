@@ -1,3 +1,4 @@
+import RefreshButton from '../../desktop/RefreshButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -678,6 +679,7 @@ export default function ITDashboard() {
               display={{ base: 'inline-flex', md: 'none' }}
               onClick={() => setSearchOpen(true)}
             />
+            <RefreshButton color={iconMutedColor} />
             <NotificationBall />
             <ChatLauncher
               icon={<FiMessageSquare />}
