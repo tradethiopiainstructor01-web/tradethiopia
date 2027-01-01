@@ -69,6 +69,12 @@ test('the IT Manager changes it, everyone sees it at once, and it is written dow
   assert.deepEqual([audits[0].before.theme, audits[0].after.theme], ['highlands', 'tower']);
 });
 
+test('every design on the settings page is accepted by the server', async () => {
+  const listed = [...require('node:fs').readFileSync(require('node:path').join(__dirname, '../../frontend/src/login/themes.js'), 'utf8').matchAll(/\{ id: '([a-z]+)', name:/g)].map((m) => m[1]);
+  assert.deepEqual(listed, loginTheme.THEMES);
+  for (const theme of listed) assert.equal((await put(theme, MANAGER)).status, 200);
+});
+
 test('nobody else can change it', async () => {
   assert.equal((await put('tower', OFFICER)).status, 403);
   assert.equal((await put('tower', HR)).status, 403);

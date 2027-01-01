@@ -223,21 +223,3 @@ export function tibebTexture() {
   const t = new THREE.DataTexture(data, n, n); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
 }
-
-/** The greeting for the light net: letters in red, a soft shade around them in green. */
-export function greetingTexture() {
-  const c = document.createElement('canvas'); c.width = 768; c.height = 1024; const texture = toTexture(c, { srgb: false });
-  const write = ({ am, en }) => {
-    const g = c.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, 768, 1024); g.textAlign = 'center'; g.textBaseline = 'middle';
-    [[am, 0, "'Nyala','Noto Sans Ethiopic','Noto Serif Ethiopic','Abyssinica SIL','Ebrima','Kefa',sans-serif"], [en, 512, "Georgia,'Times New Roman',serif"]].forEach(([text, top, font]) => {
-      const gap = text.indexOf(' '); const lines = gap > 0 ? [text.slice(0, gap), text.slice(gap + 1)] : [text];
-      let size = 250; g.font = `700 ${size}px ${font}`; const widest = Math.max(...lines.map((l) => g.measureText(l).width)); size = Math.min(230, (size * 640) / widest);
-      [['#00ff00', 46], ['#ff0000', 0]].forEach(([ink, blur]) => {
-        g.globalCompositeOperation = 'lighter'; g.font = `700 ${size}px ${font}`; g.fillStyle = ink; g.shadowColor = ink; g.shadowBlur = blur;
-        lines.forEach((l, k) => { for (let q = 0; q < (blur ? 3 : 1); q += 1) g.fillText(l, 384, top + 256 + (k - (lines.length - 1) / 2) * size * 0.98); });
-      }); g.shadowBlur = 0;
-    });
-    texture.needsUpdate = true;
-  };
-  return { texture, write };
-}

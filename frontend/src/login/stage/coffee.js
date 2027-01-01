@@ -1,13 +1,13 @@
-// The coffee journey: one bean from a farm in Yirgacheffe to a cup abroad. Five small film
-// sets share one scene; only the one being shown is drawn. Loaded when someone opens it.
+// The coffee journey: one bean from a farm in Yirgacheffe to a cup abroad, again and again.
+// Five small film sets share one scene; only the one being shown is drawn.
 import * as THREE from 'three';
-import { Kit, clamp, mix, seeded, smooth } from './kit';
-import { createSky, mirrorsSky } from './sky';
-import { farRange, flock, mistBand } from './ethiopia';
-import { truckKit } from './life';
-import { roadTexture } from './textures';
-import * as art from './journeyArt';
-import { STEPS } from './journeySteps';
+import { Kit, clamp, mix, seeded, smooth } from '../tower/kit';
+import { createSky, mirrorsSky } from '../tower/sky';
+import { farRange, flock, mistBand } from '../tower/nature';
+import { truckKit } from '../tower/vehicles';
+import { roadTexture } from '../tower/textures';
+import * as art from './art';
+import { STEPS } from './coffeeSteps';
 
 const V = (a) => new THREE.Vector3(...a);
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -202,23 +202,22 @@ export async function createJourney({ renderer, shared: main, logo, breathe, rea
     const step = STEPS[shown]; const s = sets[step.id]; const k = clamp(t / step.time); s.tick?.(t);
     if (s.view) s.view(k, pos, at); else { const e = along(s.marks, mix(k, k * k * (3 - 2 * k), 0.6)); s.from.getPoint(e, pos); s.to.getPoint(e, at); }
     if (s.sun) { const from = sky.sun.position.clone().sub(sky.sun.target.position); sky.sun.target.position.copy(s.sun()); sky.sun.position.copy(sky.sun.target.position).add(from); renderer.shadowMap.needsUpdate = true; }
-    // The last picture stays alive while it is being looked at
     const reach = pos.distanceTo(at); const sway = Math.max(0, t - step.time); camera.position.set(pos.x + (mouse.sx * 0.05 + Math.sin(sway * 0.3) * 0.05) * reach, pos.y - mouse.sy * 0.025 * reach, pos.z);
-    camera.aspect = aspect; camera.fov = aspect < 0.8 ? s.lens * 1.4 : s.lens; camera.setViewOffset(1000 * aspect, 1000, 0, aspect < 0.8 ? 110 : 80, 1000 * aspect, 1000); camera.lookAt(at); // leaves room for the words below
+    camera.aspect = aspect; camera.fov = aspect < 0.8 ? s.lens * 1.4 : s.lens; camera.setViewOffset(1000 * aspect, 1000, 0, aspect < 0.8 ? 0 : 30, 1000 * aspect, 1000); camera.lookAt(at);
   };
   // Everything reaches the graphics card while the screen is still dark.
   const pixels = main.pixels.value; for (let n = 0; n < STEPS.length; n += 1) { show(n); t = 0; frame(1.7, { sx: 0, sy: 0 }); await renderer.compileAsync(scene, camera).catch(() => {}); if (isStopped()) return null; renderer.render(scene, camera); await ready(); } // eslint-disable-line no-await-in-loop
   main.pixels.value = pixels;
 
-  const FADE = 0.38;
+  const FADE = 0.45; const PACE = 0.7; // calm enough to sit behind the sign-in card
   return {
     scene, camera,
-    start(n = 0) { t = 0; show(n); },
-    /** Moves on by dt. Returns how visible the picture is and which chapter it belongs to. */
+    start(n = 0) { t = FADE; show(n); },
+    /** Moves on by dt, from the last chapter back to the first. Returns how visible the picture is and its chapter. */
     tick(dt, aspect, mouse) {
-      t += dt; const last = shown === STEPS.length - 1; if (!last && t >= STEPS[shown].time) { show(shown + 1); t = 0; }
+      t += dt * PACE; if (t >= STEPS[shown].time) { show((shown + 1) % STEPS.length); t = 0; }
       frame(aspect, mouse); const left = STEPS[shown].time - t;
-      return { step: shown, done: shown === STEPS.length - 1 && left <= 0, light: Math.min(smooth(0, FADE, t), shown === STEPS.length - 1 ? 1 : smooth(0, FADE, left)) };
+      return { step: shown, light: Math.min(smooth(0, FADE, t), smooth(0, FADE, left)) };
     },
   };
 }

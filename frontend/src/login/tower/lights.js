@@ -1,40 +1,31 @@
-// The light net on the tower's front (Tibeb patterns and the greeting) and the fireworks.
+// The light net on the tower's front (Tibeb patterns, after dark) and the fireworks.
 import * as THREE from 'three';
 import { seeded, wall } from './kit';
 import { TOP, TOWER } from './building';
-import { greetingTexture, tibebTexture } from './textures';
+import { tibebTexture } from './textures';
 
 const LED = 0.36; const LOW = 10; const TILE = LED * 24;
 
 /** Small lights on a fine net in front of the glass, as on real towers. */
 export function createLightNet(scene, shared) {
   const s0 = TOWER.front - 27; const s1 = TOWER.front + 27;
-  const words = greetingTexture();
   const uniforms = {
-    uTime: shared.time, uNight: shared.night, uWake: shared.wake, uTibeb: { value: tibebTexture() }, uWords: { value: words.texture }, uMid: { value: TOWER.front - 6 }, uHigh: { value: TOP - LOW }, uTile: { value: TILE }, uParty: { value: 0 },
+    uTime: shared.time, uNight: shared.night, uWake: shared.wake, uTibeb: { value: tibebTexture() }, uMid: { value: TOWER.front - 6 }, uHigh: { value: TOP - LOW }, uTile: { value: TILE }, uParty: { value: 0 },
   };
   const net = new THREE.Mesh(wall(TOWER, LOW, TOP - 0.4, { out: 2.75, s0, s1, metres: true }), new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
     vertexShader: 'varying vec2 vWall; void main(){ vWall = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec2 vWall; uniform sampler2D uTibeb, uWords; uniform float uTime, uNight, uWake, uMid, uHigh, uTile, uParty;
+    fragmentShader: `varying vec2 vWall; uniform sampler2D uTibeb; uniform float uTime, uNight, uWake, uMid, uHigh, uTile, uParty;
       void main(){
         vec2 cell = vWall / ${LED}; vec2 w = fwidth(cell); vec2 led = (floor(cell) + 0.5) * ${LED};
         float x = led.x - uMid; float y = led.y;
         // Each light is a dot from near by; from far away they melt together.
         float dot_ = mix(smoothstep(0.46, 0.3, length(fract(cell) - 0.5)) * 1.25, 0.72, smoothstep(0.22, 0.55, max(w.x, w.y)));
         float turn = mod(uTime, 36.0);
-        // Amharic, then English, then the whole front becomes cloth (only after dark).
+        // Now and then the whole front becomes cloth; the rest of the time only its edges.
         float cloth = uNight * smoothstep(24.0, 25.0, turn) * smoothstep(36.0, 35.0, turn); cloth = max(cloth, uParty * smoothstep(0.0, 0.4, uNight) * step(mod(uTime, 24.0), 9.0));
         float loom = (turn - 24.0) / 3.2 * uHigh; // woven from the bottom to the top
-        float words = 1.0 - cloth; float second = smoothstep(11.6, 12.4, turn) * smoothstep(36.0, 35.4, turn);
-        vec2 t = vec2(x / 34.0 + 0.5, (y - (uHigh - 47.0)) / 22.7);
         vec3 c = vec3(0.0); float a = 0.0;
-        if (t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) {
-          vec2 am = texture2D(uWords, vec2(t.x, 0.5 + t.y * 0.5)).rg; vec2 en = texture2D(uWords, vec2(t.x, t.y * 0.5)).rg; vec2 m = mix(am, en, second) * words;
-          float swap = abs(second - 0.5) * 2.0; m *= mix(0.35, 1.0, swap);
-          float shine = 1.0 + 0.5 * smoothstep(3.0, 0.0, abs(x + y * 0.4 - (mod(uTime, 6.0) * 26.0 - 50.0)));
-          c = mix(vec3(0.02, 0.06, 0.14), mix(vec3(1.0, 0.86, 0.5), vec3(1.0, 0.72, 0.3), uNight) * shine * 1.15, m.r); a = max(m.r, m.g * mix(0.9, 0.6, uNight)); a /= max(dot_, 0.72);
-        }
         float edgeX = abs(led.x - uMid - 6.0) - (26.9 - uTile); float side = step(0.0, edgeX); // a woven border down both edges
         float border = side * uNight * smoothstep(0.0, 0.02, uNight - 0.3); float whole = cloth * step(y, loom);
         float show = max(border, whole);
@@ -51,7 +42,7 @@ export function createLightNet(scene, shared) {
       }`,
   }));
   net.renderOrder = 17; net.matrixAutoUpdate = false; scene.add(net);
-  return { greet: (g) => words.write(g), setParty: (on) => { uniforms.uParty.value = on ? 1 : 0; } };
+  return { setNight: (night) => { net.visible = night > 0.3; }, setParty: (on) => { uniforms.uParty.value = on ? 1 : 0; } };
 }
 
 // 65 stars in every shell, each with six sparks trailing behind it

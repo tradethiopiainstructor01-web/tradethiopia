@@ -73,7 +73,7 @@ export async function createBuilding(scene, shared, logo) {
   const glassMesh = (geos, options) => { const k = geos; k.material = glassMaterial(shared, options); k.receiveShadow = true; return add(k); };
 
   // --- The tower ---------------------------------------------------------------
-  // Which windows belong to colleagues online: rooms on the front, clear of the greeting and the lattice.
+  // Which windows belong to colleagues online: rooms on the front, clear of the lattice.
   const who = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32); who.magFilter = who.minFilter = THREE.NearestFilter; who.needsUpdate = true;
   const rooms = []; for (let f = 2; f < 28; f += 1) if (f !== 4 && (f < 14 || f > 21)) for (let k = Math.ceil((TOWER.front - 26) / 4.2); k < Math.floor((TOWER.front + 26) / 4.2); k += 1) rooms.push(f * 32 + k);
   const pick = seeded(12); for (let k = rooms.length - 1; k > 0; k -= 1) { const j = Math.floor(pick() * (k + 1)); [rooms[k], rooms[j]] = [rooms[j], rooms[k]]; }
@@ -245,7 +245,12 @@ export async function createBuilding(scene, shared, logo) {
   scene.add(spray);
 
   const dots = []; for (let k = 0; k < 320; k += 1) dots.push([rnd(), rnd()]);
+  // The gold line around the floor under the pointer
+  const ring = add(new THREE.Mesh(sweep(TOWER, [[2.55, -0.25], [2.55, 1.15], [2.4, 1.2]]), new THREE.MeshBasicMaterial({ color: '#ffc648', transparent: true, opacity: 0.9, side: THREE.DoubleSide }))); ring.visible = false; ring.frustumCulled = false;
   return {
+    walls: g1,
+    /** Marks a floor, or none. */
+    mark(level) { ring.visible = level !== null; if (level !== null) ring.position.y = BASE + level * FLOOR; },
     /** One golden window for every colleague online; null when the number is not known. */
     setOnline(n) { who.image.data.fill(0); rooms.slice(0, n || 0).forEach((id) => { who.image.data[id * 4] = 255; }); who.needsUpdate = true; shared.known.value = n === null ? 0 : 1; },
     wake(k) { edgeMesh.geometry.setDrawRange(0, k < 1 ? Math.round((towerLines * k) / 6) * 6 : Infinity); },

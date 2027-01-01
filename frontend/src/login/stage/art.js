@@ -1,7 +1,7 @@
 // Pictures and shapes for the coffee journey, drawn by the page itself.
 import * as THREE from 'three';
-import { mix, seeded, smooth } from './kit';
-import { toTexture } from './textures';
+import { mix, seeded, smooth } from '../tower/kit';
+import { toTexture } from '../tower/textures';
 
 const draw = (w, h, paint, options) => { const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h); return toTexture(c, options); };
 const speckle = (g, rnd, n, w, h, tone, a, len = 3) => { for (let k = 0; k < n; k += 1) { const b = tone(rnd()); g.strokeStyle = `rgba(${b[0] | 0},${b[1] | 0},${b[2] | 0},${a})`; const x = rnd() * w; const y = rnd() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * len, y - rnd() * len * 1.6); g.stroke(); } };

@@ -2,7 +2,7 @@
 // LOGIN_THEMES in frontend/src/login/themes.js.
 const PortalSetting = require('../models/PortalSetting');
 
-const THEMES = ['tower', 'highlands', 'classic'];
+const THEMES = ['tower', 'genna', 'coffee', 'highlands', 'classic'];
 const DEFAULT_THEME = 'highlands';
 const KEEP_MS = 60 * 1000;
 

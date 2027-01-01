@@ -5,17 +5,19 @@ import { FiCheck, FiEye } from 'react-icons/fi';
 import CelebrateToday from './CelebrateToday';
 import { LOGIN_THEMES, fetchLogin, keepTheme, saveTheme } from './themes';
 import towerImage from './previews/tower.webp';
+import gennaImage from './previews/genna.webp';
+import coffeeImage from './previews/coffee.webp';
 import highlandsImage from './previews/highlands.webp';
 import classicImage from './previews/classic.webp';
 
-const PICTURES = { tower: towerImage, highlands: highlandsImage, classic: classicImage };
+const PICTURES = { tower: towerImage, genna: gennaImage, coffee: coffeeImage, highlands: highlandsImage, classic: classicImage };
 
 export default function LoginDesignSettings() {
   const [current, setCurrent] = useState(null);
   const [state, setState] = useState('loading'); // loading | ready | failed
   const [celebration, setCelebration] = useState(null);
   const [saving, setSaving] = useState(null);
-  const toast = useToast();
+  const toast = useToast({ position: 'top' });
   const card = useColorModeValue('white', 'gray.800');
   const line = useColorModeValue('gray.200', 'gray.600');
   const quiet = useColorModeValue('gray.600', 'gray.300');
