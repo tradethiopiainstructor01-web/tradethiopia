@@ -1,4 +1,4 @@
-// The five chapters of the coffee journey, with their length in seconds.
+// The five chapters of the coffee journey, with their length.
 export const STEPS = [
   { id: 'farm', name: 'Farm', title: 'Yirgacheffe, southern Ethiopia', text: 'It starts with one red cherry, picked by hand.', time: 6 },
   { id: 'road', name: 'Road', title: 'The road to Addis Ababa', text: 'Dried and packed, the coffee travels about 400 km by truck.', time: 4.8 },

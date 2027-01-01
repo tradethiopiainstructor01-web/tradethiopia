@@ -17,3 +17,5 @@ export const greetingOf = (hour) => {
   if (hour >= 12 && hour < 17) return { am: 'እንደምን ዋሉ', en: 'Good afternoon' };
   return { am: 'እንደምን አመሹ', en: 'Good evening' };
 };
+/** The greeting of the Genna design. */
+export const GENNA_GREETING = { am: 'መልካም ገና', en: 'Happy Genna' };

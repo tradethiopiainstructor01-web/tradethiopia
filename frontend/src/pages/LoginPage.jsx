@@ -7,7 +7,7 @@ import {
 } from '@chakra-ui/react';
 import { motion, useAnimationControls, useReducedMotion } from 'framer-motion';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { FiAlertCircle, FiArrowRight, FiCoffee, FiEye, FiEyeOff, FiLock, FiMail, FiMap, FiMonitor, FiMoon, FiSun, FiSunrise, FiSunset } from 'react-icons/fi';
+import { FiAlertCircle, FiArrowRight, FiEye, FiEyeOff, FiLock, FiMail, FiMap, FiMonitor, FiMoon, FiSun, FiSunrise, FiSunset } from 'react-icons/fi';
 import { useUserStore, normalizeRole } from '../store/user';
 import axiosInstance from '../services/axiosInstance';
 import { consumeReturnPath } from '../utils/authStorage';
@@ -15,7 +15,7 @@ import { isUserPermittedForDashboard, getOnboardingRedirectPath, getRoleDashboar
 import { isDesktopApp } from '../desktop/isDesktopApp';
 import { WovenBorder } from '../desktop/HighlandScene';
 import LoginBackdrop, { useLoginTheme } from '../login/LoginBackdrop';
-import { PHASES, addisHour, greetingOf, phaseOf } from '../login/skyTime';
+import { GENNA_GREETING, PHASES, addisHour, greetingOf, phaseOf } from '../login/skyTime';
 
 const MotionBox = motion(Box);
 const NAVY = '#0B2545';
@@ -51,8 +51,9 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [pickedPhase, setPickedPhase] = useState(null);
-  const [theme, onTooSlow, today] = useLoginTheme();
-  const [mode, setMode] = useState('login'); // 'visit', 'fly' and 'journey' belong to the 3D tower
+  const [theme, onTooSlow, today, chosen] = useLoginTheme();
+  const [sceneReady, setSceneReady] = useState(false); // the 3D design has appeared
+  const [mode, setMode] = useState('login'); // 'visit' and 'fly' belong to the 3D tower
   const [wide] = useMediaQuery('(min-width: 62em)');
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
@@ -72,11 +73,13 @@ export default function LoginPage() {
 
   const hour = addisHour(now);
   const livePhase = phaseOf(hour);
-  const phase = pickedPhase || livePhase;
-  const greeting = greetingOf(hour);
+  const genna = chosen === 'genna';
+  // Genna is a night; the coffee journey starts early in the morning.
+  const phase = pickedPhase || (genna ? 'night' : theme === 'coffee' ? 'morning' : livePhase);
+  const greeting = genna ? GENNA_GREETING : greetingOf(hour);
   const clock = `${String(hour).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}`;
   const lightSky = phase === 'morning' || phase === 'day';
-  const living = theme !== 'classic'; // has a sky to choose
+  const living = (theme === 'tower' || theme === 'highlands') && !genna; // has a sky to choose
   const onLight = theme === 'highlands' && lightSky;
   const ink = onLight ? NAVY : 'white';
   const visiting = theme === 'tower' && mode !== 'login';
@@ -133,8 +136,8 @@ export default function LoginPage() {
 
   return (
     <Box position="relative" minH="100dvh" bg={NAVY} overflow="hidden">
-      <LoginBackdrop theme={theme} today={today} greeting={greeting} phase={phase} hiding={hiding} picked={Boolean(pickedPhase)} hour={hour + now.getUTCMinutes() / 60}
-        mode={mode} setMode={setMode} wide={wide} held={isLoggingIn || leaving} onFail={() => { setMode('login'); onTooSlow(); }} />
+      <LoginBackdrop theme={theme} today={today} phase={phase} hiding={hiding} picked={Boolean(pickedPhase)} hour={hour + now.getUTCMinutes() / 60}
+        mode={mode} setMode={setMode} wide={wide} held={isLoggingIn || leaving} onShown={setSceneReady} onFail={() => { setMode('login'); onTooSlow(); }} />
 
       <Flex position="relative" minH="100dvh" maxW="1240px" mx="auto" px={{ base: 4, md: 8 }} py={{ base: 6, md: 8 }}
         direction={{ base: 'column', lg: 'row' }} align="center" justify={{ base: 'center', lg: 'space-between' }} gap={{ base: 5, lg: 12 }}
@@ -162,7 +165,7 @@ export default function LoginPage() {
           {today.online > 0 && (
             <HStack mt={3} spacing={2} justify={{ base: 'center', lg: 'flex-start' }}>
               <Box boxSize="9px" borderRadius="2px" bg="#FFB640" boxShadow="0 0 8px #FFB640" aria-hidden="true" />
-              <Text fontSize="13px" fontWeight="600">{today.online === 1 ? '1 colleague is online' : `${today.online} colleagues are online`}{theme === 'tower' ? `: ${today.online === 1 ? 'the golden window' : 'the golden windows'}` : ''}</Text>
+              <Text fontSize="13px" fontWeight="600">{today.online === 1 ? '1 colleague is online' : `${today.online} colleagues are online`}{theme === 'tower' && sceneReady ? `: ${today.online === 1 ? 'the golden window' : 'the golden windows'}` : ''}</Text>
             </HStack>
           )}
           {today.celebration && (
@@ -172,14 +175,10 @@ export default function LoginPage() {
             </Box>
           )}
           {theme === 'tower' && (
-            <Flex mt={{ base: 3, md: 6 }} gap={{ base: 2, md: 3 }} wrap="wrap" justify={{ base: 'center', lg: 'flex-start' }}>
-            <Button h={{ base: '42px', md: '48px' }} px={{ base: 3.5, md: 6 }} fontSize={{ base: '14px', md: '16px' }} leftIcon={<FiMap />} bg="#FFD27A" color={NAVY} _hover={{ bg: '#FFDF9F' }} borderRadius="full" boxShadow="0 10px 30px rgba(3,10,24,0.35)" onClick={() => setMode('visit')}>
+            <Button mt={{ base: 3, md: 6 }} h={{ base: '42px', md: '48px' }} px={{ base: 4, md: 6 }} fontSize={{ base: '14px', md: '16px' }} leftIcon={<FiMap />} bg="#FFD27A" color={NAVY} _hover={{ bg: '#FFDF9F' }} borderRadius="full" boxShadow="0 10px 30px rgba(3,10,24,0.35)"
+              opacity={sceneReady ? 1 : 0} visibility={sceneReady ? 'visible' : 'hidden'} transition="opacity .8s ease, visibility .8s, background .2s" onClick={() => setMode('visit')}>
               Visit the tower
             </Button>
-            <Button h={{ base: '42px', md: '48px' }} px={{ base: 3.5, md: 6 }} fontSize={{ base: '14px', md: '16px' }} leftIcon={<FiCoffee />} bg="rgba(7,20,42,0.55)" color="white" border="1px solid" borderColor="whiteAlpha.500" _hover={{ bg: 'rgba(7,20,42,0.8)' }} borderRadius="full" onClick={() => setMode('journey')}>
-              Follow a coffee bean
-            </Button>
-            </Flex>
           )}
         </MotionBox>
 

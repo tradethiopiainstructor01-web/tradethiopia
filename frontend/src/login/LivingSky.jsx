@@ -38,8 +38,9 @@ const Acacia = ({ x, y, s }) => (
   </g>
 );
 
-export default function LivingSky({ phase, hiding }) {
-  const reduce = useReducedMotion();
+export default function LivingSky({ phase, hiding, calm }) {
+  const still = useReducedMotion();
+  const reduce = still || calm; // calm: nothing moves while a 3D design is being prepared
   const sky = SKY[phase];
   const pointer = useMotionValue(0);
   const drift = useSpring(pointer, { stiffness: 50, damping: 18 });

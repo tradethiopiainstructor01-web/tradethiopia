@@ -7,7 +7,7 @@ import { CELEBRATION_TEXT_MAX, saveCelebration } from './themes';
 export default function CelebrateToday({ celebration, onChange, isDisabled }) {
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
-  const toast = useToast();
+  const toast = useToast({ position: 'top' });
   const card = useColorModeValue('white', 'gray.800');
   const line = useColorModeValue('gray.200', 'gray.600');
   const quiet = useColorModeValue('gray.600', 'gray.300');
