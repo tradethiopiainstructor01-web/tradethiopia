@@ -15,10 +15,13 @@ import { FiTrash2 } from 'react-icons/fi';
 import axios from 'axios';
 import { useUserStore } from '../../../store/user';
 import TaskDetailModal from './TaskDetailModal';
+import { useITWorkspace } from '../ITWorkspaceContext';
+import { isMyTask } from '../utils/itRbac';
 import { isSideTask, isCompletedTask, getTaskTitle } from '../utils/itProject';
 
 export default function SideTasksList({ tasks = [], users = [], fetchTasks, maxItems, permissions }) {
   const toast = useToast();
+  const ws = useITWorkspace();
   const { currentUser } = useUserStore();
   const token = currentUser?.token;
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -28,19 +31,23 @@ export default function SideTasksList({ tasks = [], users = [], fetchTasks, maxI
   const [activeTask, setActiveTask] = useState(null);
 
   const sideTasks = useMemo(() => {
-    const all = tasks.filter(isSideTask).sort((a, b) => Number(isCompletedTask(a)) - Number(isCompletedTask(b)));
+    // The Team Leader's overview lists their own side tasks; the team's are under Side tasks.
+    const all = tasks.filter((t) => isSideTask(t) && (!permissions?.privileges || isMyTask(t, currentUser || {}))).sort((a, b) => Number(isCompletedTask(a)) - Number(isCompletedTask(b)));
     return maxItems ? all.slice(0, maxItems) : all;
-  }, [tasks, maxItems]);
+  }, [tasks, maxItems, permissions?.privileges, currentUser]);
 
   const toggleDone = async (task) => {
     setBusyId(task._id);
-    const nextWorkflow = isCompletedTask(task) ? 'pending' : 'completed';
+    // Work the person may not sign off is submitted for review instead.
+    const signOff = ws.taskRights?.(task)?.signOff ?? true;
+    const nextWorkflow = isCompletedTask(task) ? 'pending' : signOff ? 'completed' : 'submitted';
     try {
       await axios.post(
         `${import.meta.env.VITE_API_URL}/api/it/${task._id}/workflow`,
         { workflowStatus: nextWorkflow },
         { headers: { Authorization: `Bearer ${token}` } },
       );
+      if (nextWorkflow === 'submitted') toast({ title: 'Sent to the IT Manager for approval', status: 'success', duration: 2500 });
       fetchTasks?.();
     } catch (err) {
       toast({ title: 'Could not update', description: err?.response?.data?.message, status: 'error' });

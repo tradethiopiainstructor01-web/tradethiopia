@@ -39,6 +39,14 @@ const resolveTask = async (ctx, ref) => {
   return res.data;
 };
 
+// Say why before preparing a card: the route would refuse it anyway.
+const mustBeAllowed = async (ctx, t, signsOff) => {
+  const { viewOnlyError, signOffError } = require('../../services/itLeaderRules');
+  if (!isLead(ctx.user)) return;
+  const refused = (await viewOnlyError(ctx.user, t)) || (signsOff ? await signOffError(ctx.user, t) : '');
+  if (refused) throw fail('permission', refused);
+};
+
 const nameOfTask = (t) => (t.issueKey ? `${t.issueKey} ${clip(t.taskName, 60)}` : clip(t.taskName, 70));
 const target = (t) => ({ type: 'ITTask', id: String(t._id), label: t.issueKey || clip(t.taskName, 40) });
 const check = (t, fields) => ({ url: `/api/it/${t._id}`, rowId: String(t._id), expect: snapshot(t, fields) });
@@ -111,6 +119,7 @@ register({
       throw fail('permission', 'IT Officers cannot mark work done. Submit it for review instead: the Team Leader or IT Manager approves it.');
     }
     const t = await resolveTask(ctx, a.task);
+    await mustBeAllowed(ctx, t, a.to === 'done');
     if (isDone(t) && a.to !== 'back_to_todo') return { reason: `${nameOfTask(t)} is already done.` };
     const to = MOVES[a.to].to(t);
     if (t.workflowStatus === to) return { reason: `${nameOfTask(t)} is already ${STATE_LABEL[to].toLowerCase()}.` };
@@ -171,6 +180,7 @@ register({
   prepare: async (a, ctx) => {
     if (a.decision === 'return' && !clip(a.note, 1000)) throw fail('invalid', 'Returning work needs a note saying what must change. Ask the person for it.');
     const t = await resolveTask(ctx, a.task);
+    await mustBeAllowed(ctx, t, true);
     if (stateOf(t) !== 'in review') return { reason: `${nameOfTask(t)} is not waiting for review (it is ${stateLabel(t)}).` };
     const approve = a.decision === 'approve';
     return {

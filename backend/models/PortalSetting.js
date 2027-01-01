@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const portalSettingSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true },
   theme: { type: String, default: '' },
+  privileges: { type: mongoose.Schema.Types.Mixed, default: undefined },
   updatedByName: { type: String, default: '' },
 }, { timestamps: true });
 

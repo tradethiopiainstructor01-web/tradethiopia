@@ -4,6 +4,7 @@ const ITReport = require('../models/ITReport');
 const Notification = require('../models/Notification');
 const User = require('../models/user.model');
 const { isItLeaderRole, isItLeadRole, managerAssigneeError, getManagerAliases, isHiddenFromLeader } = require('../services/itRoles');
+const { signOffError, viewOnlyError, peopleError, sideTaskFilter, leaderCan } = require('../services/itLeaderRules');
 const { emitToUsers } = require('../services/chatSocketService');
 const { nextIssueKey } = require('../services/itIssueKeys');
 
@@ -499,8 +500,10 @@ const notifyOnTaskUpgrade = async (task, req, options = {}) => {
       const isCsMgr = isCsManagerRole(role);
       // For tickets, only notify the actual ticket sender/requester, not all CS reps
       const shouldNotifyCs = isTicket ? isRequester : (isRequester || isCsMgr);
+      // An IT Manager who gave the task already has the message with the link into the IT workspace.
+      const alreadyTold = recipients.some((r) => String(r.user) === String(u._id));
 
-      if (shouldNotifyCs && String(u._id) !== String(req.user?._id)) {
+      if (shouldNotifyCs && !alreadyTold && String(u._id) !== String(req.user?._id)) {
         recipients.push({
           user: u._id,
           text: `IT task update: ${taskTitle} is now ${statusLabel}${task.progressPercent ? ` (${task.progressPercent}%)` : ''}.`,
@@ -922,7 +925,8 @@ const getTasks = async (req, res) => {
     if (req.user && isItLeaderRole(req.user.role)) {
       const managerAliases = await getManagerAliases();
       const mine = getUserAliases(req.user);
-      tasks = tasks.filter((t) => !isHiddenFromLeader(t, managerAliases, mine));
+      const mayOpen = await sideTaskFilter(req.user);
+      tasks = tasks.filter((t) => !isHiddenFromLeader(t, managerAliases, mine) && mayOpen(t));
     }
 
     const sanitized = tasks.map((taskObj) => {
@@ -942,7 +946,8 @@ const getTaskById = async (req, res) => {
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
     if (!canAccessTask(task, req)
-      || (isItLeaderRole(req.user?.role) && isHiddenFromLeader(task, await getManagerAliases(), getUserAliases(req.user)))) {
+      || (isItLeaderRole(req.user?.role) && (isHiddenFromLeader(task, await getManagerAliases(), getUserAliases(req.user))
+        || !(await sideTaskFilter(req.user))(task)))) {
       return res.status(403).json({ success: false, message: 'You do not have access to this IT task.' });
     }
     const taskObj = task.toObject ? task.toObject() : task;
@@ -953,6 +958,9 @@ const getTaskById = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+// States only a sign-off gives: the person who did the work never sets these alone.
+const SIGNED_OFF = ['approved', 'completed', 'rejected'];
 
 const updateTask = async (req, res) => {
   try {
@@ -1055,6 +1063,25 @@ const updateTask = async (req, res) => {
       updateData.workflowStatus = 'in_progress';
     } else if (updateData.assignedTo && !updateData.workflowStatus && task.workflowStatus === 'pending') {
       updateData.workflowStatus = 'assigned';
+    }
+
+    if (req.user && isItStaffRole(req.user.role)) {
+      // Who made, gave or approved a task is recorded by the server, not sent by the page.
+      ['createdBy', 'approvedBy', 'approvedAt', 'auditLog', 'qualityReview'].forEach((field) => { delete updateData[field]; });
+      const viewOnly = await viewOnlyError(req.user, task);
+      if (viewOnly) return res.status(403).json({ success: false, message: viewOnly });
+      const signsOff = (SIGNED_OFF.includes(updateData.workflowStatus) && updateData.workflowStatus !== task.workflowStatus)
+        || (updateData.status === 'done' && task.status !== 'done')
+        || (['approved', 'rejected'].includes(updateData.approvalStatus) && updateData.approvalStatus !== task.approvalStatus);
+      if (signsOff) {
+        const after = { ...task.toObject(), ...(updateData.assignedTo ? { assignedTo: updateData.assignedTo } : {}) };
+        const refused = (await signOffError(req.user, task)) || (await signOffError(req.user, after));
+        if (refused) return res.status(403).json({ success: false, message: refused });
+      }
+      const newPeople = (updateData.assignedTo !== undefined && cleanNames([].concat(updateData.assignedTo)).join('|') !== cleanNames(task.assignedTo).join('|'))
+        || (updateData.taskLeader !== undefined && updateData.taskLeader !== (task.taskLeader || ''));
+      const locked = newPeople ? await peopleError(req.user, task) : '';
+      if (locked) return res.status(403).json({ success: false, message: locked });
     }
 
     const assignmentChanged = (
@@ -1220,6 +1247,8 @@ const approveTask = async (req, res) => {
 
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+    const refused = await signOffError(req.user, task);
+    if (refused) return res.status(403).json({ success: false, message: refused });
     if (task.templateKind === 'offboarding') {
       return res.status(400).json({ success: false, message: 'Offboarding is closed by the IT Manager\'s clearance, in the checklist panel.' });
     }
@@ -1298,6 +1327,10 @@ const updateWorkflow = async (req, res) => {
       if (!['pending', 'assigned', 'in_progress', 'submitted'].includes(workflowStatus)) {
         return res.status(403).json({ success: false, message: 'Submit it for review: the Team Leader or IT Manager approves or returns it.' });
       }
+    } else {
+      const refused = (await viewOnlyError(req.user, task))
+        || (SIGNED_OFF.includes(workflowStatus) ? await signOffError(req.user, task) : '');
+      if (refused) return res.status(403).json({ success: false, message: refused });
     }
     const note = String(req.body.note || req.body.progressNote || '').trim().slice(0, 1000);
     if (workflowStatus === 'rejected' && !note) {
@@ -1366,9 +1399,13 @@ const updateWorkflow = async (req, res) => {
     });
 
     await task.save();
+    // The Team Leader's own work goes to the IT Manager, so say it plainly.
+    const needsManager = workflowStatus === 'submitted' && isItLeaderRole(req.user.role) && Boolean(await signOffError(req.user, task));
     await notifyOnTaskUpgrade(task, req, {
-      title: 'Task workflow changed',
-      text: `Task workflow changed to ${workflowStatus.replace('_', ' ')}: ${getTaskTitle(task)}.`,
+      title: needsManager ? 'Waiting for your approval' : 'Task workflow changed',
+      text: needsManager
+        ? `${getUserDisplayName(req.user)} finished "${getTaskTitle(task)}". It is waiting for the IT Manager's approval.`
+        : `Task workflow changed to ${workflowStatus.replace('_', ' ')}: ${getTaskTitle(task)}.`,
       metadata: {
         workflowStatus,
         previousWorkflow,
@@ -1388,6 +1425,9 @@ const reassignTask = async (req, res) => {
   try {
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+    if (!isItLeadRole(req.user?.role)) return res.status(403).json({ success: false, message: 'Only the IT Manager or Team Leader can reassign work.' });
+    const locked = await peopleError(req.user, task);
+    if (locked) return res.status(403).json({ success: false, message: locked });
     const reassignBlock = await managerAssigneeError(req, [...[].concat(req.body.assignedTo || []), req.body.taskLeader]);
     if (reassignBlock) return res.status(403).json({ success: false, message: reassignBlock });
 
@@ -1464,6 +1504,53 @@ const addReminder = async (req, res) => {
     res.status(201).json({ success: true, data: task });
   } catch (error) {
     console.error('addReminder error', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/it/:id/nudge { note } — the IT Manager or Team Leader reminds the people on a task.
+// At most one reminder per task every two hours, so nobody is flooded.
+const NUDGE_EVERY_MS = 2 * 60 * 60 * 1000;
+const nudgeTask = async (req, res) => {
+  try {
+    if (!(await leaderCan(req.user, 'remindTeam'))) return res.status(403).json({ success: false, message: 'Only the IT Manager, or the Team Leader when allowed, can send reminders.' });
+    const task = await ITTask.findById(req.params.id);
+    if (!task || (isItLeaderRole(req.user.role)
+      && (isHiddenFromLeader(task, await getManagerAliases(), getUserAliases(req.user)) || !(await sideTaskFilter(req.user))(task)))) {
+      return res.status(404).json({ success: false, message: 'Task not found' });
+    }
+    if (task.status === 'done' || ['completed', 'approved'].includes(task.workflowStatus)) return res.status(400).json({ success: false, message: 'This task is already finished.' });
+    if (task.workflowStatus === 'submitted') return res.status(400).json({ success: false, message: 'This work is already submitted and waiting for review.' });
+    const last = [...(task.auditLog || [])].reverse().find((a) => a.action === 'reminder_sent');
+    const wait = last ? NUDGE_EVERY_MS - (Date.now() - new Date(last.createdAt).getTime()) : 0;
+    if (wait > 0) return res.status(429).json({ success: false, message: `A reminder was already sent. You can send another in ${Math.ceil(wait / 60000)} minutes.` });
+
+    const names = (task.assignedTo || []).length ? cleanNames(task.assignedTo) : cleanNames([task.taskLeader]);
+    const wanted = names.map((n) => n.toLowerCase());
+    const team = await User.find({ status: 'active' }).select('username fullName email role status');
+    const people = team.filter((u) => String(u._id) !== String(req.user._id) && getUserAliases(u).some((a) => wanted.includes(a)));
+    if (!people.length) return res.status(400).json({ success: false, message: 'There is nobody else on this task to remind.' });
+
+    const note = String(req.body?.note || '').trim().slice(0, 300);
+    const title = getTaskTitle(task);
+    const due = task.endDate ? `, due ${new Date(task.endDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Addis_Ababa' })}` : '';
+    appendAudit(task, req, 'reminder_sent', { to: { names }, note });
+    await task.save();
+    const sent = await Notification.insertMany(people.map((u) => ({
+      user: u._id,
+      text: `${getUserDisplayName(req.user)} reminds you about "${title}"${due}.${note ? ` ${note}` : ''}`,
+      type: 'it_reminder',
+      category: 'it',
+      itTaskId: task._id,
+      link: `/it?tab=mywork&task=${task._id}`,
+      metadata: { title: 'Task reminder', taskTitle: title, actionLabel: 'View task', actorName: getUserDisplayName(req.user) },
+    })));
+    sent.forEach(emitNotification);
+    const taskObj = task.toObject();
+    taskObj.comments = filterTaskCommentsForUser(taskObj, req.user);
+    res.json({ success: true, data: taskObj });
+  } catch (error) {
+    console.error('nudgeTask error', error);
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -2157,6 +2244,9 @@ const updateTicketRecordApproval = async (req, res) => {
     const task = await ITTask.findById(req.params.id);
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
+    const refused = await signOffError(req.user, task);
+    if (refused) return res.status(403).json({ success: false, message: refused });
+
     if (!Array.isArray(task.ticketRecords)) {
       task.ticketRecords = [];
     }
@@ -2332,6 +2422,14 @@ const bulkUpdateTasks = async (req, res) => {
           results.failed.push({ id: String(task._id), message: 'No access' });
           continue;
         }
+        const refused = (await viewOnlyError(req.user, task))
+          || (action === 'workflowStatus' && SIGNED_OFF.includes(String(payload.workflowStatus || '').trim()) ? await signOffError(req.user, task) : '')
+          || (action === 'reassign' ? await peopleError(req.user, task) : '')
+          || (action === 'reassign' && !isItLeadRole(req.user?.role) ? 'Only the IT Manager or Team Leader can reassign work.' : '');
+        if (refused) {
+          results.failed.push({ id: String(task._id), message: refused });
+          continue;
+        }
 
         if (action === 'delete') {
           const userRole = normalizeRole(req.user?.role);
@@ -2476,6 +2574,7 @@ module.exports = {
   updateWorkflow,
   reassignTask,
   addReminder,
+  nudgeTask,
   updateReminder,
   deleteTask,
   getAuditLog,

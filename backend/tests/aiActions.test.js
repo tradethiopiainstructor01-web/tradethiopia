@@ -141,6 +141,11 @@ const ctxFor = (auth, extra = {}) => {
 };
 const reqFor = (auth) => ({ user: people[auth], headers: { authorization: auth }, ip: '1.2.3.4' });
 
+// The Team Leader's privileges: nothing saved yet, so the standard ones apply.
+const noRows = (rows) => { const q = Promise.resolve(rows); q.select = () => q; q.lean = () => q; return q; };
+require('../models/PortalSetting').findOne = () => noRows(null);
+require('../models/user.model').find = () => noRows([]);
+
 test('a medium action only shows a card: nothing changes until confirmed', async () => {
   resetPortal();
   const { ctx, events } = ctxFor('Bearer officer');

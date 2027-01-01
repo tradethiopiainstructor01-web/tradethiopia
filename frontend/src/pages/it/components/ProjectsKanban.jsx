@@ -292,6 +292,12 @@ export default function ProjectsKanban({
       return;
     }
 
+    const rights = ws.taskRights?.((ws.tasks || []).find((t) => String(t._id) === draggableId));
+    if (rights?.viewOnly || (destCol === 'done' && rights && !rights.signOff)) {
+      toast({ title: 'The IT Manager approves this task', description: rights.viewOnly ? 'You can follow it, but not change it.' : 'Move it to Review when it is ready.', status: 'info', duration: 4000 });
+      return;
+    }
+
     setPendingMoves((prev) => ({ ...prev, [draggableId]: column.workflow }));
     try {
       const { data } = await axios.post(

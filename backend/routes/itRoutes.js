@@ -106,6 +106,7 @@ router.post('/:id/external/staff-response', itController.respondToExternalProjec
 router.post('/:id/feedback', itController.submitFeedback);
 router.post('/:id/reassign', itController.reassignTask);
 router.post('/:id/reminders', itController.addReminder);
+router.post('/:id/nudge', itController.nudgeTask);
 router.patch('/:id/reminders/:reminderId', itController.updateReminder);
 router.post('/:id/worklog', itIssueController.addWorkLog);
 router.delete('/:id/worklog/:logId', itIssueController.deleteWorkLog);
