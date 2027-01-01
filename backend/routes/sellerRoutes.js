@@ -16,6 +16,11 @@ const { managersOnly } = require('../middleware/recordAccess');
 
 const router = express.Router();
 router.use(protect);
+// Added or changed offline: saved once, and never silently over a colleague's newer change.
+const { idempotency, guardOfflineBase } = require('../middleware/offlineSync');
+const CurrentSeller = require('../models/Seller');
+const currentSeller = (req) => (/^[a-f0-9]{24}$/i.test(req.params.id) ? CurrentSeller.findById(req.params.id).lean() : null);
+router.use(idempotency);
 
 // Create a new seller
 router.post('/', createSeller);
@@ -27,7 +32,7 @@ router.get('/', getAllSellers);
 router.get('/:id', getSellerById);
 
 // Update a seller
-router.put('/:id', updateSeller);
+router.put('/:id', guardOfflineBase(currentSeller), updateSeller);
 
 // Delete a seller
 router.delete('/:id', managersOnly, deleteSeller);

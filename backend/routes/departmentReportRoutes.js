@@ -6,6 +6,8 @@ const controller = require('../controllers/departmentReportController');
 const router = express.Router();
 const executives = authorizeRoles('COO', 'CEO', 'admin');
 router.use(protect);
+// A report sent offline is saved once; its own version check stops it overwriting a colleague's.
+router.use(require('../middleware/offlineSync').idempotency);
 
 router.get('/mine', controller.requireLeader, controller.getMine);
 router.put('/mine', controller.requireLeader, controller.submitMine);

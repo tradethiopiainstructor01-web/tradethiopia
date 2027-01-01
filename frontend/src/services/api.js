@@ -29,11 +29,21 @@ export const deleteAsset = (id) => axiosInstance.delete(`/assets/${id}`).then(re
 export const fetchTrainingFollowups = (params) =>
   axiosInstance.get('/training-followups', { params }).then(response => response.data);
 
-export const createTrainingFollowup = (data) =>
-  axiosInstance.post('/training-followups', data).then(response => response.data);
+// { offline: true }: the add and edit forms may wait on this computer while offline (the
+// result then carries pendingSync: true). Bulk edits and imports need the internet.
+export const createTrainingFollowup = (data, { offline = false } = {}) => (offline
+  ? sendOrQueue({
+    method: 'post', url: '/training-followups', body: data,
+    title: data?.customerName || 'Training follow-up', optimistic: () => ({ ...data, pendingSync: true }),
+  }).then(({ data: saved }) => saved)
+  : axiosInstance.post('/training-followups', data).then(response => response.data));
 
-export const updateTrainingFollowup = (id, data) =>
-  axiosInstance.put(`/training-followups/${id}`, data).then(response => response.data);
+export const updateTrainingFollowup = (id, data, { offline = false } = {}) => (offline
+  ? sendOrQueue({
+    method: 'put', url: `/training-followups/${id}`, body: data, base: data?.updatedAt,
+    title: data?.customerName || 'Training follow-up', optimistic: () => ({ ...data, _id: id, pendingSync: true }),
+  }).then(({ data: saved }) => saved)
+  : axiosInstance.put(`/training-followups/${id}`, data).then(response => response.data));
 
 export const deleteTrainingFollowup = (id) =>
   axiosInstance.delete(`/training-followups/${id}`).then(response => response.data);

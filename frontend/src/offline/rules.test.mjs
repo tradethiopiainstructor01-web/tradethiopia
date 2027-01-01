@@ -165,3 +165,26 @@ test('ENISRA: add and change follow-ups offline; packages and sales need the int
   assert.equal(offlineRule('POST', '/api/packages', { name: 'Gold' }).ok, false);
   assert.equal(offlineRule('POST', '/api/package-sales', { amount: 100 }).ok, false);
 });
+
+test('Training, B2B, notes and department reports offline', () => {
+  assert.equal(offlineRule('POST', '/api/training-followups', { customerName: 'Hana' }).kind, 'trainingAdd');
+  assert.equal(offlineRule('PUT', `/api/training-followups/${ID}`, { progress: 'Week 2' }).conflictChecked, true);
+  assert.equal(offlineRule('DELETE', `/api/training-followups/${ID}`).ok, false);
+
+  assert.equal(offlineRule('POST', '/api/buyers', { companyName: 'X' }).kind, 'b2bAdd');
+  assert.equal(offlineRule('POST', '/api/sellers', { companyName: 'Y' }).kind, 'b2bAdd');
+  assert.equal(offlineRule('PUT', `/api/sellers/${ID}`, { phone: '1' }).kind, 'b2bUpdate');
+  assert.equal(offlineRule('POST', '/api/b2b/match', { scope: 'all' }).ok, false);
+  assert.equal(offlineRule('POST', `/api/buyers/${ID}/packages`, {}).ok, false);
+
+  assert.equal(offlineRule('POST', '/api/notes', { title: 'Call list', content: 'x' }).kind, 'noteAdd');
+  assert.equal(offlineRule('POST', '/api/notes', { title: '', content: 'x' }).ok, false);
+  assert.equal(offlineRule('PUT', `/api/notes/${ID}`, { title: 'a', content: 'b' }).conflictChecked, true);
+  assert.equal(offlineRule('DELETE', `/api/notes/${ID}`).ok, false);
+
+  const report = offlineRule('PUT', '/api/department-reports/mine', { month: '2027-01', version: 2, summary: 'x' });
+  assert.equal(report.kind, 'deptReport');
+  assert.equal(report.recordId, 'report:2027-01');
+  assert.equal(offlineRule('PUT', '/api/department-reports/mine', { version: 2 }).ok, false);
+  assert.equal(offlineRule('PUT', '/api/department-reports/abc/review', { version: 1 }).ok, false);
+});
