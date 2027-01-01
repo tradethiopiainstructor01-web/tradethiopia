@@ -50,6 +50,7 @@ import {
   FiSun,
   FiUser,
   FiUsers,
+  FiFlag,
 } from "react-icons/fi";
 import { Link as RouterLink, useNavigate, useLocation } from "react-router-dom";
 import { useUserStore } from "../../store/user";
@@ -419,6 +420,7 @@ const Cnavbar = ({ onToggleSidebar, activeSectionTitle = "Overview" }) => {
                 { to: "/customer/messages", icon: <FiMessageSquare />, label: "Notice Board" },
                 { to: "/Cdashboard?section=requests", icon: <FiClipboard />, label: "Internal Requests" },
                 { to: "/training", icon: <FiBookOpen />, label: "Training Academy" },
+                { to: "/coo-orders", icon: <FiFlag />, label: "Orders from COO" },
                 ...(isCSM
                   ? [
                       { to: "/customerreport", icon: <FiFileText />, label: "Executive Report" },

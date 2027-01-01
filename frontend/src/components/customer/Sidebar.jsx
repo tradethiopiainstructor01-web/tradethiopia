@@ -39,6 +39,7 @@ import {
   FiUser,
   FiUserPlus,
   FiUsers,
+  FiFlag,
 } from "react-icons/fi";
 import { getNotifications } from "../../services/notificationService";
 import { useUserStore } from "../../store/user";
@@ -497,6 +498,18 @@ const SSidebar = ({ isCollapsed: collapsedProp, toggleCollapse: toggleProp, acti
                   activeBg={activeBg}
                 />
               )}
+              <SidebarLink
+                isCollapsed={isCollapsed}
+                to="/coo-orders"
+                icon={<FiFlag size={17} />}
+                label="Orders from COO"
+                active={isActive("/coo-orders")}
+                iconColor={iconColor}
+                activeIconColor={activeIconColor}
+                textColor={textColor}
+                activeTextColor={activeTextColor}
+                activeBg={activeBg}
+              />
               <SidebarLink
                 isCollapsed={isCollapsed}
                 to="/customer/kpi"

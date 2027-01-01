@@ -24,7 +24,7 @@ import {
   FaPhoneAlt,
   FaSms,
 } from 'react-icons/fa';
-import { FiCheckCircle, FiMessageSquare, FiUploadCloud } from 'react-icons/fi';
+import { FiCheckCircle, FiFlag, FiMessageSquare, FiUploadCloud } from 'react-icons/fi';
 import { getNotifications } from '../../services/notificationService';
 
 const sidebarItems = [
@@ -35,6 +35,7 @@ const sidebarItems = [
   { label: 'eCommerce cold call and bulk sms', icon: FaShoppingCart },
   { label: 'Orders', icon: FaShoppingCart },
   { label: 'Tasks', icon: FiCheckCircle },
+  { label: 'Orders from COO', icon: FiFlag },
   { label: 'Content Tracker', icon: FaRegCalendarAlt },
   { label: 'Monthly Report', icon: FaChartLine },
   { label: 'Notice Board', icon: FiMessageSquare },
