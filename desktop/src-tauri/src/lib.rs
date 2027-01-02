@@ -2,12 +2,15 @@
 //! kept in the tray. New notifications slide in at the bottom right, like Telegram: a click
 //! opens the page. Urgent and high-priority tasks stay on screen until the person acts.
 //! New versions are found and installed by themselves (see "updates").
+//! The app checks for new notifications by itself (see "background check"), so they arrive
+//! while it sits in the tray, like Telegram, not only while the window is open.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -82,14 +85,33 @@ fn is_portal_path(path: &str) -> bool {
     path.starts_with('/') && !path.starts_with("//")
 }
 
+/// Only letters and digits, at most 40: safe as a Windows notification tag.
+fn tag(text: &str) -> String {
+    text.chars().filter(|c| c.is_ascii_alphanumeric()).take(40).collect()
+}
+
+static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
+
 #[derive(Clone, Serialize, Default)]
 struct Alert {
-    /// The portal notification's id ("" for the app's own cards); names its copy in the
-    /// Windows notification centre.
+    /// The portal notification's id ("" for the app's own cards).
     id: String,
+    /// What it is about (one task, or the same message again): one card counts them.
+    group: String,
+    /// How many notifications this card stands for.
+    count: u32,
+    /// Order of arrival, so a popup closes only the ones it has shown.
+    seq: u64,
     title: String,
     body: String,
     url: String,
+}
+
+impl Alert {
+    /// The copy in the Windows notification centre: one per group, the newest replaces the last.
+    fn tag(&self) -> &str {
+        if self.group.is_empty() { &self.id } else { &self.group }
+    }
 }
 
 /// Two kinds of popup, each its own window with its own waiting list:
@@ -165,25 +187,47 @@ fn open_in_portal(app: &AppHandle, path: &str) {
     }
 }
 
-fn show_alert(app: &AppHandle, kind: &'static str, alert: Alert) {
+/// Shows a notification. A waiting card about the same thing is replaced, and counts it.
+/// `quiet`: the very same message again soon: the card on screen is updated, but nothing new
+/// pops up or chimes.
+fn show_alert(app: &AppHandle, kind: &'static str, mut alert: Alert, quiet: bool) {
+    let window = app.get_webview_window(kind);
+    let on_screen = window.as_ref().is_some_and(is_shown);
+    if quiet && !on_screen {
+        return; // nothing on screen to update; the notification centre has it
+    }
+    alert.seq = NEXT_SEQ.fetch_add(1, Ordering::Relaxed);
     {
         let alerts = app.state::<Alerts>();
         let mut list = alerts.list(kind).lock().unwrap();
+        if !alert.group.is_empty() {
+            list.retain(|a| a.group != alert.group);
+        }
         list.push(alert);
         let extra = list.len().saturating_sub(MAX_ALERTS);
         list.drain(..extra);
     }
-    let urgent = kind == "urgent";
-    if let Some(window) = app.get_webview_window(kind) {
-        let _ = app.emit_to(kind, "alert-changed", ());
-        let _ = window.show();
-        if urgent {
-            let _ = window.set_focus();
+    if window.is_some() {
+        // The page shows the newest, then asks to be put on screen (alert_present).
+        let _ = app.emit_to(kind, "alert-changed", quiet);
+        if !quiet && !on_screen {
+            // Safety net: if the page did not answer, show the card anyway.
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(1500));
+                let waiting = !app.state::<Alerts>().list(kind).lock().unwrap().is_empty();
+                if let Some(window) = app.get_webview_window(kind).filter(|w| waiting && !is_shown(w)) {
+                    place(&window, kind == "urgent");
+                    quiet_window::show(&window);
+                }
+            });
         }
         return;
     }
+    let urgent = kind == "urgent";
     let (w, h) = if urgent { (URGENT_W, URGENT_H) } else { (TOAST_W, TOAST_H) };
-    let built = with_browser_args(WebviewWindowBuilder::new(app, kind, WebviewUrl::App("alert.html".into())))
+    // Built once, hidden; it stays (hidden) after it closes, so the next card shows at once.
+    let _ = with_browser_args(WebviewWindowBuilder::new(app, kind, WebviewUrl::App("alert.html".into())))
         .title(if urgent { "Urgent task" } else { "Trade Ethiopia" })
         .inner_size(w, h)
         .resizable(false)
@@ -197,23 +241,149 @@ fn show_alert(app: &AppHandle, kind: &'static str, alert: Alert) {
         .shadow(true)
         .visible(false)
         .build();
-    let Ok(window) = built else { return };
-    if let Ok(Some(monitor)) = window.primary_monitor() {
-        let scale = monitor.scale_factor();
-        let area = monitor.work_area();
-        let (width, height) = ((w * scale) as i32, (h * scale) as i32);
-        let margin = (16.0 * scale) as i32;
-        let (x, y) = if urgent {
-            (area.position.x + (area.size.width as i32 - width) / 2, area.position.y + (area.size.height as i32 - height) / 2)
-        } else {
-            (area.position.x + area.size.width as i32 - width - margin, area.position.y + area.size.height as i32 - height - margin)
+}
+
+/// Puts a popup in its place: a card at the bottom right, the urgent notice in the middle.
+fn place(window: &WebviewWindow, urgent: bool) {
+    let Ok(Some(monitor)) = window.primary_monitor() else { return };
+    let (w, h) = if urgent { (URGENT_W, URGENT_H) } else { (TOAST_W, TOAST_H) };
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let (width, height) = ((w * scale) as i32, (h * scale) as i32);
+    let margin = (16.0 * scale) as i32;
+    let (x, y) = if urgent {
+        (area.position.x + (area.size.width as i32 - width) / 2, area.position.y + (area.size.height as i32 - height) / 2)
+    } else {
+        (area.position.x + area.size.width as i32 - width - margin, area.position.y + area.size.height as i32 - height - margin)
+    };
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+// A normal card appears without taking the keyboard from what the person is typing.
+// Windows' plain "show" would make it the active window, so it is shown and hidden directly.
+#[cfg(windows)]
+mod quiet_window {
+    use tauri::WebviewWindow;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
+
+    fn hwnd(window: &WebviewWindow) -> Option<HWND> {
+        window.hwnd().ok().map(|h| HWND(h.0 as _))
+    }
+    pub fn show(window: &WebviewWindow) {
+        match hwnd(window) {
+            Some(h) => unsafe {
+                let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+            },
+            None => {
+                let _ = window.show();
+            }
+        }
+    }
+    pub fn hide(window: &WebviewWindow) {
+        match hwnd(window) {
+            Some(h) => unsafe {
+                let _ = ShowWindow(h, SW_HIDE);
+            },
+            None => {
+                let _ = window.hide();
+            }
+        }
+    }
+    pub fn is_shown(window: &WebviewWindow) -> bool {
+        match hwnd(window) {
+            Some(h) => unsafe { IsWindowVisible(h).as_bool() },
+            None => window.is_visible().unwrap_or(false),
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod quiet_window {
+    use tauri::WebviewWindow;
+    pub fn show(window: &WebviewWindow) {
+        let _ = window.show();
+    }
+    pub fn hide(window: &WebviewWindow) {
+        let _ = window.hide();
+    }
+    pub fn is_shown(window: &WebviewWindow) -> bool {
+        window.is_visible().unwrap_or(false)
+    }
+}
+
+fn is_shown(window: &WebviewWindow) -> bool {
+    quiet_window::is_shown(window)
+}
+
+// ---------- delivery ----------
+// Notifications come two ways: from the portal page (instant while it is open) and from the
+// app's own background check. Each is shown once, whichever way it came first.
+
+const SEEN_LIMIT: usize = 300;
+/// The same message again within this time only updates its card and its count.
+const QUIET_REPEAT: Duration = Duration::from_secs(30 * 60);
+
+#[derive(Default)]
+struct Delivery {
+    seen: Mutex<VecDeque<String>>,
+    /// Per group: the last message, when it came, and how many came in a row.
+    last: Mutex<HashMap<String, (String, Instant, u32)>>,
+}
+
+struct Incoming {
+    id: String,
+    group: String,
+    title: String,
+    body: String,
+    url: String,
+    urgent: bool,
+}
+
+/// Shows a portal notification unless it was already shown. Returns whether it was new.
+fn deliver(app: &AppHandle, incoming: Incoming) -> bool {
+    let delivery = app.state::<Delivery>();
+    let id = tag(&incoming.id);
+    if !id.is_empty() {
+        let mut seen = delivery.seen.lock().unwrap();
+        if seen.contains(&id) {
+            return false;
+        }
+        seen.push_back(id.clone());
+        if seen.len() > SEEN_LIMIT {
+            seen.pop_front();
+        }
+    }
+    let group = tag(&incoming.group);
+    let body = clip(&incoming.body, 300);
+    let (count, repeat) = if group.is_empty() {
+        (1, false)
+    } else {
+        let mut last = delivery.last.lock().unwrap();
+        let (count, repeat) = match last.get(&group) {
+            Some((text, at, count)) if at.elapsed() < QUIET_REPEAT => (count + 1, *text == body),
+            _ => (1, false),
         };
-        let _ = window.set_position(PhysicalPosition::new(x, y));
-    }
-    let _ = window.show();
-    if urgent {
-        let _ = window.set_focus();
-    }
+        last.insert(group.clone(), (body.clone(), Instant::now(), count));
+        if last.len() > 500 {
+            last.retain(|_, (_, at, _)| at.elapsed() < QUIET_REPEAT);
+        }
+        (count, repeat)
+    };
+    let alert = Alert {
+        id,
+        group,
+        count,
+        title: clip(&incoming.title, 80),
+        body,
+        url: if is_portal_path(&incoming.url) { incoming.url } else { String::new() },
+        ..Default::default()
+    };
+    action_center::keep(app, &alert);
+    // An urgent task always interrupts, even when it is the same one again.
+    let quiet = repeat && !incoming.urgent;
+    show_alert(app, if incoming.urgent { "urgent" } else { "toast" }, alert, quiet);
+    true
 }
 
 // ---------- commands ----------
@@ -251,15 +421,19 @@ async fn desktop_notify(
     url: Option<String>,
     urgent: Option<bool>,
     id: Option<String>,
+    group: Option<String>,
 ) {
-    let alert = Alert {
-        id: id.map(|i| i.chars().filter(|c| c.is_ascii_alphanumeric()).take(40).collect()).unwrap_or_default(),
-        title: clip(&title, 80),
-        body: clip(&body, 300),
-        url: url.filter(|u| is_portal_path(u)).unwrap_or_default(),
-    };
-    action_center::keep(&app, &alert);
-    show_alert(&app, if urgent.unwrap_or(false) { "urgent" } else { "toast" }, alert);
+    deliver(
+        &app,
+        Incoming {
+            id: id.unwrap_or_default(),
+            group: group.unwrap_or_default(),
+            title,
+            body,
+            url: url.unwrap_or_default(),
+            urgent: urgent.unwrap_or(false),
+        },
+    );
 }
 
 #[tauri::command]
@@ -267,21 +441,51 @@ fn alert_data(state: tauri::State<'_, Alerts>, kind: String) -> Vec<Alert> {
     state.list(&kind).lock().unwrap().clone()
 }
 
+/// From a popup, once its page shows the newest: put it on screen. A card never takes the
+/// keyboard; the urgent notice comes to the front.
+#[tauri::command]
+async fn alert_present(app: AppHandle, kind: String) {
+    let urgent = kind == "urgent";
+    let Some(window) = app.get_webview_window(if urgent { "urgent" } else { "toast" }) else { return };
+    place(&window, urgent);
+    let _ = window.set_always_on_top(true);
+    if urgent {
+        let _ = window.show();
+        let _ = window.set_focus();
+    } else {
+        quiet_window::show(&window);
+    }
+}
+
 /// From a popup: a click on the card (or "Open task") opens that page in the portal;
-/// "Dismiss" just closes it. The newest one is the one on screen. `faded` is a card that went
-/// away by itself: it was not read, so it stays in the Windows notification centre.
+/// "Dismiss" just closes it. `upto` is the newest one the popup has shown: anything that came
+/// after it is shown next, not lost. `faded` is a card that went away by itself: it was not
+/// read, so it stays in the Windows notification centre.
 /// `async` for the same reason as desktop_notify: it may build the main window again.
 #[tauri::command]
-async fn alert_action(app: AppHandle, kind: String, open: bool, faded: Option<bool>) {
+async fn alert_action(app: AppHandle, kind: String, open: bool, faded: Option<bool>, upto: Option<u64>) {
     let kind: &'static str = if kind == "urgent" { "urgent" } else { "toast" };
-    let shown = app.state::<Alerts>().list(kind).lock().unwrap().drain(..).last();
+    let upto = upto.unwrap_or(u64::MAX);
+    let (shown, more) = {
+        let alerts = app.state::<Alerts>();
+        let mut list = alerts.list(kind).lock().unwrap();
+        let shown = list.iter().filter(|a| a.seq <= upto).last().cloned();
+        list.retain(|a| a.seq > upto);
+        (shown, !list.is_empty())
+    };
     if !faded.unwrap_or(false) {
         if let Some(alert) = &shown {
             action_center::forget(&app, alert);
         }
     }
-    if let Some(window) = app.get_webview_window(kind) {
-        let _ = window.close();
+    if more {
+        let _ = app.emit_to(kind, "alert-changed", false);
+    } else if let Some(window) = app.get_webview_window(kind) {
+        if kind == "urgent" {
+            let _ = window.hide();
+        } else {
+            quiet_window::hide(&window);
+        }
     }
     if open {
         if shown.as_ref().is_some_and(|a| a.url == UPDATE_URL) {
@@ -293,6 +497,181 @@ async fn alert_action(app: AppHandle, kind: String, open: bool, faded: Option<bo
             open_in_portal(&app, &alert.url);
         }
     }
+}
+
+// ---------- background check ----------
+// The portal hands the app a token that can only read the person's own notifications. The app
+// then asks the server every few seconds by itself, window open or not, portal signed in or
+// not. Signing out of the portal clears it.
+
+const FEED_EVERY: Duration = Duration::from_secs(10);
+const SESSION_FILE: &str = "feed-session.json";
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+struct Session {
+    api: String,
+    token: String,
+    user: String,
+    /// Where the last check stopped; the server sets it.
+    #[serde(default)]
+    cursor: Option<String>,
+}
+
+#[derive(Default)]
+struct Feed {
+    session: Mutex<Option<Session>>,
+    wake: AtomicBool,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct FeedReply {
+    notifications: Vec<FeedItem>,
+    cursor: Option<String>,
+    token: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct FeedItem {
+    id: String,
+    title: String,
+    text: String,
+    link: String,
+    group: String,
+    urgent: bool,
+    task_given: bool,
+    check: bool,
+}
+
+fn load_session(app: &AppHandle) -> Option<Session> {
+    let file = app.path().app_data_dir().ok()?.join(SESSION_FILE);
+    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+}
+
+fn save_session(app: &AppHandle, session: Option<&Session>) {
+    let Ok(dir) = app.path().app_data_dir() else { return };
+    let file = dir.join(SESSION_FILE);
+    match session.and_then(|s| serde_json::to_vec(s).ok()) {
+        Some(bytes) => {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(file, bytes);
+        }
+        None => {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+}
+
+/// The API address the portal uses: https, or this computer while testing.
+fn allowed_api(api: &str) -> bool {
+    Url::parse(api)
+        .map(|u| u.scheme() == "https" || matches!(u.host_str(), Some("localhost") | Some("127.0.0.1")))
+        .unwrap_or(false)
+}
+
+/// From the portal after sign-in: the token for the background check. Without a token
+/// (signing out) the check stops and the token is forgotten.
+#[tauri::command]
+fn desktop_session(app: AppHandle, api: Option<String>, token: Option<String>, user: Option<String>) {
+    let feed = app.state::<Feed>();
+    let mut current = feed.session.lock().unwrap();
+    let next = match (api, token, user) {
+        (Some(api), Some(token), Some(user)) if allowed_api(&api) && !token.is_empty() && !user.is_empty() => {
+            // The same person again keeps their place, so nothing that came meanwhile is skipped.
+            let cursor = current.as_ref().filter(|s| s.user == user).and_then(|s| s.cursor.clone());
+            Some(Session { api: api.trim_end_matches('/').to_string(), token, user, cursor })
+        }
+        _ => None,
+    };
+    save_session(&app, next.as_ref());
+    *current = next;
+    feed.wake.store(true, Ordering::Relaxed);
+}
+
+fn check_feed(app: &AppHandle, agent: &ureq::Agent, session: &Session) {
+    let mut request = agent
+        .get(&format!("{}/notifications/desktop/feed", session.api))
+        .set("Authorization", &format!("Bearer {}", session.token));
+    if let Some(cursor) = &session.cursor {
+        request = request.query("since", cursor);
+    }
+    let reply: FeedReply = match request.call() {
+        Ok(response) => match response.into_string().ok().and_then(|t| serde_json::from_str(&t).ok()) {
+            Some(reply) => reply,
+            None => return,
+        },
+        Err(ureq::Error::Status(401, _)) => {
+            // Signed out, or the account was closed: stop until the portal signs in again.
+            let feed = app.state::<Feed>();
+            let mut current = feed.session.lock().unwrap();
+            if current.as_ref().is_some_and(|s| s.token == session.token) {
+                *current = None;
+                save_session(app, None);
+            }
+            return;
+        }
+        Err(_) => return, // no internet or the server is busy: try again next time
+    };
+    for item in reply.notifications {
+        let url = if is_portal_path(&item.link) {
+            item.link.clone()
+        } else if item.task_given {
+            "/it?tab=mywork".to_string()
+        } else {
+            String::new()
+        };
+        let id = item.id.clone();
+        let shown = deliver(
+            app,
+            Incoming {
+                id: item.id,
+                group: item.group,
+                title: if item.title.is_empty() { "Trade Ethiopia".into() } else { item.title },
+                body: item.text,
+                url,
+                urgent: item.urgent,
+            },
+        );
+        // "Send test alert": tell the sender the card is on screen.
+        if shown && item.check && !tag(&id).is_empty() {
+            let _ = agent
+                .post(&format!("{}/notifications/desktop/feed/shown/{}", session.api, tag(&id)))
+                .set("Authorization", &format!("Bearer {}", session.token))
+                .call();
+        }
+    }
+    let feed = app.state::<Feed>();
+    let mut current = feed.session.lock().unwrap();
+    if let Some(live) = current.as_mut().filter(|s| s.user == session.user) {
+        if reply.cursor.is_some() {
+            live.cursor = reply.cursor;
+        }
+        if let Some(token) = reply.token.filter(|t| !t.is_empty()) {
+            live.token = token;
+        }
+        save_session(app, Some(&*live));
+    }
+}
+
+fn watch_feed(app: AppHandle) {
+    std::thread::spawn(move || {
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build();
+        loop {
+            let session = app.state::<Feed>().session.lock().unwrap().clone();
+            if let Some(session) = session {
+                check_feed(&app, &agent, &session);
+            }
+            // Wait, but start at once after a new sign-in.
+            let feed = app.state::<Feed>();
+            for _ in 0..FEED_EVERY.as_secs() {
+                if feed.wake.swap(false, Ordering::Relaxed) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
+    });
 }
 
 // ---------- Windows notification centre ----------
@@ -312,6 +691,16 @@ fn path_from_args(args: &[String]) -> Option<String> {
         }
         url.query_pairs().find(|(k, _)| k == "path").map(|(_, v)| v.into_owned()).filter(|p| is_portal_path(p))
     })
+}
+
+/// "Task update · 3 updates": the title with how many this one stands for.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn counted_title(alert: &Alert) -> String {
+    match alert.count {
+        0 | 1 => alert.title.clone(),
+        n if alert.group.starts_with("task") => format!("{} · {n} updates", alert.title),
+        n => format!("{} · {n} times", alert.title),
+    }
 }
 
 #[cfg(windows)]
@@ -342,15 +731,15 @@ mod action_center {
         let xml = format!(
             r#"<toast activationType="protocol" launch="{}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual><audio silent="true"/></toast>"#,
             xml_escape(link.as_str()),
-            xml_escape(&alert.title),
+            xml_escape(&super::counted_title(alert)),
             xml_escape(&alert.body),
         );
         let doc = XmlDocument::new()?;
         doc.LoadXml(&HSTRING::from(xml.as_str()))?;
         let toast = ToastNotification::CreateToastNotification(&doc)?;
         toast.SetSuppressPopup(true)?;
-        if !alert.id.is_empty() {
-            toast.SetTag(&HSTRING::from(alert.id.as_str()))?;
+        if !alert.tag().is_empty() {
+            toast.SetTag(&HSTRING::from(alert.tag()))?;
             toast.SetGroup(&HSTRING::from(GROUP))?;
         }
         ToastNotificationManager::CreateToastNotifierWithId(&app_id(app))?.Show(&toast)
@@ -358,11 +747,11 @@ mod action_center {
 
     /// Read in the app: take it out of the notification centre.
     pub fn forget(app: &AppHandle, alert: &Alert) {
-        if alert.id.is_empty() {
+        if alert.tag().is_empty() {
             return;
         }
         if let Ok(history) = ToastNotificationManager::History() {
-            let _ = history.RemoveGroupedTagWithId(&HSTRING::from(alert.id.as_str()), &HSTRING::from(GROUP), &app_id(app));
+            let _ = history.RemoveGroupedTagWithId(&HSTRING::from(alert.tag()), &HSTRING::from(GROUP), &app_id(app));
         }
     }
 }
@@ -454,6 +843,7 @@ fn check_for_update(app: &AppHandle, asked: bool) {
                 url: UPDATE_URL.into(),
                 ..Default::default()
             },
+            false,
         );
     }
 }
@@ -581,7 +971,18 @@ pub fn run() {
         )
         .manage(Alerts::default())
         .manage(Updates::default())
-        .invoke_handler(tauri::generate_handler![portal_url, portal_offline_ready, offline_ready, desktop_notify, alert_data, alert_action])
+        .manage(Delivery::default())
+        .manage(Feed::default())
+        .invoke_handler(tauri::generate_handler![
+            portal_url,
+            portal_offline_ready,
+            offline_ready,
+            desktop_notify,
+            desktop_session,
+            alert_data,
+            alert_present,
+            alert_action
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             // Starts with Windows from the first run; the tray menu turns that off.
@@ -597,6 +998,9 @@ pub fn run() {
             let started_with_windows = std::env::args().any(|a| a == "--minimized");
             build_main(&handle, !started_with_windows)?;
             build_tray(&handle)?;
+            // The sign-in for the background check is kept between starts.
+            *handle.state::<Feed>().session.lock().unwrap() = load_session(&handle);
+            watch_feed(handle.clone());
             watch_for_updates(handle);
             Ok(())
         })

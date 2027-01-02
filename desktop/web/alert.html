@@ -21,7 +21,7 @@
   .x:hover { color: var(--navy); background: #F1F5F9; }
 
   /* Normal notification: a card at the bottom right. The whole card opens the page. */
-  .toast { position: relative; height: 100%; display: flex; gap: 12px; align-items: center; padding: 14px 12px 14px 16px; border-top: 3px solid var(--gold); cursor: pointer; animation: slide .25s ease-out both; }
+  .toast { position: relative; height: 100%; display: flex; gap: 12px; align-items: center; padding: 14px 12px 14px 16px; border-top: 3px solid var(--gold); cursor: pointer; }
   .toast:hover { background: #FAFBFC; }
   .toast .logo { width: 36px; height: 36px; }
   .toast .text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
@@ -33,7 +33,7 @@
   .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--gold); opacity: .5; transform-origin: left; }
 
   /* Urgent or high-priority task: in the middle of the screen, until the person acts. */
-  .urgent { position: relative; height: 100%; display: grid; grid-template-rows: auto 1fr auto; border-top: 3px solid var(--red); animation: pop .25s ease-out both; }
+  .urgent { position: relative; height: 100%; display: grid; grid-template-rows: auto 1fr auto; border-top: 3px solid var(--red); }
   .urgent header { display: flex; align-items: center; gap: 14px; padding: 20px 24px 0; }
   .urgent .logo { width: 44px; height: 44px; }
   .urgent .who { flex: 1; min-width: 0; }
@@ -50,6 +50,13 @@
   .open:hover { background: var(--navy-hover); }
   .open:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(11, 37, 69, .22); }
 
+  /* Comes in, goes out softly; a card already on screen only nods when it changes. */
+  .toast.enter { animation: slide .22s ease-out both; }
+  .urgent.enter { animation: pop .22s ease-out both; }
+  .bump { animation: bump .28s ease-out; }
+  .leave { opacity: 0 !important; transform: translateY(6px); transition: opacity .16s ease-in, transform .16s ease-in; }
+  .count { font-size: 11px; font-weight: 600; color: var(--gold); background: #FBF5E8; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  @keyframes bump { 0% { transform: none; } 40% { transform: translateY(-3px); } 100% { transform: none; } }
   @keyframes slide { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   @keyframes pop { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
   @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
@@ -60,7 +67,7 @@
   <div class="toast hidden" id="toast" role="button" tabindex="0" aria-label="Open">
     <img class="logo" src="logo.png" alt="">
     <div class="text">
-      <div class="top"><div class="title" data-title></div><span class="more hidden" data-more></span></div>
+      <div class="top"><div class="title" data-title></div><span class="count hidden" data-count></span><span class="more hidden" data-more></span></div>
       <div class="body" data-body></div>
     </div>
     <button class="x" id="toast-close" type="button" aria-label="Close">×</button>
@@ -71,7 +78,7 @@
     <header>
       <img class="logo" src="logo.png" alt="Trade Ethiopia">
       <div class="who">
-        <span class="badge">Urgent task</span>
+        <span class="badge">Urgent task</span> <span class="count hidden" data-count></span>
         <div class="title" id="urgent-title" data-title></div>
       </div>
     </header>
@@ -113,7 +120,25 @@
     } catch { /* no sound device */ }
   };
 
-  const act = (open) => invoke('alert_action', { kind, open });
+  let shownSeq = 0;     // the newest one this popup has shown
+  let onScreen = false;
+  let acting = false;
+  let lastChime = 0;
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const replay = (name) => { root.classList.remove('enter', 'bump'); void root.offsetWidth; root.classList.add(name); };
+  // Many at once (e.g. after the computer wakes) make one chime, not one each.
+  const chimeOnce = () => { if (Date.now() - lastChime > 2000) { lastChime = Date.now(); chime(); } };
+
+  // Closes the popup. Whatever arrived after the one on screen is shown next, not lost.
+  const act = async (open, faded = false) => {
+    if (acting) return;
+    acting = true;
+    clearTimeout(timer);
+    const upto = shownSeq;
+    if (!open) { root.classList.add('leave'); await wait(160); }
+    onScreen = false;
+    try { await invoke('alert_action', { kind, open, faded, upto }); } finally { acting = false; }
+  };
 
   // A normal card goes away by itself, but waits while the mouse is on it.
   const startTimer = () => {
@@ -124,25 +149,38 @@
     void bar.offsetWidth;
     bar.style.animation = `drain ${SHOW_MS}ms linear forwards`;
     // Went away unread: it stays in the Windows notification centre.
-    timer = setTimeout(() => invoke('alert_action', { kind, open: false, faded: true }), SHOW_MS);
+    timer = setTimeout(() => act(false, true), SHOW_MS);
   };
   const pauseTimer = () => {
     clearTimeout(timer);
-    const bar = document.getElementById('bar');
-    bar.style.animation = 'none';
+    document.getElementById('bar').style.animation = 'none';
   };
 
-  const render = async () => {
+  const countText = (a) => (a.count > 1 ? `${a.count} ${String(a.group).startsWith('task') ? 'updates' : 'times'}` : '');
+
+  // quiet: the same message came again; the card on screen is updated and nods, no chime.
+  const show = async (quiet = false) => {
     const list = await invoke('alert_data', { kind });
     if (!list.length) return;
     const newest = list[list.length - 1];
+    shownSeq = newest.seq;
     root.querySelector('[data-title]').textContent = newest.title;
     root.querySelector('[data-body]').textContent = newest.body;
+    const count = root.querySelector('[data-count]');
+    count.textContent = countText(newest);
+    count.classList.toggle('hidden', !count.textContent);
     const more = root.querySelector('[data-more]');
     more.textContent = list.length > 1 ? `+${list.length - 1} more` : '';
     more.classList.toggle('hidden', list.length < 2);
     if (kind === 'urgent') document.getElementById('open').textContent = newest.url ? 'Open task' : 'Open portal';
+    root.classList.remove('leave');
+    if (quiet && !onScreen) return;
+    replay(onScreen ? 'bump' : 'enter');
+    if (!onScreen) await invoke('alert_present', { kind });
+    onScreen = true;
+    if (kind === 'urgent') document.getElementById('open').focus();
     startTimer();
+    if (!quiet) chimeOnce();
   };
 
   if (kind === 'toast') {
@@ -155,11 +193,10 @@
     document.getElementById('open').addEventListener('click', () => act(true));
     document.getElementById('dismiss').addEventListener('click', () => act(false));
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape') act(false); });
-    document.getElementById('open').focus();
   }
 
-  listen('alert-changed', () => { render(); chime(); });
-  render().then(chime);
+  listen('alert-changed', (event) => show(event.payload === true));
+  show();
 </script>
 </body>
 </html>

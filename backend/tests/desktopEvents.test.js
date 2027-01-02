@@ -130,3 +130,49 @@ test('the safety net returns only this person\'s unread notifications since the 
   await recentForDesktop('abel', 'not-a-date');
   assert.equal(seenFilter.createdAt, undefined);
 });
+
+// ---------- the app's background check ----------
+const { feedToken, feedUser, desktopFeed, groupFor } = require('../services/desktopEvents');
+const Notification = require('../models/Notification');
+
+test('a feed token works only for the feed, not as a login', async () => {
+  const token = feedToken('abel');
+  assert.equal((await feedUser(token)).user._id, 'abel');
+  assert.throws(() => jwt.verify(token, process.env.JWT_SECRET)); // the rest of the API refuses it
+  assert.equal(await feedUser(jwt.sign({ id: 'abel' }, process.env.JWT_SECRET)), null); // a login token is not a feed token
+  assert.equal(await feedUser(feedToken('gone')), null); // closed account
+  assert.equal(await feedUser('nonsense'), null);
+});
+
+test('the feed starts from now on a new sign-in, then hands over new ones oldest first', async () => {
+  const at = (s) => new Date(Date.UTC(2027, 0, 2, 10, 0, s));
+  let asked = null;
+  Notification.find = (filter) => { asked = filter; return { sort: () => ({ limit: () => ({ lean: async () => [
+    { _id: 'n1', user: 'abel', text: 'Fix printer', category: 'tasks', itTaskId: 't2', createdAt: at(1) },
+    { _id: 'n2', user: 'abel', text: 'Fix printer: moved to review', itTaskId: 't2', createdAt: at(2) },
+  ] }) }) }; };
+  const who = await feedUser(feedToken('abel'));
+
+  const first = await desktopFeed(who, undefined);
+  assert.deepEqual(first.notifications, []);
+  assert.ok(!Number.isNaN(new Date(first.cursor).getTime()));
+  assert.equal(first.token, undefined); // a fresh token is not renewed
+
+  const next = await desktopFeed(who, at(0).toISOString());
+  assert.deepEqual(asked.createdAt, { $gt: at(0) });
+  assert.equal(asked.read, false);
+  assert.deepEqual(next.notifications.map((n) => n.id), ['n1', 'n2']);
+  assert.equal(next.cursor, at(2).toISOString());
+  assert.equal(next.notifications[0].title, 'Task update');
+  // Both are about the same task: the app shows them as one card.
+  assert.equal(next.notifications[0].group, next.notifications[1].group);
+
+  const renewed = await desktopFeed({ ...who, issuedAt: Date.now() - 8 * 86400000 }, at(2).toISOString());
+  assert.equal((await feedUser(renewed.token)).user._id, 'abel');
+});
+
+test('the same message again is grouped, different ones are not', () => {
+  assert.equal(groupFor({ text: 'Daily report is due' }), groupFor({ text: '  daily report  is due ' }));
+  assert.notEqual(groupFor({ text: 'Daily report is due' }), groupFor({ text: 'Weekly report is due' }));
+  assert.equal(groupFor({ text: 'x', taskId: 's1' }), 'tasks1');
+});

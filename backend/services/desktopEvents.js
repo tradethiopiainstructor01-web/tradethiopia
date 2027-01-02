@@ -1,6 +1,7 @@
 // Live notifications for the Trade Ethiopia desktop app.
 // The app joins its own room only after proving who it is with the login token,
 // so nobody can listen to someone else's notifications.
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
 const { isClosedAccount } = require('../middleware/auth');
@@ -48,8 +49,30 @@ const isUrgent = async (n) => {
   try { return isUrgentPriority(await taskPriority(n)); } catch { return false; }
 };
 
+// The card's title, decided here so the app's background check and the portal say the same.
+const TITLES = { document: 'Document update', request: 'New request', task: 'Task update', onboarding: 'Onboarding update' };
+const titleFor = (n, urgent) => {
+  if (n.metadata?.alertCheck) return 'New notification';
+  if (urgent) return 'Urgent task for you';
+  if (isAssignment(n)) return 'New task for you';
+  const kind = String(n.category || n.type || '').toLowerCase();
+  const key = Object.keys(TITLES).find((k) => kind.includes(k));
+  return TITLES[key] || 'Trade Ethiopia';
+};
+
+// Notifications about the same thing (one task, or the same message again) share a group, so
+// the app shows one card that counts them instead of a new card for each.
+const groupFor = (n) => {
+  const task = n.itTaskId || n.taskId || n.metadata?.taskId;
+  if (task) return `task${String(task)}`;
+  const text = String(n.text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return text ? `text${crypto.createHash('sha1').update(text).digest('hex').slice(0, 24)}` : '';
+};
+
 const shape = (n, urgent) => ({
   id: String(n._id),
+  title: titleFor(n, urgent),
+  group: groupFor(n),
   text: String(n.text || '').slice(0, 300),
   type: n.type || 'general',
   category: n.category || 'general',
@@ -81,6 +104,54 @@ const recentForDesktop = async (userId, since) => {
   if (since && !Number.isNaN(after.getTime())) filter.createdAt = { $gt: after };
   const docs = await require('../models/Notification').find(filter).sort({ createdAt: -1 }).limit(RECENT_LIMIT).lean();
   return Promise.all(docs.map(async (n) => shape(n, await isUrgent(n))));
+};
+
+// ---------- the app's own background check ----------
+// The portal page stops asking while the app sits in the tray (its login lasts an hour), so the
+// app asks by itself. It gets its own token that can only read this person's notifications:
+// signed with a different key, so the rest of the API refuses it.
+const FEED_DAYS = 60;
+const FEED_RENEW_MS = 7 * 86400000;
+const feedKey = () => crypto.createHash('sha256').update(`${process.env.JWT_SECRET}:desktop-feed`).digest('hex');
+const feedToken = (userId) => jwt.sign({ id: String(userId), scope: 'desktop-feed' }, feedKey(), { expiresIn: `${FEED_DAYS}d` });
+
+const markSeen = async (user) => {
+  const seen = user.desktopAppSeenAt ? new Date(user.desktopAppSeenAt).getTime() : 0;
+  if (Date.now() - seen > 3600 * 1000) {
+    await User.updateOne({ _id: user._id }, { $set: { desktopAppSeenAt: new Date() } }).catch(() => {});
+  }
+};
+
+/** The person behind a feed token, or null (bad, expired, or the account is closed). */
+const feedUser = async (token) => {
+  try {
+    const claims = jwt.verify(String(token || ''), feedKey());
+    if (claims.scope !== 'desktop-feed') return null;
+    const user = await User.findById(claims.id).select('_id resignedAt desktopAppSeenAt').lean();
+    if (!user || isClosedAccount(user)) return null;
+    return { user, issuedAt: (claims.iat || 0) * 1000 };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The app's check: this person's unread notifications after `since`, oldest first, and the
+ * marker to send next time. Without `since` (a new sign-in) it only starts counting from now.
+ * A token older than a week is swapped for a new one, so a running app never signs out.
+ */
+const desktopFeed = async ({ user, issuedAt }, since) => {
+  await markSeen(user);
+  const start = since && !Number.isNaN(new Date(since).getTime()) ? new Date(since).toISOString() : '';
+  // Oldest first, so a burst bigger than one page is delivered over the next checks, not skipped.
+  const docs = start
+    ? await require('../models/Notification').find({ user: user._id, read: false, createdAt: { $gt: new Date(start) } }).sort({ createdAt: 1 }).limit(RECENT_LIMIT).lean()
+    : [];
+  const notifications = await Promise.all(docs.map(async (n) => shape(n, await isUrgent(n))));
+  const newest = notifications[notifications.length - 1];
+  const cursor = newest ? new Date(newest.createdAt).toISOString() : (start || new Date().toISOString());
+  const renewed = Date.now() - issuedAt > FEED_RENEW_MS ? feedToken(user._id) : undefined;
+  return { notifications, cursor, ...(renewed ? { token: renewed } : {}) };
 };
 
 // Where the website sends people to get the app: the newest GitHub release (free hosting).
@@ -128,4 +199,4 @@ const desktopStatus = async (user) => {
   return { installed, downloads, downloadUrl: downloads.windows };
 };
 
-module.exports = { setDesktopServer, desktopStatus, findDownloads, registerDesktop, emitDesktopNotifications, recentForDesktop, isUrgentPriority, room };
+module.exports = { feedToken, feedUser, desktopFeed, groupFor, setDesktopServer, desktopStatus, findDownloads, registerDesktop, emitDesktopNotifications, recentForDesktop, isUrgentPriority, room };
