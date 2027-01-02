@@ -9,6 +9,8 @@ fn main() {
             "desktop_notify",
             "alert_data",
             "alert_action",
+            "alert_present",
+            "desktop_session",
         ]),
     ))
     .expect("failed to run tauri-build");

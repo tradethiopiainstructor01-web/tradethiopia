@@ -4,6 +4,7 @@ import { getDepartmentFromRole, getUserDepartment } from "../utils/department";
 import axiosInstance from "../services/axiosInstance";
 import { clearAuthSession, getAuthItem, removeAuthItem, setAuthItem } from "../utils/authStorage";
 import { claimSavedData, forgetSavedData } from "../offline/savedData";
+import { isDesktopApp } from "../desktop/isDesktopApp";
 
 export const normalizeRole = (value = "") => {
     const text = value ? value.toString() : "";
@@ -193,6 +194,8 @@ export const useUserStore = create((set, get) => ({
 
     // Function to clear the current user
     clearUser: () => {
+        // Signing out also stops the desktop app's background notifications for this person.
+        if (isDesktopApp()) window.__TAURI__.core.invoke('desktop_session', {}).catch(() => {});
         set({ currentUser: null }); // Clear user state
         clearAuthSession();
         void forgetSavedData(); // the next person on this computer never sees it

@@ -1,8 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "portal",
-  "description": "The Trade Ethiopia portal may only ask the app to show a notification, and say it is saved for offline use.",
-  "windows": ["main"],
+  "description": "The Trade Ethiopia portal may only ask the app to show a notification, hand it the sign-in for its background check, and say it is saved for offline use.",
+  "windows": [
+    "main"
+  ],
   "remote": {
     "urls": [
       "https://www.tradeethiopian.com/*",
@@ -11,5 +13,9 @@
       "http://localhost:*/*"
     ]
   },
-  "permissions": ["allow-desktop-notify", "allow-portal-offline-ready"]
+  "permissions": [
+    "allow-desktop-notify",
+    "allow-portal-offline-ready",
+    "allow-desktop-session"
+  ]
 }

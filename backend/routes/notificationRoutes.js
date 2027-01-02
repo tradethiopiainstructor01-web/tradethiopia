@@ -51,6 +51,34 @@ router.get("/desktop/recent", protect, async (req, res) => {
   }
 });
 
+// The desktop app's background check, which works while the app sits in the tray.
+// It uses its own token (see desktopEvents.feedToken), which only these routes accept.
+router.post("/desktop/feed-token", protect, (req, res) => {
+  res.json({ success: true, token: require("../services/desktopEvents").feedToken(req.user._id) });
+});
+const feedAuth = async (req, res, next) => {
+  const header = String(req.headers.authorization || "");
+  req.feed = await require("../services/desktopEvents").feedUser(header.startsWith("Bearer ") ? header.slice(7) : "");
+  if (!req.feed) return res.status(401).json({ success: false, message: "Sign in to the portal again" });
+  next();
+};
+router.get("/desktop/feed", feedAuth, async (req, res) => {
+  try {
+    res.json({ success: true, ...(await require("../services/desktopEvents").desktopFeed(req.feed, req.query.since)) });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Could not load notifications" });
+  }
+});
+// "Send test alert": the card is on screen (reported by the app itself).
+router.post("/desktop/feed/shown/:id", feedAuth, async (req, res) => {
+  try {
+    await require("../services/alertCheck").recordReceipt(req.feed.user._id, req.params.id, "shown");
+    res.json({ success: true });
+  } catch (error) {
+    res.status(error.status || 500).json({ success: false });
+  }
+});
+
 // "Send test alert": managers check that alerts reach people, and see what happened to each.
 const ALERT_CHECKERS = ['admin', 'CEO', 'COO', 'HR', 'IT Manager', 'IT Team Leader'];
 const checkRoute = (action) => async (req, res) => {

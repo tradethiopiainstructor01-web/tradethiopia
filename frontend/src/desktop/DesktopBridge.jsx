@@ -1,5 +1,5 @@
 // Connects the portal to the Trade Ethiopia desktop app. In a normal browser it does nothing.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import axios from '../services/axiosInstance';
@@ -20,6 +20,7 @@ const FIRST_LOOK_BACK_MS = 10 * 60 * 1000;
 const cursorKey = (id) => `te-desktop-cursor:${id}`;
 const isPortalPath = (path) => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//');
 
+// The server names the card (n.title); this is for a server from before that.
 const TITLES = { documents: 'Document update', requests: 'New request', tasks: 'Task update', onboarding: 'Onboarding update' };
 const titleFor = (n) => {
   if (n.check) return 'New notification';
@@ -56,6 +57,25 @@ export default function DesktopBridge() {
     return () => window.removeEventListener('te-desktop-open', open);
   }, [desktop, navigate]);
 
+  // The app checks for new notifications by itself, also while it sits in the tray and after
+  // this page's login has run out. It gets a token that can only read this person's own
+  // notifications. An app from before this (no desktop_session) keeps using this page's checks.
+  const [appChecks, setAppChecks] = useState(false);
+  useEffect(() => {
+    const userId = currentUser?._id;
+    if (!desktop || !currentUser?.token || !userId) return undefined;
+    let active = true;
+    axios.post('/notifications/desktop/feed-token', {}, { skipAuthRedirect: true })
+      .then(({ data }) => window.__TAURI__.core.invoke('desktop_session', {
+        api: new URL(axios.defaults.baseURL || '/api', window.location.href).href,
+        token: data.token,
+        user: String(userId),
+      }))
+      .then(() => { if (active) setAppChecks(true); })
+      .catch(() => { if (active) setAppChecks(false); });
+    return () => { active = false; };
+  }, [desktop, currentUser?.token, currentUser?._id]);
+
   // Every new notification for this person reaches the desktop at once. Only an urgent or
   // high-priority task given to them covers the screen; everything else is a normal notification.
   // Two ways in, so nothing is lost: the live connection, and a regular check for unread ones
@@ -77,7 +97,8 @@ export default function DesktopBridge() {
       }
       const notify = window.__TAURI__.core.invoke('desktop_notify', {
         id,
-        title: titleFor(n),
+        group: String(n.group || ''),
+        title: n.title || titleFor(n),
         body: String(n.text || ''),
         url: isPortalPath(n.link) ? n.link : (n.taskGiven ? '/it?tab=mywork' : ''),
         urgent: Boolean(n.urgent),
@@ -107,22 +128,26 @@ export default function DesktopBridge() {
       }
     };
 
+    // The live connection makes it instant while this page is open. The app does the
+    // catching up itself when it can; this page does it only for an older app.
     const socket = io(socketBaseUrl, SOCKET_OPTIONS);
     socket.on('connect', () => {
       socket.emit('desktop:register', currentUser.token, () => {});
-      catchUp();
+      if (!appChecks) catchUp();
     });
     socket.on('desktop:notification', show);
-    const timer = setInterval(catchUp, CATCH_UP_MS);
-    window.addEventListener('online', catchUp);
-    catchUp();
+    const timer = appChecks ? null : setInterval(catchUp, CATCH_UP_MS);
+    if (!appChecks) {
+      window.addEventListener('online', catchUp);
+      catchUp();
+    }
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener('online', catchUp);
       socket.close();
     };
-  }, [desktop, currentUser?.token, currentUser?._id]);
+  }, [desktop, currentUser?.token, currentUser?._id, appChecks]);
 
   return null;
 }
